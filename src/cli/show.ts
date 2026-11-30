@@ -21,7 +21,15 @@ function eventLine(e: AgentEvent, marks: Finding[], names: Map<string, string>, 
   return `  ${cols.join(" ").trimEnd()}${flag}`;
 }
 
-function showSession(prefix: string, dbPath: string, rulesDir: string, io: IO, extras: string[] = []): number {
+/** `--findings [context]`: undefined when absent, 0 when given bare, else a non-negative integer. */
+function contextOf(v: string | boolean | undefined): number | undefined {
+  if (v === undefined || v === false) return undefined;
+  const n = v === true ? 0 : Number(v);
+  if (!Number.isInteger(n) || n < 0) throw new UsageError(`--findings takes a whole number of context lines, not '${term(String(v))}'`);
+  return n;
+}
+
+function showSession(prefix: string, dbPath: string, rulesDir: string, io: IO, extras: string[] = [], context?: number): number {
   if (!existsSync(dbPath)) throw new UsageError(`no index at ${dbPath}, run \`retrohound scan\` first`);
   const db = openReadOnly(dbPath); // show never writes, so it also reads an evidence copy on read-only media
   try {
@@ -40,7 +48,20 @@ function showSession(prefix: string, dbPath: string, rulesDir: string, io: IO, e
     // Findings store the rule id (a uuid); show the name when the rule is still loaded.
     const names = new Map(loadRuleDir(rulesDir, extras).rules.map((r) => [r.id, r.name ?? r.title]));
     const head = `  Session ${term(s.session_id)}${s.archived ? `  [archived: transcript deleted by ${AGENT_NAMES[s.agent] ?? "the agent"}, kept by the index]` : ""}\n  ${term(s.project_path ?? "-")}  ${term(s.first_ts)} .. ${term(s.last_ts)}  ${s.event_count} events, ${findings.length} findings\n`;
-    io.out(mask(head + events.map((e) => eventLine(e, marks(e), names, c)).join("\n") + "\n"));
+    let lines = events.map((e) => eventLine(e, marks(e), names, c));
+    if (context !== undefined) {
+      // Keep each marked line and `context` lines either side; overlapping windows merge, a gap prints one `--`.
+      const hit = events.map((e) => marks(e).length > 0);
+      const keep = hit.map((_, i) => hit.slice(Math.max(0, i - context), i + context + 1).includes(true));
+      const kept: string[] = [];
+      lines.forEach((l, i) => {
+        if (!keep[i]) return;
+        if (kept.length && !keep[i - 1]) kept.push("  --");
+        kept.push(l);
+      });
+      lines = kept.length ? kept : ["  No findings in this session."];
+    }
+    io.out(mask(head + lines.join("\n") + "\n"));
     return 0;
   } finally {
     db.close();
@@ -52,5 +73,7 @@ export const registerShow: Registrar = (program, run, io) => {
     .option("--db <path>", "index database", defaultDbPath())
     .option("--rules <dir>", "rules directory, for rule names", DEFAULT_RULES_DIR)
     .option("--extra-rules <dir>", EXTRA_HELP, repeat)
-    .action((id: string, f: { db: string; rules: string; extraRules?: string[] }) => run(() => showSession(id, f.db, f.rules, io, f.extraRules)));
+    .option("--findings [context]", "print only the lines with a finding, plus [context] lines around each (default 0)")
+    .action((id: string, f: { db: string; rules: string; extraRules?: string[]; findings?: string | boolean }) =>
+      run(() => showSession(id, f.db, f.rules, io, f.extraRules, contextOf(f.findings))));
 };

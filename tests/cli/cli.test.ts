@@ -168,6 +168,7 @@ describe("rules", () => {
   test("list shows metadata and rejected rules with the reason; show prints the YAML", async () => {
     writeFileSync(join(dir, "rules", "bad.yml"), BAD);
     expect(await run("rules", "list", "--rules", join(dir, "rules"))).toBe(0);
+    expect(out).toMatch(/\n {2}NAME\s+LEVEL\s+LANE\s+CATEGORY\n/);
     expect(out).toMatch(/hit\s+high\s+hunt\s+any/);
     expect(out).toContain("unknown-product");
     out = "";
