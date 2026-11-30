@@ -5,6 +5,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-11-30
+
 ### Added
 - `show <id> --findings [context]` prints only the lines that carry a finding, with that many lines around each
   (default 0). Without the flag the output is unchanged.
