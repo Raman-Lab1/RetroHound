@@ -43,6 +43,8 @@ const FORMATS = ["table", "json", "sarif", "ndjson-ecs", "ndjson-ocsf", "attack-
 async function scanCommand(f: ScanFlags, io: IO): Promise<number> {
   const agent = oneOf("agent", f.agent, [...AGENTS, "all"]);
   if (agent === "all" && f.root) throw new UsageError("--root cannot be used with --agent all: each agent is read from its own default root");
+  // An explicit root that is not a directory is a typo, not "no sessions": fail before the index or report is written.
+  if (f.root && !statSync(f.root, { throwIfNoEntry: false })?.isDirectory()) throw new UsageError(`--root is not a directory: ${f.root}`);
   const format = oneOf("format", f.format, FORMATS);
   const level = f.level ? oneOf<Level>("level", f.level, LEVELS) : undefined;
   const failOn = f.failOn ? oneOf<Level>("level", f.failOn, LEVELS) : undefined;

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { main } from "../../src/cli/main.ts";
 import type { IO } from "../../src/cli/io.ts";
-import { TOOL_VERSION } from "../../src/version.ts";
+import { MIN_NODE, nodeTooOld, TOOL_VERSION } from "../../src/version.ts";
 
 const base = mkdtempSync(join(tmpdir(), "rh-cli-"));
 afterAll(() => rmSync(base, { recursive: true, force: true }));
@@ -103,9 +103,26 @@ describe("scan", () => {
     expect(err).toBe("1 rules rejected, see `retrohound rules list`\n");
   });
 
-  test("a missing root prints toTable's empty state", async () => {
-    expect(await run("scan", "--root", join(dir, "none"), "--no-index", "--rules", join(dir, "rules"))).toBe(0);
+  test("a missing default root prints toTable's empty state, exit 0", async () => {
+    process.env.CLAUDE_CONFIG_DIR = join(dir, "none"); // defaultRoot reads it; homedir() may ignore the preload's HOME
+    try {
+      expect(await run("scan", "--db", join(dir, "index.db"), "--rules", join(dir, "rules"))).toBe(0);
+    } finally {
+      delete process.env.CLAUDE_CONFIG_DIR;
+    }
     expect(out).toContain("No Claude Code sessions found");
+  });
+
+  test("an explicit --root that is missing or not a directory is a usage error, and nothing is written", async () => {
+    writeFileSync(join(dir, "file"), "");
+    for (const root of [join(dir, "none"), join(dir, "file")]) {
+      out = err = "";
+      expect(await run("scan", "--root", root, "--db", join(dir, "index.db"), "--rules", join(dir, "rules"))).toBe(2);
+      expect(err).toBe(`retrohound: --root is not a directory: ${root}\n`);
+      expect(out).toBe("");
+    }
+    expect(existsSync(join(dir, "index.db"))).toBe(false);
+    expect(existsSync(join(dir, "index.footprint.html"))).toBe(false);
   });
 
   test("writes the footprint report next to the index by default, owner-only, and prints its file URL", async () => {
@@ -175,6 +192,12 @@ describe("purge", () => {
 });
 
 describe("meta", () => {
+  test("the Node guard compares major.minor numerically and matches package.json engines", () => {
+    expect(["18.20.4", "20.19.0", "22.12.0", "22.9.1"].filter((v) => nodeTooOld(v))).toHaveLength(4);
+    expect(["22.13.0", "22.14.1", "23.0.0", "24.1.0", "100.0.0"].filter((v) => nodeTooOld(v))).toHaveLength(0);
+    expect(JSON.parse(readFileSync("package.json", "utf8")).engines.node).toBe(`>=${MIN_NODE}`);
+  });
+
   test("--version and --help exit 0, an unknown command exits 2", async () => {
     expect(await run("--version")).toBe(0);
     expect(out).toContain(TOOL_VERSION);
