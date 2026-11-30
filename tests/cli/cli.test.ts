@@ -111,6 +111,17 @@ describe("scan", () => {
       delete process.env.CLAUDE_CONFIG_DIR;
     }
     expect(out).toContain("No Claude Code sessions found");
+    expect(out).toContain("--agent all");
+    expect(out).not.toContain("cleanupPeriodDays"); // no retention advice without sessions
+  });
+
+  test("a custom --db rides along in the show hint, and that hint works", async () => {
+    expect(await run("scan", ...common())).toBe(0);
+    const hint = out.match(/retrohound (show \S+ --db \S+)/)![1]!.split(" ");
+    expect(hint.at(-1)).toBe(join(dir, "index.db"));
+    out = "";
+    expect(await run(...hint, "--rules", join(dir, "rules"))).toBe(0);
+    expect(out).toContain("Session abcdef12");
   });
 
   test("an explicit --root that is missing or not a directory is a usage error, and nothing is written", async () => {
