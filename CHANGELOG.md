@@ -5,8 +5,25 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- `show <id> --findings [context]` prints only the lines that carry a finding, with that many lines around each
+  (default 0). Without the flag the output is unchanged.
+- `rules list` prints a header row.
+
 ### Changed
 - The Homebrew formula and the Velociraptor artifact pin the published 0.3.2 tarball and its SHA-256.
+- The scan table shows each rule's title under its name and how many findings a row stands for, so the rows add up
+  to the footer. The footer names the command that explains a finding (`rules show <rule>`), and its `show` hint
+  carries `--db` when the scan used one.
+- The retention notice after a scan is one line, and is not printed when no sessions were found. An empty scan of the
+  default agent points to `--agent all`; an empty `--agent codex` or `antigravity` scan names that agent.
+- `scan --root <path>` exits 2 when the path is missing or is not a directory, before anything is written. A missing
+  default root still prints "no sessions" and exits 0.
+- The npm build exits 3 with one line on Node older than 22.13 instead of failing later.
+- `hook install` refuses (exit 2) when run from the npx cache, because the hook would break when npm cleans it. The
+  refusal for paths others can write lists each path on its own line and the ways to resolve it; the check is unchanged.
+- README: nested CLAUDE.md and AGENTS.md are read four folders deep, not at any depth; the integrations are described
+  as unpublished templates; Copilot CLI is listed as not parsed.
 
 ### Fixed
 - `files_transcript_tamper_command` (enforce) missed a transcript delete run from a quoted `=` value (`git -c core.fsmonitor='...'`,
