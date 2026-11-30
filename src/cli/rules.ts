@@ -48,7 +48,8 @@ const category = (r: Rule) => (r.kind === "correlation" ? "correlation" : (r.cat
 export function listRules(dir: string, io: IO, extras: string[] = []): number {
   const { rules, rejected } = loadRuleDir(dir, extras);
   const rows = rules.map((r) => `  ${(r.name ?? r.id).padEnd(44)} ${r.level.padEnd(13)} ${r.lane.padEnd(8)} ${category(r)}`);
-  io.out(mask([`  ${rules.length} rules, ${rejected.length} rejected`, ...rows].join("\n") + "\n"));
+  const header = `  ${"NAME".padEnd(44)} ${"LEVEL".padEnd(13)} ${"LANE".padEnd(8)} CATEGORY`;
+  io.out(mask([`  ${rules.length} rules, ${rejected.length} rejected`, header, ...rows].join("\n") + "\n"));
   if (rejected.length) {
     io.out(mask(["", "  Rejected:", ...rejected.map((x) => `  ${x.path} #${x.doc} ${x.title ?? ""}: ${x.reason}: ${x.message}`)].join("\n") + "\n"));
   }

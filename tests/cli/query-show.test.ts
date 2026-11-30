@@ -144,6 +144,53 @@ describe("show", () => {
     expect(out).toContain("[archived: transcript deleted by Claude Code");
   });
 
+  describe("--findings", () => {
+    // Eight events; hitcmd at 1, 3 and 7. The last carries a placeholder key that must print masked.
+    const KEY = "AKIA" + "ABCDEFGHIJKLMNOP";
+    const cmds = ["ls n0", "hitcmd n1", "ls n2", "hitcmd n3", "ls n4", "ls n5", "ls n6", `hitcmd n7 ${KEY}`];
+    const kept = () => out.split("\n").slice(2).filter(Boolean).map((l) => l.match(/n\d|--|No findings/)?.[0]);
+    beforeEach(async () => {
+      put(join(dir, "claude", "projects", "-home-x-acme", "eeee3333.jsonl"), cmds.map((command, n) => ({
+        type: "assistant", uuid: `e-${n}`, sessionId: "eeee3333", timestamp: `2026-11-07T11:00:0${n}.000Z`, cwd: "/home/x/acme",
+        message: { content: [{ type: "tool_use", id: `e${n}`, name: "Bash", input: { command } }] },
+      })));
+      await scan();
+      out = "";
+    });
+    const show = (...a: string[]) => run("show", "eeee", "--db", db, "--rules", join(dir, "rules"), ...a);
+
+    test("without the flag every event prints, with no separator", async () => {
+      expect(await show()).toBe(0);
+      expect(kept()).toEqual(["n0", "n1", "n2", "n3", "n4", "n5", "n6", "n7"]);
+    });
+
+    test("bare flag prints only the marked lines, one -- per gap", async () => {
+      expect(await show("--findings")).toBe(0);
+      expect(out).toContain("8 events, 3 findings");
+      expect(kept()).toEqual(["n1", "--", "n3", "--", "n7"]);
+      expect(out).toMatch(/hitcmd n1 .*<== HIGH hit/);
+    });
+
+    test("context windows that overlap merge into one block", async () => {
+      expect(await show("--findings", "1")).toBe(0);
+      expect(kept()).toEqual(["n0", "n1", "n2", "n3", "n4", "--", "n6", "n7"]);
+    });
+
+    test("a session with no findings prints one line and exits 0; a bad count exits 2", async () => {
+      expect(await run("show", "abcd2", "--db", db, "--rules", join(dir, "rules"), "--findings", "2")).toBe(0);
+      expect(kept()).toEqual(["No findings"]);
+      expect(await show("--findings", "-1")).toBe(2);
+      expect(await show("--findings", "x")).toBe(2);
+      expect(err).toContain("whole number");
+    });
+
+    test("output stays masked", async () => {
+      expect(await show("--findings")).toBe(0);
+      expect(out).toMatch(/hitcmd n7 .*<== HIGH hit/);
+      expect(out).not.toContain(KEY);
+    });
+  });
+
   test.skipIf(process.platform === "win32")("show only reads: it works on a read-only copy of the index", async () => {
     for (const s of ["", "-wal", "-shm"]) if (existsSync(db + s)) chmodSync(db + s, 0o444);
     try {
@@ -161,7 +208,7 @@ describe("scan summary (Claude Code)", () => {
     writeFileSync(join(dir, "claude", "history.jsonl"), ["abcd1111", "gone0000"].map((sessionId) => JSON.stringify({ sessionId })).join("\n"));
     expect(await run("scan", "--root", join(dir, "claude", "projects"), "--db", db, "--rules", join(dir, "rules"), "--no-index")).toBe(0);
     expect(out).toContain("History window: 90 days");
-    expect(out).not.toContain("Warning: Claude Code deletes");
+    expect(out).not.toContain("3650");
     expect(out).toContain("1 sessions in history.jsonl have no transcript");
   });
 

@@ -57,7 +57,9 @@ function findingLines(report: ScanReport, c: Colors): string[] {
     const where = sessions > 1
       ? `${sessions} sessions`
       : `${short(f.session_id)}  ${term(f.ts.slice(0, 10))}  ${term(f.events[0]?.project_path ?? "-")}  ${term(rule?.tags[0] ?? "")}`;
-    return `  ${paint(c, f.level, LABEL[f.level].padEnd(4))}  ${nameOf(f).padEnd(width)}${where}  [${agents}]`;
+    // the count makes grouped rows add up to the footer; the title says what the slug means
+    return `  ${paint(c, f.level, LABEL[f.level].padEnd(4))}  ${`${fs.length}×`.padStart(4)}  ${nameOf(f).padEnd(width)}${where}  [${agents}]` +
+      (rule ? `\n              ${term(rule.title.replace(/\s+/g, " ").trim())}` : "");
   });
 }
 
@@ -75,9 +77,18 @@ function rotateLines(report: ScanReport): string[] {
   return ["", "  Rotate these secrets (fingerprints, not values):", ...rows, ""];
 }
 
-export function toTable(report: ScanReport, opts: { color: boolean }): string {
+const AGENT_LABEL: Record<string, string> = { codex: "Codex CLI", antigravity: "Antigravity CLI" };
+/** A shell-safe word for a path or name in a copyable hint. */
+const arg = (p: string) => (/^[\w./~:-]+$/.test(p) ? p : `'${p.replace(/'/g, `'\\''`)}'`);
+
+/** `agent`: the --agent value; `db`: the --db path when it is not the default, so the hint's command finds the same index. */
+export function toTable(report: ScanReport, opts: { color: boolean; agent?: string; db?: string }): string {
   const { scan } = report;
-  if (scan.sessions === 0) return mask(`No ${scan.agents ? "agent" : "Claude Code"} sessions found at ${term(scan.root)}\n`);
+  if (scan.sessions === 0) {
+    const other = !scan.agents && (opts.agent ?? "claude_code") === "claude_code"
+      ? "Other agents: retrohound scan --agent all   (claude_code | codex | antigravity | all)\n" : "";
+    return mask(`No ${scan.agents ? "agent" : AGENT_LABEL[opts.agent ?? ""] ?? "Claude Code"} sessions found at ${term(scan.root)}\n${other}`);
+  }
   const c = pc.createColors(opts.color);
   const n = (x: number) => x.toLocaleString("en-US");
   const secs = ((Date.parse(scan.finished_at) - Date.parse(scan.started_at)) / 1000).toFixed(1);
@@ -86,6 +97,8 @@ export function toTable(report: ScanReport, opts: { color: boolean }): string {
     .map((l) => [l, report.findings.filter((f) => f.level === l).length] as const).filter(([, k]) => k)
     .map(([l, k]) => paint(c, l, `${k} ${l}`));
   const first = report.findings[0];
+  const db = opts.db ? ` --db ${arg(term(opts.db))}` : "";
+  const firstRule = first && term(report.rules.find((r) => r.id === first.rule_id)?.name ?? first.rule_id);
   const lines = [
     `  Indexed ${n(scan.sessions)} sessions · ${n(scan.events)} events in ${secs}s`,
     ...Object.entries(scan.agents ?? {}).map(([a, k]) => `    ${a.padEnd(12)} ${n(k.sessions)} sessions · ${n(k.events)} events · ${n(k.findings)} findings`),
@@ -96,7 +109,8 @@ export function toTable(report: ScanReport, opts: { color: boolean }): string {
     ...findingLines(report, c),
     ...rotateLines(report),
     "  " + "─".repeat(45),
-    `  ${counts.join(" · ") || "no findings"}${first ? `   →  retrohound show ${short(first.session_id)}` : ""}`,
+    `  ${counts.join(" · ") || "no findings"}${first ? `   →  retrohound show ${short(first.session_id)}${db}` : ""}`,
+    ...(firstRule ? [`  What a finding means: retrohound rules show ${arg(firstRule)}`] : []),
   ];
   return mask(lines.join("\n") + "\n");
 }

@@ -26,6 +26,10 @@ This reads `~/.claude`, prints the findings, keeps a masked index in `~/.retroho
 `~/.retrohound/index.footprint.html`, an offline page with everything the index knows about the agents on this machine.
 Add `--no-index` to write nothing. To keep the command, `npm install -g retrohound`.
 
+Each row of the result is one rule: its level, how many times it fired, its name, and a plain title on the line below.
+Start with the high rows. `retrohound rules show <rule>` says what a rule looks for and what commonly sets it off by
+mistake; `retrohound show <session> --findings 3` prints just the flagged steps of a session with three lines around each.
+
 A few next steps:
 
 ```sh
@@ -44,7 +48,7 @@ Run `scan` now and then, or after a session that felt off. The things worth a lo
 servers that you did not make.
 
 Before you open a repo you just cloned, run `retrohound preflight <dir>`. It reads the repo's agent config (`.claude/`,
-`.mcp.json`, `.gemini/`, `.cursor/mcp.json`, `.codex/`, `.vscode/`), CLAUDE.md and AGENTS.md at any depth, Copilot
+`.mcp.json`, `.gemini/`, `.cursor/mcp.json`, `.codex/`, `.vscode/`), CLAUDE.md and AGENTS.md up to four folders deep (50 files at most), Copilot
 instruction files, skills, `.envrc`, husky hooks, devcontainer commands and npm lifecycle scripts as text and runs
 nothing. It flags config that runs a script from the repo on its own, and unusually large agent files. It also warns (on stderr, and in `preflight.unsafe_hooks` with `--format json`) when an installed RetroHound hook runs files
 that other users can write.
@@ -65,7 +69,9 @@ if it errors, the tool call goes ahead. `--fail-closed` (Claude Code only) block
 
 `hook install` refuses (exit 2) when `node`, `bun` or the RetroHound entry file, or a directory above them, can be
 written by another user, because whoever controls them controls the hook. Homebrew directories owned by an admin
-group trip this; `--allow-unsafe-path` installs anyway and `hook status` keeps warning.
+group trip this. The message lists each path; `chmod go-w` the ones you own, or use a node and a RetroHound install
+under your home directory, or pass `--allow-unsafe-path` to install anyway (`hook status` keeps warning). It also
+refuses when run through `npx` without an install, because the hook would point into the npx cache.
 
 A child agent started with moved settings (`--setting-sources`, `--settings`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME`) skips
 a user-scope hook. The `exec_nested_agent_cli` rule stops that in block mode; to cover such children anyway, put the
@@ -84,8 +90,9 @@ retrohound scan --no-index --fail-on high   # exit 1 on a high or critical findi
 ```
 
 Field mappings are in [docs/output-schema.md](docs/output-schema.md). Wazuh and Splunk configs, a Velociraptor
-artifact, a Homebrew formula and the GitHub Action (`action.yml`) are described in
-[docs/integrations.md](docs/integrations.md), including which of them have been run against a live system.
+artifact, a Homebrew formula and the GitHub Action (`action.yml`) are in this repo as templates. None is published
+yet (no Homebrew tap, no Marketplace listing): [docs/integrations.md](docs/integrations.md) says how to use each from
+a checkout and which have been run against a live system.
 `retrohound rules convert --target <backend> --pipeline ecs` (or `ocsf`, to match the export your SIEM holds) turns
 the rules into SIEM queries with a local `sigma-cli`.
 
@@ -149,7 +156,7 @@ secrets longer too.
 ## Limits
 
 - It reads history. The live hook is optional, decides only on `enforce` rules, and fails open.
-- Gemini CLI and Cursor are not parsed yet. Codex and Antigravity do not record their own approval prompts, so a
+- Gemini CLI, Cursor and Copilot CLI are not parsed yet. Codex and Antigravity do not record their own approval prompts, so a
   command you denied there leaves no trace.
 - No sandboxing, MCP server scanning, fleet console or auto-remediation.
 - Performance on a synthetic 1,000-session history: a warm scan takes about 0.14 s, a cold one about 6 s
