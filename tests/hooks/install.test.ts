@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { Command } from "commander";
 import { registerHook } from "../../src/cli/hook.ts";
 import type { IO } from "../../src/cli/io.ts";
-import { checkPaths, install, InstallUsageError, isOurs, settingsPath, status, uninstall, type InstallOpts, type SafetyEnv } from "../../src/hooks/install.ts";
+import { checkPaths, inNpxCache, install, InstallUsageError, isOurs, settingsPath, status, uninstall, type InstallOpts, type SafetyEnv } from "../../src/hooks/install.ts";
 import { UsageError } from "../../src/cli/io.ts";
 
 setDefaultTimeout(60_000);
@@ -168,6 +168,15 @@ describe("path safety", () => {
     const p = file(USER);
     const unsafe = world({ "/opt/retrohound/cli.mjs": [ME, 0o666] });
     expect(() => install(opts(p, { safety: unsafe }))).toThrow(/cli\.mjs.*group- or world-writable/);
+    let m = "";
+    try {
+      install(opts(p, { safety: world({ "/opt": [ME, 0o775, true] }) }));
+    } catch (e) {
+      m = (e as Error).message; // the exact path and reason, then the ways out the code supports
+    }
+    expect(m).toContain("/opt/node /opt/retrohound/cli.mjs");
+    expect(m).toContain("\n  /opt: group- or world-writable (mode 775)\n");
+    for (const way of ["chmod go-w", "under your home directory", "--allow-unsafe-path"]) expect(m).toContain(way);
     expect(readFileSync(p, "utf8")).toBe(USER);
     expect(backups(p).length).toBe(0);
     const r = install(opts(p, { safety: unsafe, allowUnsafePath: true }));
@@ -175,6 +184,17 @@ describe("path safety", () => {
     const s = status(p, [], unsafe);
     expect(s).toMatchObject({ installed: true, allowUnsafePath: true });
     expect(s.unsafe?.length).toBe(1);
+  });
+  test("an entry in the npx cache is refused (exit 2), even with --allow-unsafe-path; installed copies pass", () => {
+    for (const e of ["/home/me/.npm/_npx/0a1b2c3d/node_modules/retrohound/dist/cli.mjs", "/Users/me/.npm/_npx/0a1b2c3d/node_modules/.bin/retrohound",
+      "C:\\Users\\me\\AppData\\Local\\npm-cache\\_npx\\0a1b2c3d\\node_modules\\retrohound\\dist\\cli.mjs"]) expect(inNpxCache(e)).toBe(true);
+    for (const e of ["/opt/homebrew/lib/node_modules/retrohound/dist/cli.mjs", "/usr/local/lib/node_modules/retrohound/dist/cli.mjs", "/home/me/proj/node_modules/.bin/retrohound",
+      "/home/me/proj/node_modules/retrohound/dist/cli.mjs", "C:\\Users\\me\\AppData\\Roaming\\npm\\node_modules\\retrohound\\dist\\cli.mjs", "/home/me/my_npx_tools/cli.mjs"]) expect(inNpxCache(e)).toBe(false);
+    const p = file(USER);
+    const entry = "/home/me/.npm/_npx/0a1b2c3d/node_modules/retrohound/dist/cli.mjs";
+    expect(() => install(opts(p, { entry, allowUnsafePath: true }))).toThrow(InstallUsageError);
+    expect(() => install(opts(p, { entry }))).toThrow(/npx cache.*npm install -g retrohound/s);
+    expect(readFileSync(p, "utf8")).toBe(USER);
   });
   test("status shows a later chmod", () => {
     const p = file("{}");

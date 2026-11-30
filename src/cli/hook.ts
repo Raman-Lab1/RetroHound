@@ -41,7 +41,7 @@ function manage(fn: typeof install, f: ManageFlags, io: IO): number {
   try {
     r = fn(manageOpts(f));
   } catch (e) {
-    if (e instanceof InstallUsageError) throw new UsageError(e.message); // exit 2
+    if (e instanceof InstallUsageError) throw new UsageError(mask(e.message)); // exit 2; masked like the rest of this command's output
     throw e;
   }
   io.out(mask(`${(f.dryRun && WOULD[r.status]) || r.status}: ${r.path}\n${r.diff ? `  ${r.diff}\n` : ""}${r.backup ? `  backup: ${r.backup}\n` : ""}`));

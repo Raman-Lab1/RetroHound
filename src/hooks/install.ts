@@ -301,10 +301,19 @@ function change(o: InstallOpts, build: (orig: Json) => Json, countOurs: number):
   throw new Error(`${path} keeps changing; giving up without writing`);
 }
 
+/** npx runs packages from its cache (`<npm cache>/_npx/<hash>/...`), which `npm cache clean` deletes: the hook would break. */
+export const inNpxCache = (entry: string): boolean => /(^|[\\/])_npx([\\/]|$)/.test(entry);
+
 export function install(o: InstallOpts): Outcome {
+  if (inNpxCache(o.entry)) throw new InstallUsageError(`refusing to install: RetroHound is running from the npx cache (${o.entry}), which npm deletes when it cleans its cache, and the hook would then fail on every tool call. Nothing was written. Install the package first (\`npm install -g retrohound\`, or \`npm install --save-dev retrohound\` in the project), then run \`retrohound hook install\` (or \`npx retrohound hook install\` inside that project).`);
   const h = handlerFor(o);
   const bad = checkPaths(o.command, o.entry, o.safety, [...(o.rulesDir ? [o.rulesDir] : []), ...(o.extraRules ?? [])]);
-  if (bad.length && !o.allowUnsafePath) throw new UnsafePathError(`refusing to install, the hook would run files others may be able to modify: ${describe(bad)}. Nothing was written. Fix the permissions or install from a user-owned path; ${UNSAFE_FLAG} overrides this check.`);
+  if (bad.length && !o.allowUnsafePath) throw new UnsafePathError(
+    `refusing to install: the hook would run ${o.command} ${o.entry} on every tool call, and these paths may be modifiable by others:\n${bad.map((x) => `  ${x.path}: ${x.reason}\n`).join("")}` +
+    "Nothing was written. Options:\n" +
+    "  - fix each path listed: `chmod go-w <path>` for a group- or world-writable one you own; a path owned by another user or in the temp directory needs moving;\n" +
+    "  - or run RetroHound with a node or bun and from an install that only you or root can write (for example under your home directory);\n" +
+    `  - or pass ${UNSAFE_FLAG} to install anyway: \`hook status\` keeps warning about these paths.`);
   const root = rootOf(o.agent);
   const out = change(o, (orig) => withInstalled(orig, h, root), oursIn(readSettings(o.path, root).obj, root).length);
   if (bad.length) out.warnings.push(`${UNSAFE_FLAG}: installed despite unsafe paths (${describe(bad)}); \`hook status\` keeps reporting this`);
