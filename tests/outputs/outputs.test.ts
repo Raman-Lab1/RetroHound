@@ -47,9 +47,21 @@ describe("toTable", () => {
     const out = toTable(report({}, [f]), { color: false });
     expect(out).toContain("Indexed 1,284 sessions · 1,000 events in 3.0s");
     expect(out).toContain("3 blocked · 25% of events from sub-agents · 1 archived sessions");
-    expect(out).toMatch(/HIGH\s+secret_read_then_egress\s+aaaaaaaa\s+2026-09-14\s+\/work\/acme\/api\s+attack\.t1552\.001\s+\[main\]/);
+    expect(out).toMatch(/HIGH\s+1×\s+secret_read_then_egress\s+aaaaaaaa\s+2026-09-14\s+\/work\/acme\/api\s+attack\.t1552\.001\s+\[main\]\n\s+T\n/);
     expect(out).toContain(`${FP}  github_token  1 session(s)`);
-    expect(out).toContain("1 high   →  retrohound show aaaaaaaa");
+    expect(out).toContain("1 high   →  retrohound show aaaaaaaa\n");
+    expect(out).toContain("What a finding means: retrohound rules show secret_read_then_egress\n");
+  });
+  test("the footer hint keeps a custom --db, quoted for the shell", () => {
+    expect(toTable(report(), { color: false, db: "/tmp/x.db" })).toContain("retrohound show aaaaaaaa --db /tmp/x.db\n");
+    expect(toTable(report(), { color: false, db: "/tmp/my idx.db" })).toContain("retrohound show aaaaaaaa --db '/tmp/my idx.db'\n");
+    expect(toTable(report({}, []), { color: false })).not.toContain("rules show");
+  });
+  test("grouped rows carry their count, so rows add up to the footer", () => {
+    const fs = [1, 2, 3].map((i) => finding({ id: `f${i}` }));
+    const out = toTable(report({}, fs), { color: false });
+    expect(out).toMatch(/HIGH\s+3×\s+secret_read_then_egress/);
+    expect(out).toContain("3 high");
   });
   test("a kind/fp pair names its own kind, not every kind on the event", () => {
     const f = finding({ events: [ev({ secret_fps: [`jwt/${FP}`], secret_kinds: ["jwt", "github_token"] })] });
@@ -59,7 +71,7 @@ describe("toTable", () => {
     const fs = [1, 2, 3, 4].map((i) => finding({ id: `f${i}`, session_id: `s${i}`, events: [ev({ agent_id: i === 1 ? "agentxyz99" : undefined })] }));
     const out = toTable(report({}, fs), { color: false });
     expect(out).toContain("4 sessions  [sub-agent agentxyz+main]");
-    expect(out.match(/secret_read_then_egress/g)).toHaveLength(1);
+    expect(out.match(/4× +secret_read_then_egress/g)).toHaveLength(1);
   });
   test("long rule names keep a gap, and many sub-agents are counted, not listed", () => {
     const fs = [1, 2, 3, 4].map((i) => finding({ id: `f${i}`, rule_id: "r2", session_id: `s${i}`, events: [ev({ agent_id: i > 1 ? `agent${i}xxxx` : undefined })] }));
@@ -69,7 +81,9 @@ describe("toTable", () => {
   });
   test("empty state", () => {
     const out = toTable(report({ scan: { ...report().scan, sessions: 0 } }, []), { color: false });
-    expect(out).toBe("No Claude Code sessions found at /home/u/.claude/projects\n");
+    expect(out).toBe("No Claude Code sessions found at /home/u/.claude/projects\nOther agents: retrohound scan --agent all   (claude_code | codex | antigravity | all)\n");
+    const codex = toTable(report({ scan: { ...report().scan, sessions: 0 } }, []), { color: false, agent: "codex" });
+    expect(codex).toBe("No Codex CLI sessions found at /home/u/.claude/projects\n");
   });
   test("skipped lines: one summary line when any, none when zero", () => {
     const lines = { malformed: 2, unknown_types: { "future-type": 3, other: 1 } };

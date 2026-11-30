@@ -161,7 +161,7 @@ describe("scan summary (Claude Code)", () => {
     writeFileSync(join(dir, "claude", "history.jsonl"), ["abcd1111", "gone0000"].map((sessionId) => JSON.stringify({ sessionId })).join("\n"));
     expect(await run("scan", "--root", join(dir, "claude", "projects"), "--db", db, "--rules", join(dir, "rules"), "--no-index")).toBe(0);
     expect(out).toContain("History window: 90 days");
-    expect(out).not.toContain("Warning: Claude Code deletes");
+    expect(out).not.toContain("3650");
     expect(out).toContain("1 sessions in history.jsonl have no transcript");
   });
 

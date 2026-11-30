@@ -68,7 +68,7 @@ async function scanCommand(f: ScanFlags, io: IO): Promise<number> {
     const given = f.root ?? COLLECTORS.claude_code!.defaultRoot();
     const root = basename(resolve(given)) === "projects" ? dirname(resolve(given)) : given;
     // the retention summary reads Claude Code's own settings, so it only applies to that agent
-    const summary = agent === "claude_code" ? summaryLines(root, f.db, report.scan.archived_sessions.length) : [];
+    const summary = agent === "claude_code" && report.scan.sessions ? summaryLines(root, f.db) : []; // no sessions: no retention advice
     if (f.index && f.report !== false) {
       const dbPath = f.db ?? defaultDbPath();
       const claude = agent === "claude_code" ? root : COLLECTORS.claude_code!.defaultRoot();
@@ -82,7 +82,8 @@ async function scanCommand(f: ScanFlags, io: IO): Promise<number> {
         io.err(`retrohound: footprint report not written: ${(e as Error).message}\n`); // the scan itself succeeded
       }
     }
-    io.out(toTable(report, { color: useColor(io) }) + summary.join("\n") + "\n");
+    const db = f.index && f.db && resolve(f.db) !== resolve(defaultDbPath()) ? f.db : undefined; // `show` needs the same index
+    io.out(toTable(report, { color: useColor(io), agent, db }) + summary.join("\n") + "\n");
   }
   const min = failOn ? LEVELS.indexOf(failOn) : undefined;
   return min !== undefined && report.findings.some((x) => LEVELS.indexOf(x.level) >= min) ? 1 : 0;

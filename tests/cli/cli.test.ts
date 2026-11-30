@@ -106,6 +106,17 @@ describe("scan", () => {
   test("a missing root prints toTable's empty state", async () => {
     expect(await run("scan", "--root", join(dir, "none"), "--no-index", "--rules", join(dir, "rules"))).toBe(0);
     expect(out).toContain("No Claude Code sessions found");
+    expect(out).toContain("--agent all");
+    expect(out).not.toContain("cleanupPeriodDays"); // no retention advice without sessions
+  });
+
+  test("a custom --db rides along in the show hint, and that hint works", async () => {
+    expect(await run("scan", ...common())).toBe(0);
+    const hint = out.match(/retrohound (show \S+ --db \S+)/)![1]!.split(" ");
+    expect(hint.at(-1)).toBe(join(dir, "index.db"));
+    out = "";
+    expect(await run(...hint, "--rules", join(dir, "rules"))).toBe(0);
+    expect(out).toContain("Session abcdef12");
   });
 
   test("writes the footprint report next to the index by default, owner-only, and prints its file URL", async () => {
