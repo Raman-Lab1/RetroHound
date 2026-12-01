@@ -49,12 +49,17 @@ describe("toTable", () => {
     expect(out).toContain("3 blocked · 25% of events from sub-agents · 1 archived sessions");
     expect(out).toMatch(/HIGH\s+1×\s+secret_read_then_egress\s+aaaaaaaa\s+2026-09-14\s+\/work\/acme\/api\s+attack\.t1552\.001\s+\[main\]\n\s+T\n/);
     expect(out).toContain(`${FP}  github_token  1 session(s)`);
-    expect(out).toContain("1 high   →  retrohound show aaaaaaaa\n");
+    expect(out).toContain("1 high   →  retrohound show aaaaaaaa --findings --level high\n");
     expect(out).toContain("What a finding means: retrohound rules show secret_read_then_egress\n");
   });
   test("the footer hint keeps a custom --db, quoted for the shell", () => {
-    expect(toTable(report(), { color: false, db: "/tmp/x.db" })).toContain("retrohound show aaaaaaaa --db /tmp/x.db\n");
-    expect(toTable(report(), { color: false, db: "/tmp/my idx.db" })).toContain("retrohound show aaaaaaaa --db '/tmp/my idx.db'\n");
+    expect(toTable(report(), { color: false, db: "/tmp/x.db" })).toContain("retrohound show aaaaaaaa --db /tmp/x.db --findings --level high\n");
+    expect(toTable(report(), { color: false, db: "/tmp/my idx.db" })).toContain("retrohound show aaaaaaaa --db '/tmp/my idx.db' --findings --level high\n");
+    // Nothing high: the plain hint. A high finding further down: the hint opens its session, not the first one.
+    const low = finding({ level: "low" });
+    expect(toTable(report({}, [low]), { color: false })).toContain("1 low   →  retrohound show aaaaaaaa\n");
+    const out = toTable(report({}, [low, finding({ id: "f2", session_id: "bbbbbbbb-2222" })]), { color: false });
+    expect(out).toContain("→  retrohound show bbbbbbbb --findings --level high\n");
     expect(toTable(report({}, []), { color: false })).not.toContain("rules show");
   });
   test("grouped rows carry their count, so rows add up to the footer", () => {
