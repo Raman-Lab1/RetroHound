@@ -75,7 +75,9 @@ function showSession(prefix: string, dbPath: string, rulesDir: string, io: IO, e
       });
       lines = kept.length ? kept : ["  No findings in this session."];
     }
-    io.out(mask(head + lines.join("\n") + "\n"));
+    // Masked line by line: term() leaves no newline inside a value, and a command that ends in `--password` or
+    // `TOKEN=` must not take the next line's first word (the `rotate:` label, a timestamp) for its secret.
+    io.out((head + lines.join("\n") + "\n").split("\n").map(mask).join("\n"));
     return 0;
   } finally {
     db.close();

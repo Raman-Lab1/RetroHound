@@ -233,6 +233,19 @@ describe("show", () => {
       expect(out).not.toContain("LOW note");
     });
 
+    test("a command that ends in a secret flag does not mask the start of the next line", async () => {
+      put(join(dir, "claude", "projects", "-home-x-acme", "9999aaaa.jsonl"), [`hitcmd p0 ${KEY} --password`, "hitcmd p1 API_TOKEN=", "hitcmd p2"].map((command, n) => ({
+        type: "assistant", uuid: `g-${n}`, sessionId: "9999aaaa", timestamp: `2026-11-07T13:00:0${n}.000Z`, cwd: "/home/x/acme",
+        message: { content: [{ type: "tool_use", id: `g${n}`, name: "Bash", input: { command } }] },
+      })));
+      await scan();
+      out = "";
+      expect(await run("show", "9999", "--db", db, "--rules", join(dir, "rules"), "--findings")).toBe(0);
+      expect(out).toMatch(/--password\n {6}rotate: aws_access_key [0-9a-f]{16}\n {2}13:00:01 /);
+      expect(out).toContain("API_TOKEN=\n  13:00:02 ");
+      expect(out).not.toContain(KEY);
+    });
+
     test("a bad level exits 2 with a usage error", async () => {
       expect(await show("--level", "urgent")).toBe(2);
       expect(err).toContain("unknown level 'urgent'");
