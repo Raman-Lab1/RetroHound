@@ -89,7 +89,7 @@ export function toSarif(report: ScanReport): string {
     $schema: "https://json.schemastore.org/sarif-2.1.0.json",
     version: "2.1.0",
     runs: [{
-      tool: { driver: { name: report.tool.name, version: report.tool.version, rules: rules.map(sarifRule) } },
+      tool: { driver: { name: report.tool.name, version: report.tool.version, informationUri: "https://github.com/Raman-Lab1/RetroHound", rules: rules.map(sarifRule) } },
       automationDetails: { id: "retrohound/hunt/" },
       results,
     }],

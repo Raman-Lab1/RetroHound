@@ -2,6 +2,7 @@
 // everywhere, masks secrets, and renders an empty index and a full year of activity.
 import { describe, expect, test } from "bun:test";
 import { renderFootprint } from "../../src/footprint/html.ts";
+import { CREDIT } from "../../src/incident/html.ts";
 import type { Footprint, Seen } from "../../src/footprint/types.ts";
 
 const KEY = "AKIA" + "ABCDEFGHIJKLMNOP"; // placeholder in the AWS key shape, split so no file holds it whole
@@ -58,8 +59,11 @@ describe("renderFootprint", () => {
 
   test("loads nothing and runs nothing", () => {
     expect(html).toContain(`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">`);
-    expect(html).not.toMatch(/<script|<link|<img|<iframe|<object|<embed|\b(?:src|href|action)\s*=|url\(|@import/i);
-    expect(html).not.toMatch(/https?:\/\//i);
+    expect(html).toContain(`${CREDIT}</footer>`);
+    const rest = html.replace(CREDIT, ""); // the fixed credit is the only link; everything else still has none
+    expect(rest).not.toMatch(/<script|<link|<img|<iframe|<object|<embed|\b(?:src|href|action)\s*=|url\(|@import/i);
+    expect(rest).not.toMatch(/https?:\/\//i);
+    expect(html.replace(CREDIT, "").replace(CREDIT, "")).toBe(rest); // and it appears once
     expect(html).toContain("Nothing on this page was fetched or sent.");
   });
 

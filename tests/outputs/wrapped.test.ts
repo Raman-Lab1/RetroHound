@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { CREDIT } from "../../src/incident/html.ts";
 import { renderWrapped, renderWrappedSvg, type WrappedData } from "../../src/outputs/wrapped.ts";
 
 const base: WrappedData = {
@@ -18,8 +19,9 @@ describe("renderWrapped", () => {
     expect(html).not.toContain(FAKE);
   });
   test("self-contained: no external references", () => {
-    const html = renderWrapped(base);
-    expect(html).not.toMatch(/(src|href|url\()\s*=?\s*["']?https?:/i);
+    const html = renderWrapped({ ...base, domains: [{ name: `<a href="https://example.invalid/x">x</a>`, count: 1 }] });
+    expect(html).toContain(`${CREDIT}</div>`);
+    expect(html.replace(CREDIT, "")).not.toMatch(/(src|href|url\()\s*=?\s*["']?https?:/i);
     expect(html).not.toContain("<script");
     expect(html).not.toContain("<link");
   });
@@ -49,6 +51,8 @@ describe("renderWrapped", () => {
     });
     test("no external references or scripts", () => {
       expect(svg.replace('xmlns="http://www.w3.org/2000/svg"', "")).not.toMatch(/https?:/i);
+      expect(svg).toContain(">github.com/Raman-Lab1/RetroHound · github.com/Raman-kr1</text>"); // credit as plain text, no <a>
+      expect(svg).not.toMatch(/<a\b|href/i);
       expect(svg).not.toContain("<script");
       expect(svg).not.toMatch(/<(image|link|style|foreignObject)/i);
     });
