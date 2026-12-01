@@ -97,6 +97,7 @@ export function toTable(report: ScanReport, opts: { color: boolean; agent?: stri
     .map((l) => [l, report.findings.filter((f) => f.level === l).length] as const).filter(([, k]) => k)
     .map(([l, k]) => paint(c, l, `${k} ${l}`));
   const first = report.findings[0];
+  const high = report.findings.find((f) => LEVELS.indexOf(f.level) >= LEVELS.indexOf("high")); // the hint opens straight on these
   const db = opts.db ? ` --db ${arg(term(opts.db))}` : "";
   const firstRule = first && term(report.rules.find((r) => r.id === first.rule_id)?.name ?? first.rule_id);
   const lines = [
@@ -109,7 +110,7 @@ export function toTable(report: ScanReport, opts: { color: boolean; agent?: stri
     ...findingLines(report, c),
     ...rotateLines(report),
     "  " + "─".repeat(45),
-    `  ${counts.join(" · ") || "no findings"}${first ? `   →  retrohound show ${short(first.session_id)}${db}` : ""}`,
+    `  ${counts.join(" · ") || "no findings"}${first ? `   →  retrohound show ${short((high ?? first).session_id)}${db}${high ? " --findings --level high" : ""}` : ""}`,
     ...(firstRule ? [`  What a finding means: retrohound rules show ${arg(firstRule)}`] : []),
   ];
   return mask(lines.join("\n") + "\n");

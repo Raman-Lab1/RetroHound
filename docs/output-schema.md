@@ -88,6 +88,7 @@ Fields may be added to `0.1` documents. Removing or renaming a field, or changin
 | Document | SARIF |
 |---|---|
 | `rules[]` | `tool.driver.rules[]`: `id`, `name`, `shortDescription` (title), `fullDescription` (description or title), `help.text` (includes `falsepositives`), `defaultConfiguration.level`, `properties.tags` (`security` + Sigma tags, max 10), `properties["security-severity"]` and `properties.author` (when the rule has one, DRL 1.1 credit) |
+| (fixed) | `tool.driver.informationUri`: `https://github.com/Raman-Lab1/RetroHound` |
 | `findings[]` | `results[]`: `ruleId`, `ruleIndex`, `level`, `message.text` |
 | `events[0].raw_ref` | `locations[0]`: `uri` relative to the agent's transcript root, `uriBaseId` per agent (below), `region.startLine` = line, `startColumn` 1 |
 | `events[1..]` | `relatedLocations[]` with a one-line message, same `uri` and `uriBaseId` rules |

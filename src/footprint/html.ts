@@ -1,8 +1,8 @@
 // The footprint page (`retrohound scan` writes it to ~/.retrohound/report.html): a Footprint as one offline page.
-// Same guarantees as src/incident/html.ts: no scripts, links, fonts or images, a CSP that loads nothing, every value
+// Same guarantees as src/incident/html.ts: no scripts, fonts or images, no links except the fixed project credit, a CSP that loads nothing, every value
 // masked then escaped by the same h() (attributes too). No whole-page mask pass: a secret pattern run over markup can
 // swallow tags (`token=abc</td></tr>...`), and every value is already masked. Interactivity is <details> and CSS only.
-import { h } from "../incident/html.ts";
+import { CREDIT, h } from "../incident/html.ts";
 import { LEVELS, type Level } from "../normalize/types.ts";
 import type { Footprint, Seen, SessionNode } from "./types.ts";
 
@@ -151,7 +151,7 @@ export function renderFootprint(d: Footprint): string {
       + `<h3>Blocked by category</h3>${table(["category", "count"], d.blocked.categories.map((k) => [k.name, k.count]))}`),
     section("Findings", table(["level", "rule", "time", "session", "project", "agent", "message"], d.findings.map((f) =>
       [raw(badge(f.level)), f.rule, f.ts, raw(id8(f.session_id)), f.project, f.agent_id ? raw(`sub-agent ${id8(f.agent_id)}`) : "main", f.message]))),
-    `<footer>${more ? `<ul>${more}</ul>` : ""}<p>Built offline from the local index. Nothing on this page was fetched or sent.</p></footer>`,
+    `<footer>${more ? `<ul>${more}</ul>` : ""}<p>Built offline from the local index. Nothing on this page was fetched or sent.</p>${CREDIT}</footer>`,
   ].join("\n");
   const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">${csp}<meta name="viewport" content="width=device-width,initial-scale=1">`

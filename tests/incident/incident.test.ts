@@ -9,6 +9,7 @@ import { Command } from "commander";
 import { registerIncident } from "../../src/cli/incident.ts";
 import { UsageError, type IO } from "../../src/cli/io.ts";
 import { anonymizer } from "../../src/cli/wrapped.ts";
+import { CREDIT } from "../../src/incident/html.ts";
 import type { Pack } from "../../src/incident/pack.ts";
 import { runScan } from "../../src/scan.ts";
 import { verifyChain } from "../../src/store/chain.ts";
@@ -136,7 +137,8 @@ describe("incident", () => {
   test("the HTML loads nothing from outside", () => {
     const html = readFileSync(join(first, "index.html"), "utf8");
     expect(html).toContain("default-src 'none'");
-    expect(html).not.toMatch(/<script|<link|<img|<iframe|\b(?:src|href|action)\s*=|url\(|@import/i);
+    expect(html).toContain(`<footer>${CREDIT}</footer>`);
+    expect(html.replace(CREDIT, "")).not.toMatch(/<script|<link|<img|<iframe|\b(?:src|href|action)\s*=|url\(|@import/i);
   });
 
   test("a finding id prefix selects its session", async () => {
