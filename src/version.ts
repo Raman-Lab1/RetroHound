@@ -1,7 +1,7 @@
 // Constants the hook path needs without loading scan.ts (collectors, store).
 import { fileURLToPath } from "node:url";
 
-export const TOOL_VERSION = "0.3.3";
+export const TOOL_VERSION = "0.3.4";
 export const MIN_NODE = "22.13"; // package.json engines; Node's built-in SQLite is unflagged from here
 /** True when Node `found` (process.versions.node) is older than major.minor `min`. */
 export const nodeTooOld = (found: string, min = MIN_NODE): boolean => {
