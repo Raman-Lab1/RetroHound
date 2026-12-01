@@ -5,6 +5,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.4] - 2026-12-01
+
 ### Changed
 - `show --level <level>` hides findings below a level, and `show --findings` prints each flagged event as a block: what fired, the whole masked command, and the fingerprints of the keys to rotate. The scan footer points at it.
 - The HTML reports (footprint page, incident `index.html`, `wrapped` card) end with a fixed credit line linking the project and its author, the share-card SVG prints the same two addresses as plain text, and SARIF sets `tool.driver.informationUri`. Nothing is fetched; the links are a compile-time constant.
