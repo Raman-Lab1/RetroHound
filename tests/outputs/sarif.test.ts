@@ -38,6 +38,8 @@ describe("toSarif", () => {
     const run = doc.runs[0];
     expect(doc.version).toBe("2.1.0");
     expect(run.tool.driver.name).toBe("retrohound");
+    expect(run.tool.driver.informationUri).toBe("https://github.com/Raman-Lab1/RetroHound");
+    expect(JSON.stringify(run.tool.driver)).not.toContain("Raman-kr1"); // project link only, no author field
     const rule = run.tool.driver.rules[0];
     expect(rule).toMatchObject({ id: "r1", name: "secret_read_then_egress", defaultConfiguration: { level: "error" } });
     expect(rule.properties["security-severity"]).toBe("8.0");

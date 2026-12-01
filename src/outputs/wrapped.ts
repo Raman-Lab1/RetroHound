@@ -1,6 +1,7 @@
 // `wrapped` card: pure data -> one self-contained HTML string. No assets, no scripts, works offline.
 // Every string is masked, then HTML-escaped. No whole-document mask pass: run over markup, a secret pattern can
 // swallow tags, and every value is already masked.
+import { CREDIT } from "../incident/html.ts";
 import { mask } from "../normalize/mask.ts";
 
 export type WrappedData = {
@@ -33,7 +34,7 @@ h1{margin:0 0 4px}h2{font-size:14px;text-transform:uppercase;color:#8b93a7;margi
 .s{background:#222632;border-radius:10px;padding:12px}.s b{display:block;font-size:26px}.s span{color:#8b93a7;font-size:13px}
 code{display:block;background:#0f1115;padding:10px;border-radius:8px;overflow-wrap:anywhere}ol{margin:0;padding-left:20px}`;
 
-// SVG share card, 1200x630: system fonts only, no scripts/links/images. Convert to PNG with any tool you like.
+// SVG share card, 1200x630: system fonts only, no scripts/images, no links except the fixed project credit (plain text here, not clickable). Convert to PNG with any tool you like.
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const t = (x: number, y: number, size: number, fill: string, s: string | number, w = 400) =>
   `<text x="${x}" y="${y}" font-size="${size}" fill="${fill}"${size > 30 ? ' font-weight="700"' : ""}>${h(clip(String(s), w / (size * 0.55)))}</text>`;
@@ -49,7 +50,8 @@ export function renderWrappedSvg(d: WrappedData): string {
     + `<rect width="1200" height="630" fill="#181b22"/>`
     + t(60, 70, 44, "#e8e8ea", "RetroHound Wrapped", 700) + t(60, 104, 22, "#8b93a7", `${d.period}${d.anonymized ? " (anonymized)" : ""}`, 700)
     + cells.join("") + t(60, 400, 20, "#8b93a7", "TOP RULES FIRED", 400)
-    + (rules.length ? rules.join("") : t(60, 430, 22, "#e8e8ea", "none", 400)) + `</svg>\n`;
+    + (rules.length ? rules.join("") : t(60, 430, 22, "#e8e8ea", "none", 400))
+    + t(60, 610, 18, "#8b93a7", "github.com/Raman-Lab1/RetroHound · github.com/Raman-kr1", 1080) + `</svg>\n`;
   return svg;
 }
 
@@ -68,6 +70,6 @@ export function renderWrapped(d: WrappedData): string {
     `<section><h2>Riskiest session</h2><p>${r ? `${h(r.session)} in ${h(r.project)}: ${h(r.findings)} findings, worst ${h(r.level)}` : "none"}</p></section>`,
     `<section><h2>Spiciest command</h2>${sp ? `<code>${h(sp.command)}</code><p>${h(sp.rule)} [${h(sp.level)}]</p>` : "<p>none</p>"}</section>`,
   ].join("");
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>RetroHound Wrapped</title><style>${CSS}</style></head><body><div class="card">${body}</div></body></html>\n`;
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>RetroHound Wrapped</title><style>${CSS}</style></head><body><div class="card">${body}${CREDIT}</div></body></html>\n`;
   return html;
 }
