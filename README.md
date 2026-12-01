@@ -36,6 +36,7 @@ A few next steps:
 retrohound scan --since 7d --level high      # only recent, only high and critical
 retrohound scan --agent codex                # or antigravity, or all
 retrohound show 7f3c                         # one session as a timeline (a session id prefix from the scan)
+retrohound show 7f3c --findings --level high # only the high findings: full masked command, keys to rotate
 retrohound incident 7f3c                     # a folder to hand over: incident.json, index.html, manifest.json
 retrohound preflight ./some-cloned-repo      # check a repo's hooks, MCP config, CLAUDE.md, skills, npm scripts first
 retrohound rules list                        # the rules this version ships

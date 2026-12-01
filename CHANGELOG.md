@@ -6,6 +6,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Changed
+- `show --level <level>` hides findings below a level, and `show --findings` prints each flagged event as a block: what fired, the whole masked command, and the fingerprints of the keys to rotate. The scan footer points at it.
 - The Homebrew formula and the Velociraptor artifact pin the published 0.3.3 tarball and its SHA-256.
 
 ## [0.3.3] - 2026-11-30
