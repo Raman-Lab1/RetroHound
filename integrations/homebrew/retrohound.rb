@@ -3,9 +3,9 @@
 class Retrohound < Formula
   desc "Audit what your AI coding agent did: Sigma rules over agent transcripts, offline"
   homepage "https://github.com/Raman-Lab1/RetroHound"
-  url "https://registry.npmjs.org/retrohound/-/retrohound-0.3.2.tgz"
+  url "https://registry.npmjs.org/retrohound/-/retrohound-0.3.3.tgz"
   # SHA-256 of the published tarball: `curl -sL <url> | shasum -a 256`.
-  sha256 "becb9b18264d04eb5bc6506ca3c4d531e8b88a59bf1c004eb14980101b85aa20"
+  sha256 "1684af74ebb0af0b3abf6f9b26b33361b678937bdd2865601fd7101da542ff54"
   license "Apache-2.0"
 
   depends_on "node"
