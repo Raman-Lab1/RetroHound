@@ -27,3 +27,4 @@ falsepositives:
 level: medium
 x-retrohound:
   lane: hunt
+  per_last_step: true

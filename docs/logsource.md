@@ -186,6 +186,10 @@ the `correlation:` block (Sigma) or at the top level of the document; the block 
 - `x-retrohound.differ_by: [field, ...]` (`temporal_ordered` only, stored fields): each later step's event must differ
   from the first step's in every listed field (null and missing are one value), so "blocked, then done with another
   kind of tool" is `differ_by: [category]`. A Sigma backend without it matches the same tool too.
+- `x-retrohound.per_last_step: true` (`temporal_ordered` only): one finding per last-step event instead of per
+  first-step event. Of the first-step events that reach the same last step, the latest is kept. Use it when the first
+  step is common and the last step is the action to report (the `injection_untrusted_then_*` rules: many tool results,
+  one risky command). A Sigma backend without it reports once per first-step event.
 - `x-retrohound.requires: [first_seen]` belongs on the detection rules a correlation references, not on the
   correlation (`bad-x-retrohound` there). It is the only known value; anything else rejects the rule.
 - `event_count`: at most one finding per session per rule. `temporal_ordered`: order of `rules:`, non-strict, so one

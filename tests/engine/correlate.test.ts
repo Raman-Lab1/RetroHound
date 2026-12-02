@@ -3,6 +3,7 @@ import type { RawEvent } from "../../src/normalize/types.ts";
 import { evaluate } from "../../src/engine/evaluate.ts";
 import type { CorrelationRule } from "../../src/engine/correlate.ts";
 import { event, load, reason, ruleYaml } from "./helpers.ts";
+import { loadRules } from "../../src/engine/load.ts";
 
 const T0 = Date.parse("2026-01-01T00:00:00.000Z");
 const at = (seconds: number) => new Date(T0 + seconds * 1000).toISOString();
@@ -445,4 +446,32 @@ describe("session scope: group-by without agent_id spans streams, ordered by ts"
     expect(m.length).toBe(1);
     expect(m[0]!.events.length).toBe(3);
   });
+});
+
+test("per_last_step: one finding per last-step event, with the latest first step", () => {
+  const e = (seq: number, command_line: string) => ({ session_id: "s1", agent_id: "a", seq, ts: new Date(Date.UTC(2026, 0, 1, 0, 0, seq)).toISOString(), category: "process_creation", command_line });
+  const yaml = (extra: string) => `
+title: a
+name: step_a
+logsource: { product: ai_coding_agent }
+detection: { s: { command_line: a }, condition: s }
+---
+title: b
+name: step_b
+logsource: { product: ai_coding_agent }
+detection: { s: { command_line: b }, condition: s }
+---
+title: a then b
+name: a_then_b
+correlation: { type: temporal_ordered, rules: [step_a, step_b], group-by: [session_id, agent_id], timespan: 10m }
+${extra}`;
+  const run = (extra: string) => {
+    const { rules, rejected } = loadRules([{ path: "t.yml", text: yaml(extra) }]);
+    expect(rejected).toEqual([]);
+    return evaluate(rules, [e(1, "a"), e(2, "a"), e(3, "b"), e(4, "a"), e(5, "b")])
+      .filter((m) => m.rule.name === "a_then_b").map((m) => m.events.map((x) => x.seq));
+  };
+  expect(run("")).toEqual([[1, 3], [2, 3], [4, 5]]);
+  expect(run("x-retrohound: { per_last_step: true }")).toEqual([[2, 3], [4, 5]]);
+  expect(loadRules([{ path: "t.yml", text: yaml("x-retrohound: { per_last_step: 1 }") }]).rejected[0]?.reason).toBe("bad-x-retrohound");
 });
