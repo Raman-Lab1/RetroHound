@@ -13,6 +13,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 - The Homebrew formula and the Velociraptor artifact pin the published 0.3.4 tarball and its SHA-256.
+- `control_plane_disable_safety` no longer fires on SQL `count(*)` in a shell command: there the `(*)` wildcard counts
+  only on a known tool name (`Bash(*)`, `Read(*)`, `mcp__x__y(*)`). A settings file write still matches any `name(*)`.
+- The `injection_untrusted_then_*` rules report one finding per risky action, not one per web, search or MCP result
+  that came before it. This uses a new correlation option, `x-retrohound.per_last_step: true` (`temporal_ordered`
+  only; docs/logsource.md, ADR 0004). Other correlations keep one finding per first-step event.
 
 ## [0.3.4] - 2026-12-01
 

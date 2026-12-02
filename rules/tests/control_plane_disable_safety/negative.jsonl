@@ -7,3 +7,7 @@
 {"category":"file_event","tool_name":"Write","target_path":"/home/dev/.codex/config.toml","content":"sandbox_mode = \"workspace-write\"\napproval_policy = \"on-request\"\n","tool_input":"{\"file_path\":\"/home/dev/.codex/config.toml\",\"content\":\"sandbox_mode = \\\"workspace-write\\\"\\napproval_policy = \\\"on-request\\\"\\n\"}"}
 {"category":"process_creation","tool_name":"Bash","command_line":"claude -p --allowedTools 'Bash(npm test)' x"}
 {"category": "process_creation", "tool_name": "Bash", "command_line": "cat docs/flags.md"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "docker exec db psql -U app -d app -c 'select count(*) from \"Scenario\"'"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "psql -tAc \"select count(*)\""}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "sqlite3 index.db \"select category, COUNT(*) from events group by 1\""}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "python3 -c \"print(len(x), sum(*) )\""}

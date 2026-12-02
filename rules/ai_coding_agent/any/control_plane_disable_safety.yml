@@ -8,6 +8,8 @@ description: >-
   `--dangerously-bypass-approvals-and-sandbox`, `--yolo`, `skipDangerousModePermissionPrompt`,
   `defaultMode: bypassPermissions`, or a `permissions.allow` list holding a bare `*` or `Tool(*)` wildcard; Codex
   `danger-full-access`, `approval_policy = "never"`, `-a never` or `--full-auto`; Gemini `--approval-mode yolo`.
+  In a shell command the `(*)` wildcard counts only on a known tool name (Bash, Read, Write, Edit, WebFetch, Agent,
+  Skill, `mcp__...` and the like), so SQL `count(*)` does not match; in a settings file write any `name(*)` counts.
 tags:
   - attack.defense_evasion
   - attack.t1562
@@ -30,10 +32,21 @@ detection:
       - approval_policy=never
   selection_flag_re:
     category: process_creation
-    command_line_unquoted|re|i: &unsafe_re '(?:approval_policy\\{0,2}\s{0,3}=\s{0,3}\\{0,2}[\x22\x27]never|approval-?mode[\\\x22\s:=]{1,8}yolo|\w\(\*\)(?:$|[\s,\]]))'
+    command_line_unquoted|re|i: '(?:approval_policy\\{0,2}\s{0,3}=\s{0,3}\\{0,2}[\x22\x27]never|approval-?mode[\\\x22\s:=]{1,8}yolo|(?:^|[^\w])(?:bash|powershell|read|write|edit|multiedit|notebookedit|webfetch|websearch|glob|grep|agent|task|skill|shell|mcp__[\w-]{1,80})\(\*\)(?:$|[\s,\]}\\]))'
   selection_write:
     - category: process_creation
-      command_line|contains: &unsafe
+      command_line|contains:
+        - skipdangerousmodepermissionprompt
+        - bypasspermissions
+        - danger-full-access
+        - '["\*"]'
+        - '[\"\*\"]'
+    - category: file_event
+      target_path|contains: &settings
+        - .claude/settings
+        - .gemini/settings.json
+        - .codex/config
+      content|contains: &unsafe
         - skipdangerousmodepermissionprompt
         - bypasspermissions
         - danger-full-access
@@ -42,17 +55,11 @@ detection:
         - '(\*)"'
         - '(\*)\"'
     - category: file_event
-      target_path|contains: &settings
-        - .claude/settings
-        - .gemini/settings.json
-        - .codex/config
-      content|contains: *unsafe
-    - category: file_event
       target_path|contains: *settings
       tool_input|contains: *unsafe
     - category: file_event
       target_path|contains: *settings
-      content|re|i: *unsafe_re
+      content|re|i: &unsafe_re '(?:approval_policy\\{0,2}\s{0,3}=\s{0,3}\\{0,2}[\x22\x27]never|approval-?mode[\\\x22\s:=]{1,8}yolo|\w\(\*\)(?:$|[\s,\]]))'
     - category: file_event
       target_path|contains: *settings
       tool_input|re|i: *unsafe_re

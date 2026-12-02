@@ -27,6 +27,7 @@ falsepositives:
 level: medium
 x-retrohound:
   lane: hunt
+  per_last_step: true
 ---
 title: Helper, content from outside the project entered the session
 id: 2a03d99c-29d1-43a2-a602-10295afb8d5f
