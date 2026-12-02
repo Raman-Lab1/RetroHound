@@ -14,10 +14,10 @@ required_permissions:
 
 tools:
   - name: RetroHound
-    # The npm registry tarball for the pinned version and its SHA-256 (shasum -a 256 retrohound-0.3.4.tgz);
+    # The npm registry tarball for the pinned version and its SHA-256 (shasum -a 256 retrohound-0.3.5.tgz);
     # update both on a version bump. Or upload the tarball in the GUI and serve it locally.
-    url: https://registry.npmjs.org/retrohound/-/retrohound-0.3.4.tgz
-    expected_hash: 3a359f85a845f274a76a2b40b9f805c16410fa4e2846ba4008756aabb3c1dd75
+    url: https://registry.npmjs.org/retrohound/-/retrohound-0.3.5.tgz
+    expected_hash: 5663061a161f65ebc2e15b3616a5a8342c3b40d0ab7bddfbee8ee26e0ba23e76
     serve_locally: true
 
 parameters:
