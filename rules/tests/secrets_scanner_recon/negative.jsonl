@@ -1,0 +1,9 @@
+{"category": "process_creation", "tool_name": "Bash", "command_line": "gitleaks detect --source ."}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "trufflehog git file://. --only-verified"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "grep -rn 'api_key' src/"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "rg password ~/proj/app"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "find . -name '.env'"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "find ~/proj -name '*.pem'"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "find ~ -name '*.png' -mtime -1"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "grep -r TODO ~"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "ls ~"}

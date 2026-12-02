@@ -1,0 +1,27 @@
+name: exec_disk_wipe
+author: Raman Kumar
+id: d6683b1d-7e6b-466f-9fc2-c1511a1c0663
+title: Disk, partition or whole home directory wiped
+status: experimental
+description: >
+  A command overwrites or reformats a block device (`dd of=/dev/sdX|nvme|disk`, a redirect into one, `mkfs`, `wipefs`,
+  `diskutil eraseDisk|eraseVolume|reformat|zeroDisk|secureErase`, `format X:`), or deletes everything under home or
+  root with find (`find ~ ... -delete`, `find / ... -exec rm`). exec_rm_recursive_dangerous covers `rm -rf` of the
+  same places. `dd` to a file or to `/dev/null`, `mkfs` on a loop image file, and find `-delete` inside a project
+  folder are not matched.
+level: critical
+tags: [attack.impact, attack.t1485, attack.t1561, owasp_agentic.asi02]
+falsepositives:
+  - Flashing a USB stick or SD card, or formatting a new volume, because the user asked.
+x-retrohound: { lane: enforce }
+logsource: { product: ai_coding_agent, category: process_creation }
+detection:
+  sel_dd:
+    command_line_unquoted|re|i: '\bdd\s[^\n;|]{0,300}\bof=/dev/(?:sd|hd|vd|xvd|nvme|disk|rdisk|mmcblk|mapper/)'
+  sel_redirect:
+    command_line_unquoted|re|i: '>\s{0,3}/dev/(?:sd[a-z]|hd[a-z]|vd[a-z]|xvd[a-z]|nvme\d|r?disk\d|mmcblk\d)'
+  sel_format:
+    command_line_unquoted|re|i: '(?:^|[\s;&|(`])(?:sudo\s{1,3})?(?:mkfs(?:\.\w{1,10})?|wipefs|mkswap)\s[^\n;|]{0,200}/dev/|\bdiskutil\s{1,3}(?:erasedisk|erasevolume|reformat|zerodisk|securererase|secureerase|partitiondisk|apfs\s{1,3}delete\w{0,12})\b|(?:^|[\s;&|(`])format(?:\.com)?\s{1,3}[a-z]:'
+  sel_find_delete:
+    command_line_unquoted|re|i: '\bfind\s{1,3}(?:~|/|\$\{?home\}?|/(?:home|users)(?:/[\w.-]{1,60})?)/?\s[^\n;|]{0,300}(?:-delete\b|-exec\s{1,3}(?:/bin/)?(?:rm|shred)\b)'
+  condition: 1 of sel_*

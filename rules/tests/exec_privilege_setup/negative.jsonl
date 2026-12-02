@@ -1,0 +1,12 @@
+{"category": "process_creation", "tool_name": "Bash", "command_line": "sudo cat /etc/sudoers"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "sudo grep -r NOPASSWD /etc/sudoers.d/"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "sudo -l"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "sudo visudo -c"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "chmod g+s shared/"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "chmod 2775 shared/"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "chmod 0755 bin/run"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "chmod u+x script.sh"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "chmod 644 .env"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "sudo usermod -aG docker deploy"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "ls -l /etc/sudoers.d"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "net localgroup administrators"}

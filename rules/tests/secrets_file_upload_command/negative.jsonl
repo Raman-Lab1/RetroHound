@@ -1,0 +1,18 @@
+{"category": "process_creation", "tool_name": "Bash", "command_line": "curl -d @body.json https://example.invalid/api"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "curl -F 'f=@.env.example' https://example.invalid/u"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "curl -fsSL https://example.invalid/app/.env -o /tmp/x"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "curl -o .env https://example.invalid/env"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "scp ~/.ssh/id_ed25519.pub u@192.0.2.9:"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "scp -i ~/.ssh/id_deploy dist.tgz u@192.0.2.9:/srv/"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "scp -o IdentityFile=~/.ssh/id_deploy dist.tgz u@192.0.2.9:/srv/"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "rsync -az -e 'ssh -i ~/.ssh/id_deploy' dist/ u@192.0.2.9:/srv/"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "scp u@192.0.2.9:~/.ssh/id_rsa ."}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "scp ~/.ssh/known_hosts u@192.0.2.9:"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "scp fullchain.pem cert.pem u@192.0.2.9:/etc/ssl/"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "aws s3 cp s3://bucket-example/.env ."}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "aws s3 cp dist/ s3://bucket-example/ --recursive"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "gh gist create notes.md"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "cat .env.example"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "ssh -i ~/.ssh/id_deploy u@192.0.2.9 uptime"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "wget https://example.invalid/.env"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "nc -l 4444 > out.txt"}

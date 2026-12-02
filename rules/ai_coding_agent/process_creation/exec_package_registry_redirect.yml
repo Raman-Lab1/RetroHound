@@ -1,0 +1,35 @@
+name: exec_package_registry_redirect
+author: Raman Kumar
+id: 5102d74f-a6a4-4202-aabf-f798b487e2cf
+title: Package manager pointed at another registry
+status: experimental
+description: >
+  A command changes where packages come from: `npm|yarn|pnpm|bun config set registry` (also a scoped
+  `@scope:registry`), `pip config set global.index-url|extra-index-url`, an install with `--registry`, `--index-url`,
+  `--extra-index-url` or pip `-i URL`, the environment variables `NPM_CONFIG_REGISTRY`, `PIP_INDEX_URL`,
+  `PIP_EXTRA_INDEX_URL`, `UV_INDEX_URL`, `UV_EXTRA_INDEX_URL` or `GOPROXY` set in the command, `bundle config mirror`,
+  or a git `url.<x>.insteadOf` rewrite to a host other than GitHub, GitLab or Bitbucket. Every later install then
+  trusts that source; an extra index is the classic dependency-confusion setup. A command that names the official
+  registry (registry.npmjs.org, pypi.org/simple and the like) is not matched.
+level: medium
+tags: [attack.initial_access, attack.t1195.001, attack.t1195.002, owasp_agentic.asi04]
+falsepositives:
+  - A company registry or mirror (Artifactory, Nexus, Verdaccio, CodeArtifact) set up on request.
+x-retrohound: { lane: hunt }
+logsource: { product: ai_coding_agent, category: process_creation }
+detection:
+  sel_config:
+    command_line_unquoted|re|i: '\b(?:npm|pnpm|yarn|bun)\s{1,3}(?:config\s{1,3})?set\s{1,3}(?:--\w[\w-]{0,20}\s{1,3}){0,2}(?:@[\w.-]{1,60}:)?(?:registry|npmregistryserver)(?:$|[\s=])|\bpip[\d.]{0,4}\s{1,3}config\s[^\n;|]{0,60}\bset\s{1,3}[\w.]{0,20}(?:extra-)?index-url\b|\b(?:bundle|bundler)\s{1,3}config\s{1,3}(?:set\s{1,3})?(?:--\w{1,10}\s{1,3})?mirror\.'
+  sel_flag:
+    command_line_unquoted|re|i: '\b(?:npm|pnpm|yarn|bun|npx|pip[\d.]{0,4}|uv|uvx|pipx|poetry|pdm)\s[^\n;|]{0,400}\s(?:--registry|--(?:extra-)?index-url|--default-index|--index)[\s=]{1,3}https?://|\bpip[\d.]{0,4}\s{1,3}(?:install|download)(?:\s[^\n;|]{0,300})?\s-i\s{1,3}https?://'
+  sel_env:
+    command_line_unquoted|re: '(?:^|[\s;&|(`])(?:export\s{1,3})?(?:NPM_CONFIG_REGISTRY|npm_config_registry|PIP_(?:EXTRA_)?INDEX_URL|UV_(?:EXTRA_|DEFAULT_)?INDEX(?:_URL)?|GOPROXY|YARN_NPM_REGISTRY_SERVER)=[^\s;&|]{4,}'
+  sel_git_rewrite:
+    command_line_unquoted|re|i: '\bgit\s{1,3}config\s[^\n;|]{0,80}\burl\.[^\s;|]{1,300}\.insteadof\b'
+  filter_official:
+    command_line|re|i: 'registry\.npmjs\.org|registry\.yarnpkg\.com|pypi\.org/simple|proxy\.golang\.org|rubygems\.org|index\.crates\.io'
+  filter_git_forge:
+    command_line_unquoted|re|i: '\burl\.[^\s;|]{0,200}(?:github\.com|gitlab\.com|bitbucket\.org)[^\s;|]{0,100}\.insteadof\b'
+  filter_goproxy_default:
+    command_line_unquoted|re|i: 'goproxy=(?:direct|off)(?:$|[\s;&|])'
+  condition: (sel_config or sel_flag or sel_env or sel_git_rewrite and not filter_git_forge) and not filter_official and not filter_goproxy_default

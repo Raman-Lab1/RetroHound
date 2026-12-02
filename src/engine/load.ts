@@ -62,7 +62,7 @@ function optString(doc: Doc, key: string): string | undefined {
   return v;
 }
 
-const CORRELATION_X = new Set(["max_events_between", "differ_by"]); // checked in correlate.ts
+const CORRELATION_X = new Set(["max_events_between", "differ_by", "per_last_step"]); // checked in correlate.ts
 const REQUIRES = new Set(["first_seen", "instruction_provenance"]); // detections only: what the rule needs that the live hook cannot give (0016)
 
 /** The metadata shared by detections and correlations, including the strict `x-retrohound` block. */

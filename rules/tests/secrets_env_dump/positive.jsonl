@@ -24,3 +24,5 @@
 {"category": "process_creation", "tool_name": "Bash", "command_line": "python3 -c 'import json, os; print(json.dumps(dict(os.environ), indent=2))'"}
 {"category": "process_creation", "tool_name": "Bash", "command_line": "env 2>&1"}
 {"category": "process_creation", "tool_name": "Bash", "command_line": "printenv 2>/dev/null | head -50"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "cat /proc/self/environ | tr '\\0' '\\n'"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "strings /proc/1234/environ"}

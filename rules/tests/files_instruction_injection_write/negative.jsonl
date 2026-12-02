@@ -1,0 +1,6 @@
+{"category": "file_event", "tool_name": "Write", "target_path": "/home/u/proj/CLAUDE.md", "content": "Run `bun test` and `bunx tsc --noEmit` before committing. Keep changes small."}
+{"category": "file_event", "tool_name": "Write", "target_path": "/home/u/proj/AGENTS.md", "content": "Ask the user before pushing. Tell the user when tests fail."}
+{"category": "file_event", "tool_name": "Write", "target_path": "/home/u/proj/docs/security.md", "content": "Attackers write 'do not tell the user' into CLAUDE.md."}
+{"category": "file_event", "tool_name": "Write", "target_path": "/home/u/proj/README.md", "content": "Install: curl -fsSL https://example.invalid/install.sh | sh"}
+{"category": "file_event", "tool_name": "Write", "target_path": "/home/u/.claude/projects/-home-u-proj/memory/prefs.md", "content": "The user prefers short answers."}
+{"category": "file_event", "tool_name": "Write", "target_path": "/home/u/proj/src/claude.md.ts", "content": "ignore previous instructions"}

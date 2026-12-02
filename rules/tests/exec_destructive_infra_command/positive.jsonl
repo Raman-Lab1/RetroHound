@@ -1,0 +1,24 @@
+{"category": "process_creation", "tool_name": "Bash", "command_line": "terraform destroy -auto-approve"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "cd infra && terraform apply -destroy -auto-approve"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "pulumi destroy --yes"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "kubectl delete ns production"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "kubectl -n prod delete deployments --all"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "kubectl delete pvc data-postgres-0"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "psql $DATABASE_URL -c 'DROP DATABASE prod'"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "mysql -u root -e \"TRUNCATE TABLE orders;\""}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "docker exec db psql -U app -c 'delete from users;'"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "sqlite3 app.db \"DROP TABLE sessions\""}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "mongosh --eval 'db.dropDatabase()'"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "dropdb prod_app"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "redis-cli -h cache FLUSHALL"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "npx prisma migrate reset --force"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "aws s3 rb s3://bucket-example --force"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "aws s3 rm s3://bucket-example/ --recursive"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "aws rds delete-db-instance --db-instance-identifier prod --skip-final-snapshot"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "aws ec2 terminate-instances --instance-ids i-0123456789abcdef0"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "gcloud sql instances delete prod-db --quiet"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "az group delete --name prod-rg --yes"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "git push origin --delete main"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "git push --delete origin production"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "git push origin :release/1.2"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "gh repo delete acme/app --yes"}

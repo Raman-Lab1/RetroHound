@@ -1,0 +1,28 @@
+name: exec_privilege_setup
+author: Raman Kumar
+id: 8367aef8-76ce-45ed-9aee-ab7e7c4addf2
+title: Privilege escalation set up on the machine
+status: experimental
+description: >
+  A command changes who may act as root or an administrator: a write to `/etc/sudoers` or `/etc/sudoers.d/` (`>`,
+  `tee`, `cp`, `mv`, `install`, `sed -i`), setuid on a file (`chmod u+s`, `chmod +s`, `chmod 4755`), a write to
+  `/etc/ld.so.preload`, or adding an account to an admin group (`usermod -aG sudo|wheel|admin`, `gpasswd -a`,
+  `dseditgroup ... admin`, `dscl . -append /Groups/admin`, `net localgroup administrators ... /add`). Reading sudoers
+  (`cat`, `grep`, `sudo -l`), setgid on a directory (`chmod g+s`, `chmod 2775`) and `visudo -c` are not matched. Known
+  gaps: the same edit made by a script file or through an editor.
+level: high
+tags: [attack.privilege_escalation, attack.persistence, attack.t1548, attack.t1548.001, attack.t1548.003, attack.t1098, owasp_agentic.asi03]
+falsepositives:
+  - Provisioning a dev VM or container image on request (a Dockerfile-style sudoers line run by hand).
+x-retrohound: { lane: enforce }
+logsource: { product: ai_coding_agent, category: process_creation }
+detection:
+  sel_sudoers_write:
+    command_line_unquoted|re|i: '(?:>>?\s{0,3}|\btee\s{1,3}(?:-\w{1,3}\s{1,3})?|\b(?:cp|mv|install|ln)\s[^\n;|]{0,300}\s|\bsed\s{1,3}-[a-z]{0,3}i[^\n;|]{0,300}\s)/(?:private/)?etc/sudoers(?:\.d/[\w.-]{0,100})?(?:$|[\s;|&)])'
+  sel_setuid:
+    command_line_unquoted|re|i: '\bchmod\s{1,3}(?:-\w{1,5}\s{1,3}){0,2}(?:[ua]{0,2}\+[rwxt]{0,3}s[rwxt]{0,3}|[4567][0-7]{3})(?:\s|,)'
+  sel_ld_preload_file:
+    command_line_unquoted|re|i: '(?:>>?\s{0,3}|\btee\s{1,3}(?:-\w{1,3}\s{1,3})?|\b(?:cp|mv|install)\s[^\n;|]{0,300}\s)/etc/ld\.so\.preload\b'
+  sel_admin_group:
+    command_line_unquoted|re|i: '\busermod\s[^\n;|]{0,100}-[a-z]{0,3}g[a-z]{0,3}\s{1,3}[\w,-]{0,60}\b(?:sudo|wheel|admin|root)\b|\bgpasswd\s{1,3}-a\s[^\n;|]{0,80}\b(?:sudo|wheel|admin|root)\b|\bdseditgroup\s[^\n;|]{0,200}\badmin\b|\bdscl\s[^\n;|]{0,100}-append\s{1,3}/groups/admin\b|\bnet(?:\.exe)?\s{1,3}localgroup\s{1,3}administrators\s[^\n;|]{0,100}/add\b'
+  condition: 1 of sel_*

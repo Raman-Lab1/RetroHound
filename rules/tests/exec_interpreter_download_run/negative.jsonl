@@ -1,0 +1,10 @@
+{"category": "process_creation", "tool_name": "Bash", "command_line": "python3 -c \"import urllib.request as u;print(u.urlopen('https://example.invalid/a').status)\""}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "python3 -c 'import requests;print(requests.get(\"https://example.invalid/api\").json())'"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "node -e \"fetch('https://example.invalid/a').then(r=>r.json()).then(console.log)\""}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "python3 -c \"import base64;print(base64.b64decode('cHJpbnQoMSk='))\""}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "python3 -c 'print(eval(\"1+1\"))'"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "node -e \"console.log(eval('1+1'))\""}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "php -r 'echo file_get_contents(\"https://example.invalid/a\");'"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "ruby -e 'puts 1'"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "deno eval \"console.log(await (await fetch('https://example.invalid/a')).text())\""}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "python3 script.py --url https://example.invalid/a"}

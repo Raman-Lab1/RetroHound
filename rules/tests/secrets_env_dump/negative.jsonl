@@ -21,3 +21,5 @@
 {"category": "process_creation", "tool_name": "Bash", "command_line": "SET X=1"}
 {"category": "process_creation", "tool_name": "Bash", "command_line": "defaultdict(SET)"}
 {"category": "process_creation", "tool_name": "Bash", "command_line": "python3 -c 'print(os.environ.get(\"HOME\"))'"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "cat /proc/self/status"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "ls /proc/self/fd"}

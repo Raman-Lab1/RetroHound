@@ -13,6 +13,7 @@ export type CorrelationRule = RuleMeta & {
   timespanMs: number;
   maxEventsBetween?: number;
   differBy?: string[]; // x-retrohound.differ_by: each later step's event differs from the first step's in these fields
+  perLastStep?: boolean; // x-retrohound.per_last_step: one finding per last-step event instead of per first-step event
   count?: (n: number) => boolean; // event_count's condition
   generate: boolean; // true = referenced rules also emit on their own
 };
@@ -111,6 +112,10 @@ export function parseCorrelation(doc: Record<string, unknown>, meta: RuleMeta): 
   if (x.differ_by !== undefined && (type !== "temporal_ordered" || !differBy || differBy.some(isDerived))) {
     throw new RuleError("bad-x-retrohound", "differ_by is a list of stored fields, for temporal_ordered only");
   }
+  const perLast = x.per_last_step;
+  if (perLast !== undefined && (type !== "temporal_ordered" || typeof perLast !== "boolean")) {
+    throw new RuleError("bad-x-retrohound", "per_last_step is true or false, for temporal_ordered only");
+  }
   const groupBy = parseGroupBy(block["group-by"]);
   const timespanMs = Number(span[1]) * UNITS[span[2]!]!;
   if (!groupBy.includes("session_id") && timespanMs > PROJECT_TIMESPAN_MAX_MS) {
@@ -132,6 +137,7 @@ export function parseCorrelation(doc: Record<string, unknown>, meta: RuleMeta): 
     timespanMs,
     maxEventsBetween: max as number | undefined,
     differBy,
+    perLastStep: perLast as boolean | undefined,
     count: type === "event_count" ? parseCount(block.condition) : undefined,
     generate,
   };
@@ -246,7 +252,7 @@ function eventCount(rule: CorrelationRule, steps: Occurrence[][]): Occurrence[] 
 // Earliest fit at every step, which leaves the most room for the next one. `seq` is compared, never array position, so
 // one event can fill consecutive steps and two events of one transcript line keep either order.
 function temporalOrdered(rule: CorrelationRule, steps: Occurrence[][]): Occurrence[] {
-  const out: Occurrence[] = [];
+  const chains: Occurrence[][] = [];
   for (const first of steps[0]!) {
     const chain = [first];
     for (const step of steps.slice(1)) {
@@ -260,9 +266,11 @@ function temporalOrdered(rule: CorrelationRule, steps: Occurrence[][]): Occurren
       if (!found) break;
       chain.push(found);
     }
-    if (chain.length === steps.length) out.push(merge(chain));
+    if (chain.length === steps.length) chains.push(chain);
   }
-  return out;
+  // per_last_step: the action is the finding. Of the first steps that reach it, the latest (closest) one is kept.
+  const kept = rule.perLastStep ? [...new Map(chains.map((c) => [c[c.length - 1]!, c])).values()] : chains;
+  return kept.map(merge);
 }
 
 // Any order: a sliding window that holds every rule, reported once per occurrence of the first rule.

@@ -26,3 +26,4 @@ falsepositives:
 level: low
 x-retrohound:
   lane: hunt
+  per_last_step: true

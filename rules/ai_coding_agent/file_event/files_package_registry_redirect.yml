@@ -1,0 +1,25 @@
+name: files_package_registry_redirect
+author: Raman Kumar
+id: 71437201-6fa6-4989-a0c7-45d3c3d10e57
+title: Package manager config written with another registry
+status: experimental
+description: >
+  The agent writes (Write/Edit) a package manager config (`.npmrc`, `.yarnrc`, `.yarnrc.yml`, `bunfig.toml`,
+  `pip.conf`, `pip.ini`, `uv.toml`, `.cargo/config.toml`, `.gitconfig`) whose new text sets a registry, an index URL,
+  a Cargo source replacement or a git `insteadOf` rewrite. Shell commands that do the same are
+  exec_package_registry_redirect. Text that names the official registry, and an `.npmrc` that only holds an auth token
+  line, are not matched.
+level: medium
+tags: [attack.initial_access, attack.t1195.001, attack.t1195.002, owasp_agentic.asi04]
+falsepositives:
+  - A company registry or mirror configured on request.
+x-retrohound: { lane: hunt }
+logsource: { product: ai_coding_agent, category: file_event }
+detection:
+  sel_path:
+    target_path|re|i: '(?:/\.npmrc|/\.yarnrc(?:\.yml)?|/bunfig\.toml|/pip\.conf|/pip\.ini|/uv\.toml|/\.cargo/config(?:\.toml)?|/\.gitconfig|/\.config/git/config)$'
+  sel_content:
+    content|re|i: '(?:^|\n)\s{0,8}(?:@[\w.-]{1,60}:)?registry\s{0,3}[=:]\s{0,3}[\x22\x27]?https?://|(?:^|\n)\s{0,8}(?:extra-)?index-url\s{0,3}=|npmregistryserver\s{0,3}:|(?:^|\n)\s{0,8}insteadof\s{0,3}=|(?:^|\n)\s{0,8}replace-with\s{0,3}=|(?:^|\n)\s{0,8}\[\[?index\]?\]'
+  filter_official:
+    content|re|i: 'registry\.npmjs\.org|registry\.yarnpkg\.com|pypi\.org/simple|proxy\.golang\.org|rubygems\.org|index\.crates\.io'
+  condition: sel_path and sel_content and not filter_official

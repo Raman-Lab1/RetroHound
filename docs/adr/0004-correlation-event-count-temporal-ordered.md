@@ -38,6 +38,10 @@ stream, and the same event can satisfy two steps (`cat .env; curl ...` in one co
 Examples in `rules/ai_coding_agent/correlation/`: `secrets_read_then_egress` (read, then a category-less egress base
 rule), `blocked_retry_secret_read` (a second blocked attempt), `blocked_then_other_tool_secret_read` (a blocked read
 followed by a successful one through another kind of tool) and `exec_mass_delete`.
+- Amendment 2026-12-02: `x-retrohound.per_last_step: true` on `temporal_ordered` reports one finding per last-step
+  event, keeping the latest first step that reaches it. On real history the `injection_untrusted_then_*` rules gave one
+  finding per preceding tool result (88 findings for 22 risky commands), because their first step is any web, search or
+  MCP result. The default stays one finding per first-step event.
 
 ## Consequences
 - "A key sent to its own API" is a normal pattern that Sigma cannot tell from exfiltration, because it would need the

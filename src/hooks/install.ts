@@ -183,6 +183,7 @@ export function handlerFor(o: Pick<InstallOpts, "mode" | "command" | "entry" | "
   const args = [o.entry, "hook", "run", ...(o.agent && o.agent !== "claude_code" ? ["--agent", o.agent] : []), "--mode", o.mode, ...extra, ...(o.allowUnsafePath ? [UNSAFE_FLAG] : [])]; // flag is inert at run time; `status` reads it
   if (!o.agent || o.agent === "claude_code") return { type: "command", command: o.command, args, timeout: 5, ...(o.failClosed ? { onFailure: "block" as const } : {}) };
   if (o.failClosed) throw new InstallUsageError(`--fail-closed is not available for ${o.agent}: its hook docs define no fail-closed setting`);
+  if (o.mode === "warn") throw new InstallUsageError(`${o.agent} has no user warning channel; use --mode log or block`);
   if (o.agent === "codex" && o.mode === "confirm") throw new InstallUsageError("codex does not support ask (Codex runs the tool when a hook answers ask); use --mode log or block");
   const bad = [o.command, o.entry, ...(o.extraRules ?? [])].filter((p) => !PLAIN.test(p));
   if (bad.length) throw new UnsafePathError(`refusing to install: ${bad.join(", ")} would need shell quoting in a ${o.agent} hook command. Nothing was written. Install from a path without spaces or special characters.`);

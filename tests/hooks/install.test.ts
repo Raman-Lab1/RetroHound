@@ -70,6 +70,8 @@ describe("install", () => {
     const p = file(USER);
     install(opts(p));
     expect(install(opts(p, { mode: "confirm" })).status).toBe("updated");
+    expect(install(opts(p, { mode: "warn" })).status).toBe("updated");
+    expect(install(opts(p, { mode: "confirm" })).status).toBe("updated");
     const h = read(p).hooks.PreToolUse.flatMap((g: any) => g.hooks).filter(isOurs);
     expect(h.length).toBe(1);
     expect(h[0].args.at(-1)).toBe("confirm");
@@ -248,6 +250,8 @@ describe("--agent codex and antigravity (JSON hook files, command-string handler
   test("codex: confirm and --fail-closed are refused, a path that needs quoting too; nothing written", () => {
     const p = file(CODEX);
     expect(() => install(opts(p, { agent: "codex", mode: "confirm" }))).toThrow(/does not support ask/);
+    expect(() => install(opts(p, { agent: "codex", mode: "warn" }))).toThrow(/no user warning channel/);
+    expect(() => install(opts(p, { agent: "antigravity", mode: "warn" }))).toThrow(/no user warning channel/);
     expect(() => install(opts(p, { agent: "codex", failClosed: true }))).toThrow(/fail-closed/);
     const spaced = world({ "/opt/my dir": [ME, 0o755, true], "/opt/my dir/cli.mjs": [ME, 0o644] });
     expect(() => install(opts(p, { agent: "codex", entry: "/opt/my dir/cli.mjs", safety: spaced }))).toThrow(/shell quoting/);

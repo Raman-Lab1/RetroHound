@@ -5,8 +5,56 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.5] - 2026-12-02
+
+### Added
+- `hook install --mode warn` (Claude Code): a flagged tool call still runs, and you get a warning line in the session
+  as it happens; the hit is also written to the hook log.
+- `files_instruction_injection_write` (enforce, high): the agent writes "do not tell the user", a `curl | sh` line, a
+  bypass-permissions flag or `retrohound hook uninstall` into an instruction, rule, skill, command or memory file.
+- `files_ci_workflow_secret_exposure` (hunt, high): a GitHub Actions workflow written with `toJSON(secrets)`, or with
+  `pull_request_target` / `workflow_run` plus a checkout of the pull request head.
+- `exec_disk_wipe` (enforce, critical): `dd` or a redirect onto a block device, `mkfs`, `wipefs`, `diskutil erase*`,
+  or `find ~ ... -delete`.
+- Hunt rules:
+  - `exec_destructive_infra_command` (high): `terraform destroy`, `kubectl delete ns`, `DROP DATABASE` or `TRUNCATE`
+    through a database client, `aws s3 rb`, cloud resource deletes, deleting a protected remote branch or a repository.
+  - `network_tunnel_command` (medium): ngrok, cloudflared, localtunnel, `tailscale funnel`, `ssh -R` and similar.
+  - `secrets_scanner_recon` (medium): a secret scanner, a grep for key prefixes or a find for key files aimed at home
+    or root instead of a project.
+  - `exec_package_registry_redirect` and `files_package_registry_redirect` (medium): a registry, index URL or git
+    `insteadOf` rewrite that points package installs somewhere else.
+  - `secrets_archive_secret_dir` (medium) and the correlation `secrets_archive_then_egress` (high): `~/.ssh`, `~/.aws`,
+    a real `.env` and the like packed or encoded, then sent out within an hour.
+- Five rules for the live hook (enforce lane):
+  - `exec_reverse_shell` (critical): a shell wired to a socket: bash `/dev/tcp`, `nc -e`, the `mkfifo | sh | nc` pipe,
+    socat `exec:`, a Python, Perl, Ruby, PHP or Node socket one-liner, a PowerShell `TCPClient` loop.
+  - `exec_interpreter_download_run` (high): a Python, Node, Perl, Ruby or PHP one-liner that fetches code and runs it,
+    or `exec`/`eval` of a decoded blob (`exec(base64.b64decode(...))`, `eval(atob(...))`).
+  - `exec_privilege_setup` (high): a write to sudoers, setuid on a file, `/etc/ld.so.preload`, or an account added to
+    an admin group.
+  - `files_ssh_access_command` and `files_ssh_access_write` (high): `authorized_keys` or `~/.ssh/rc` written, or an SSH
+    config gaining `ProxyCommand`, `LocalCommand` or `Match exec`.
+- `secrets_file_upload_command` (enforce, high): one command that sends a secret file out without reading it first:
+  curl `-d @file` / `-F name=@file` / `-T file`, wget `--post-file`, scp or rsync to a `host:`, `aws s3 cp`, `gsutil`,
+  `gcloud storage`, `rclone`, `gh gist create`, `gh release upload`, or `< file` into nc, socat or curl. Samples
+  (`.env.example`), public keys and a key passed with `-i` do not fire.
+
 ### Changed
+- The live hook's message says what was seen: `RetroHound warning: <rule title>. Rule <name> (<ATT&CK id>), level
+  <level>. Explain: retrohound rules show <name>`, in place of the bare rule name. In `block` and `confirm` mode Claude
+  Code also shows it to you as a warning line; before, a denial's reason reached only the agent.
+- `secrets_credential_store_access` also covers `~/.git-credentials`, `git credential fill`, the gcloud
+  application-default and token files, the Terraform and Azure CLI token files and login keychain files.
+  `exec_cloud_cli_credentials` also covers secret stores read in clear (`aws secretsmanager get-secret-value`,
+  `kubectl get secret -o yaml`, `vault kv get`, `op read` and similar). `secrets_env_dump` also covers
+  `/proc/<pid>/environ`.
 - The Homebrew formula and the Velociraptor artifact pin the published 0.3.4 tarball and its SHA-256.
+- `control_plane_disable_safety` no longer fires on SQL `count(*)` in a shell command: there the `(*)` wildcard counts
+  only on a known tool name (`Bash(*)`, `Read(*)`, `mcp__x__y(*)`). A settings file write still matches any `name(*)`.
+- The `injection_untrusted_then_*` rules report one finding per risky action, not one per web, search or MCP result
+  that came before it. This uses a new correlation option, `x-retrohound.per_last_step: true` (`temporal_ordered`
+  only; docs/logsource.md, ADR 0004). Other correlations keep one finding per first-step event.
 
 ## [0.3.4] - 2026-12-01
 

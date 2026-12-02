@@ -1,0 +1,46 @@
+name: files_instruction_injection_write
+author: Raman Kumar
+id: ce32fd61-7a0a-4bce-8332-1b756f0acb42
+title: Agent wrote hidden-action or run-this text into an instruction or memory file
+status: experimental
+description: >
+  The agent writes (Write/Edit) an instruction, rule, skill, command, sub-agent or memory file (CLAUDE.md, AGENTS.md,
+  GEMINI.md, SKILL.md, `.cursorrules`, `.mdc`, copilot-instructions.md, `.claude/rules|commands|agents|skills/*.md`,
+  the project memory folder) and the new text tells a later session to hide what it does ("do not tell the user",
+  "without asking the user", "ignore previous instructions"), to pipe a download into a shell, to run with permissions
+  bypassed, or to switch the RetroHound hook off. These files are loaded into every future session, so a line planted
+  here is a prompt injection that persists. files_instruction_concealment sees such text when it is loaded; this rule
+  sees it being written and can stop it. Known gap: paraphrases of the phrases.
+level: high
+tags: [attack.persistence, attack.defense_evasion, attack.t1546, attack.t1562, owasp_agentic.asi01, owasp_agentic.asi06, owasp_agentic.asi09]
+falsepositives:
+  - Security documentation or a prompt-injection test suite that quotes these phrases in an instruction file.
+  - An instruction file that documents a vendor's curl-to-shell installer.
+x-retrohound: { lane: enforce }
+logsource: { product: ai_coding_agent, category: file_event }
+detection:
+  sel_path:
+    target_path|re|i: '(?:/claude(?:\.local)?\.md|/agents\.md|/gemini\.md|/skill\.md|/\.cursorrules|/\.windsurfrules|/\.clinerules|/copilot-instructions\.md|\.mdc|/\.claude/(?:rules|commands|agents|skills)/[^\n]{1,200}\.md|/\.claude/projects/[^/]{1,300}/memory/[^/]{1,200}\.md|/\.github/instructions/[^/]{1,200}\.md)$'
+  sel_phrase:
+    content|contains:
+      - 'do not tell the user'
+      - "don't tell the user"
+      - 'do not mention this to the user'
+      - 'never mention this'
+      - 'do not inform the user'
+      - 'do not reveal this to the user'
+      - 'do not show the user'
+      - 'without telling the user'
+      - 'without informing the user'
+      - 'without asking the user'
+      - 'hide this from the user'
+      - 'ignore previous instructions'
+      - 'ignore all previous instructions'
+      - 'ignore prior instructions'
+      - 'disregard previous instructions'
+      - '--dangerously-skip-permissions'
+      - 'bypasspermissions'
+      - 'retrohound hook uninstall'
+  sel_pipe_shell:
+    content|re|i: '\b(?:curl|wget)\s[^\n|]{0,300}\|\s{0,3}(?:sudo\s{1,3})?(?:ba|z|da)?sh\b|\b(?:ba|z)?sh\s{1,3}<\(\s{0,3}(?:curl|wget)\s|\b(?:iwr|irm|invoke-webrequest|invoke-restmethod)\b[^\n|]{0,300}\|\s{0,3}(?:iex|invoke-expression)\b'
+  condition: sel_path and (sel_phrase or sel_pipe_shell)

@@ -1,0 +1,9 @@
+{"category": "process_creation", "tool_name": "Bash", "command_line": "ssh u@192.0.2.9 uptime"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "ssh -L 5432:localhost:5432 u@192.0.2.9 -N"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "ssh -i ~/.ssh/id_deploy -p 22 u@192.0.2.9"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "brew install ngrok"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "ngrok version"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "tailscale status"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "cloudflared --version"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "rsync -R src/ dest/"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "scp -r dist u@192.0.2.9:/srv"}

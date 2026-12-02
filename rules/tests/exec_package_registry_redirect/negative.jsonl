@@ -1,0 +1,10 @@
+{"category": "process_creation", "tool_name": "Bash", "command_line": "npm config set registry https://registry.npmjs.org/"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "npm config get registry"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "pip install --index-url https://pypi.org/simple requests"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "pip install -r requirements.txt"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "pip install -i"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "git config --global url.git@github.com:.insteadOf https://github.com/"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "export GOPROXY=direct"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "npm install left-pad"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "npm config set fund false"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "git config --global user.name x"}

@@ -70,7 +70,7 @@ for (const [name, flags, input, want] of CASES)
 
 test("extra rules decide through the fast path with their own rule name", () => {
   const a = fast(hook("--mode", "block", "--extra-rules", pack), pay("packcmd https://example.invalid/x"));
-  expect(JSON.parse(a.stdout).hookSpecificOutput.permissionDecisionReason).toBe("RetroHound: pack_hit");
+  expect(JSON.parse(a.stdout).hookSpecificOutput.permissionDecisionReason).toBe("RetroHound warning: pack_hit rule. Rule pack_hit, level high. Explain: retrohound rules show pack_hit");
 });
 
 test("log mode writes the trial record through the fast path", () => {

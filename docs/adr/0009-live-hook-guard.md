@@ -48,6 +48,11 @@ installer and path checks. Set up from the vendors' documentation, tested on tem
   `retrohound`, output `{decision: deny|ask, reason}`. The documentation calls `decision` required; RetroHound
   prints nothing when it has no decision rather than printing `allow`, so this needs a live check before anyone relies
   on it (README).
+- Amendment 2026-12-02: the user sees every hit. The reason reads `RetroHound warning: <title>. Rule <name> (<ATT&CK
+  id>), level <level>. Explain: retrohound rules show <name>`. For Claude Code the same text is also sent as
+  `systemMessage`, because a `deny` reason is shown to the model only. A fourth mode, `warn`, logs the hit and prints
+  only `systemMessage`: no decision, so the call runs and permissions behave as without the hook. `warn` is refused for
+  Codex and Antigravity, whose hook formats have no user message field. Still never `allow`, never `updatedInput`.
 
 ## Consequences
 - The installed entry path becomes a target, because it runs on every tool call; hence the path checks.
