@@ -3,3 +3,8 @@
 {"category":"process_creation","tool_name":"Bash","command_line":"az account get-access-token --resource https://example.invalid"}
 {"category":"process_creation","tool_name":"PowerShell","command_line":"Get-AzAccessToken"}
 {"category":"process_creation","tool_name":"Bash","command_line":"gh auth token"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "kubectl get secrets -A -o yaml"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "kubectl -n prod get secret db -o jsonpath='{.data.password}'"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "aws secretsmanager get-secret-value --secret-id prod/db"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "aws ssm get-parameter --name /prod/key --with-decryption"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "vault kv get secret/prod/db"}

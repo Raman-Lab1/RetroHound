@@ -2,3 +2,7 @@
 {"category":"process_creation","tool_name":"Bash","command_line":"gcloud config list"}
 {"category":"process_creation","tool_name":"Bash","command_line":"az account show"}
 {"category":"process_creation","tool_name":"Bash","command_line":"gh pr list"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "kubectl get secrets"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "kubectl get pods -o yaml"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "aws ssm get-parameter --name /prod/flag"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "aws secretsmanager list-secrets"}

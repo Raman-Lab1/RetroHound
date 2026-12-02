@@ -6,6 +6,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `files_instruction_injection_write` (enforce, high): the agent writes "do not tell the user", a `curl | sh` line, a
+  bypass-permissions flag or `retrohound hook uninstall` into an instruction, rule, skill, command or memory file.
+- `files_ci_workflow_secret_exposure` (hunt, high): a GitHub Actions workflow written with `toJSON(secrets)`, or with
+  `pull_request_target` / `workflow_run` plus a checkout of the pull request head.
 - `exec_disk_wipe` (enforce, critical): `dd` or a redirect onto a block device, `mkfs`, `wipefs`, `diskutil erase*`,
   or `find ~ ... -delete`.
 - Hunt rules:
@@ -33,6 +37,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
   (`.env.example`), public keys and a key passed with `-i` do not fire.
 
 ### Changed
+- `secrets_credential_store_access` also covers `~/.git-credentials`, `git credential fill`, the gcloud
+  application-default and token files, the Terraform and Azure CLI token files and login keychain files.
+  `exec_cloud_cli_credentials` also covers secret stores read in clear (`aws secretsmanager get-secret-value`,
+  `kubectl get secret -o yaml`, `vault kv get`, `op read` and similar). `secrets_env_dump` also covers
+  `/proc/<pid>/environ`.
 - The Homebrew formula and the Velociraptor artifact pin the published 0.3.4 tarball and its SHA-256.
 - `control_plane_disable_safety` no longer fires on SQL `count(*)` in a shell command: there the `(*)` wildcard counts
   only on a known tool name (`Bash(*)`, `Read(*)`, `mcp__x__y(*)`). A settings file write still matches any `name(*)`.
