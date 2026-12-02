@@ -144,7 +144,7 @@ export const registerHook: Registrar = (program, run, io) => {
   const hook = program.command("hook").description("PreToolUse hook for Claude Code, Codex and Antigravity CLI: run, install, uninstall, status");
   hook.command("run").description("Read a PreToolUse payload on stdin and print a permission decision (used by the agent)")
     .option("--agent <agent>", AGENTS.join(" | "), "claude_code")
-    .option("--mode <mode>", "log | confirm | block", "log")
+    .option("--mode <mode>", "log | warn | confirm | block", "log")
     .option("--rules <dir>", "rules directory")
     .option("--extra-rules <dir>", EXTRA_HELP, repeat)
     .option("--log <path>", "trial log file for --mode log")
@@ -156,7 +156,7 @@ export const registerHook: Registrar = (program, run, io) => {
     c.option("--agent <agent>", AGENTS.join(" | "), "claude_code")
       .option("--scope <scope>", "user | project | local (local: Claude Code only)", "user").option("--settings <path>", "settings or hooks.json file to edit (overrides --scope)");
   scoped(hook.command("install").description("Add the PreToolUse hook to the agent's settings or hooks.json file (backs it up first)"))
-    .option("--mode <mode>", "log | confirm | block (codex: no confirm)", "log")
+    .option("--mode <mode>", "log | warn | confirm | block (warn: Claude Code only; codex: no confirm)", "log")
     .option("--fail-closed", "block every tool call if the hook itself fails (Claude Code only)")
     .option("--dry-run", "show the change, write nothing")
     .option("--extra-rules <dir>", "more rules for the live hook, on top of the shipped ones (repeatable; stored as an absolute path)", repeat)

@@ -50,11 +50,24 @@ const pay = (tool_name: string, tool_input: object, extra: object = {}) =>
   JSON.stringify({ session_id: "s1", cwd: "/home/x/acme", permission_mode: "default", hook_event_name: "PreToolUse", tool_use_id: "toolu_1", tool_name, tool_input, ...extra });
 const bash = (command: string) => pay("Bash", { command });
 const out = (s: string | undefined) => JSON.parse(s!).hookSpecificOutput;
+const WARN = "RetroHound warning: enf_bash. Rule enf_bash (T1552.001), level high. Explain: retrohound rules show enf_bash";
 
 describe("decisions", () => {
   test("block denies with rule name and ATT&CK tag", () => {
     const o = out(runHook(bash("echo enforce-me https://example.invalid/x"), "block", rules, logPath).output);
-    expect(o).toEqual({ hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: "RetroHound: enf_bash (T1552.001)" });
+    expect(o).toEqual({ hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: WARN });
+  });
+  test("Claude Code also gets the reason as a systemMessage: a deny reason alone reaches only the model", () => {
+    expect(JSON.parse(runHook(bash("enforce-me"), "block", rules, logPath).output!).systemMessage).toBe(WARN);
+    expect(JSON.parse(runHook(bash("enforce-me"), "confirm", rules, logPath).output!).systemMessage).toBe(WARN);
+  });
+  test("warn: no decision, a systemMessage for the user, and a log line; a clean call prints nothing", () => {
+    const log = join(dir, "warn-log.jsonl");
+    const res = runHook(bash("enforce-me"), "warn", rules, log);
+    expect(JSON.parse(res.output!)).toEqual({ systemMessage: `${WARN} (warn mode: not blocked)` });
+    expect(JSON.parse(readFileSync(log, "utf8").trim())).toMatchObject({ rule: "enf_bash", would_decide: "deny" });
+    expect(runHook(bash("ls"), "warn", rules, log)).toEqual({});
+    expect(() => runHook(JSON.stringify({ tool_name: "Bash", tool_input: { command: "enforce-me" } }), "warn", rules, log, undefined, "codex")).toThrow(/no user warning channel/);
   });
   test("confirm asks", () => {
     expect(out(runHook(bash("enforce-me"), "confirm", rules, logPath).output).permissionDecision).toBe("ask");
@@ -222,7 +235,7 @@ describe("--agent codex and antigravity", () => {
 
   test("codex: Bash string and argv commands deny in the Claude-style shape", () => {
     expect(out(run(cx("Bash", { command: "echo enforce-me" }), "block", "codex").output))
-      .toEqual({ hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: "RetroHound: enf_bash (T1552.001)" });
+      .toEqual({ hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: WARN });
     expect(run(cx("Bash", { command: ["pwsh", "-Command", "enforce-me"] }), "block", "codex").rule).toBe("enf_bash");
     expect(run(cx("mcp__srv_x__do", { a: 1 }), "block", "codex").rule).toBe("enf_mcp");
     expect(run(cx("Bash", { command: "ls" }), "block", "codex")).toEqual({});
@@ -244,7 +257,7 @@ describe("--agent codex and antigravity", () => {
   });
   test("antigravity: decision/reason shape for deny and ask", () => {
     expect(JSON.parse(run(agy("run_command", { CommandLine: "enforce-me", Cwd: "/home/x/acme" }), "block", "antigravity").output!))
-      .toEqual({ decision: "deny", reason: "RetroHound: enf_bash (T1552.001)" });
+      .toEqual({ decision: "deny", reason: WARN });
     expect(JSON.parse(run(agy("run_command", { CommandLine: "enforce-me" }), "confirm", "antigravity").output!).decision).toBe("ask");
   });
   test("antigravity: transcript and documented file tool names both map to file events", () => {
