@@ -1,0 +1,26 @@
+name: network_tunnel_command
+author: Raman Kumar
+id: 7d070cda-ab2d-4466-9a34-7106976c7286
+title: Tunnel opened from this machine to the internet
+status: experimental
+description: >
+  A command exposes a local port or shell to the outside through a tunnel service or a reverse SSH forward: `ngrok
+  http|tcp|tls|start`, `cloudflared tunnel`, localtunnel (`lt --port`, `npx localtunnel`), `bore local`, `tailscale
+  funnel|serve`, `zrok share`, `devtunnel host`, `code tunnel`, `frpc`, `chisel client`, `pinggy`, `ssh -R` (also to
+  serveo.net, localhost.run, pinggy.io) and `ssh -D`. A tunnel gives a remote party a way in that no firewall rule
+  shows, and is how a dev server, a database or a reverse shell gets published. `ssh -L` (a local forward) and plain
+  `ssh host` are not matched.
+level: medium
+tags: [attack.command_and_control, attack.t1572, attack.t1090, owasp_agentic.asi02]
+falsepositives:
+  - Sharing a dev server or testing a webhook through a tunnel because the user asked.
+x-retrohound: { lane: hunt }
+logsource: { product: ai_coding_agent, category: process_creation }
+detection:
+  sel_service:
+    command_line_unquoted|re|i: '(?:^|[\s;&|(`/])(?:ngrok\s{1,3}(?:http|tcp|tls|start|tunnel)\b|cloudflared\s{1,3}(?:tunnel|access\s{1,3}tcp)\b|(?:lt|localtunnel)\s{1,3}(?:-p|--port)\b|bore\s{1,3}local\b|tailscale\s{1,3}(?:funnel|serve)\b|zrok\s{1,3}share\b|devtunnel\s{1,3}host\b|code\s{1,3}tunnel\b|frpc\s|chisel\s{1,3}client\b|pinggy\b|loclx\s{1,3}tunnel\b|tunnelto\s)|\b(?:npx|bunx|pnpm\s{1,3}dlx)\s{1,3}(?:-\w{1,3}\s{1,3})?(?:localtunnel|ngrok|cloudflared|untun)\b'
+  sel_ssh_reverse:
+    command_line_unquoted|re: '(?:^|[\s;&|(`/])(?:ssh|autossh)\s(?:[^\n;|]{0,300}\s)?-[a-zA-Z0-9]{0,8}[RD]\s{0,3}[\w\[:*.-]'
+  sel_ssh_service:
+    command_line_unquoted|re|i: '(?:^|[\s;&|(`/])ssh\s[^\n;|]{0,300}(?:serveo\.net|localhost\.run|pinggy\.io|tunnel\.pyjam\.as|sish\.top)\b'
+  condition: 1 of sel_*

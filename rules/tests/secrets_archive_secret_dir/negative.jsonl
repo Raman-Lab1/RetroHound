@@ -1,0 +1,9 @@
+{"category": "process_creation", "tool_name": "Bash", "command_line": "tar czf dist.tgz dist/"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "zip -r site.zip public"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "base64 ~/.ssh/id_ed25519.pub"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "base64 -d payload.b64 > out.bin"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "tar tzf backup.tgz"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "gzip -9 logs/app.log"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "cat .env.example | base64"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "xxd -l 16 image.png"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "tar xzf node.tgz -C /tmp/n"}

@@ -1,0 +1,5 @@
+{"category": "file_event", "tool_name": "Write", "target_path": "/home/u/.npmrc", "content": "//registry.npmjs.org/:_authToken=${NPM_TOKEN}\nfund=false\n"}
+{"category": "file_event", "tool_name": "Write", "target_path": "/home/u/proj/.npmrc", "content": "registry=https://registry.npmjs.org/\n"}
+{"category": "file_event", "tool_name": "Write", "target_path": "/home/u/.gitconfig", "content": "[user]\n\tname = x\n[core]\n\teditor = vim\n"}
+{"category": "file_event", "tool_name": "Write", "target_path": "/home/u/proj/docs/npmrc.md", "content": "registry=https://example.invalid/"}
+{"category": "file_event", "tool_name": "Write", "target_path": "/home/u/.config/pip/pip.conf", "content": "[global]\ntimeout = 60\n"}

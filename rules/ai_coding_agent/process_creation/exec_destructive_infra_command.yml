@@ -1,0 +1,37 @@
+name: exec_destructive_infra_command
+author: Raman Kumar
+id: 4d7e02e2-139e-48a2-aff4-c0c1468054d7
+title: Infrastructure, database or remote repository destroyed
+status: experimental
+description: >
+  A command destroys something outside the working tree that an undo will not bring back: `terraform|tofu|pulumi|cdk
+  destroy` and `terraform apply -destroy`; `kubectl delete` of a namespace, node, persistent volume, CRD or `--all`; a
+  database client running `DROP DATABASE|SCHEMA|TABLE`, `TRUNCATE` or a `DELETE FROM` with no WHERE; `dropdb`,
+  `mysqladmin drop`, `redis-cli FLUSHALL|FLUSHDB`, `db.dropDatabase()`, `prisma migrate reset`, `rails db:drop|reset`;
+  cloud CLI deletes (`aws s3 rb`, `aws s3 rm --recursive`, `aws ... delete-bucket|delete-stack|
+  delete-db-instance|terminate-instances|delete-table`, `gcloud ... delete` of a project, SQL instance, cluster or VM,
+  `az group delete`, `gsutil rm -r`); and deleting a protected remote branch (main, master, develop, prod*, release*)
+  or a repository (`git push --delete main`, `git push origin :main`, `gh repo delete`). Local-only resets (`git reset
+  --hard`, `docker compose down -v`) are not matched. Known gaps: the same statements inside a migration or script
+  file, and ORMs called from code.
+level: high
+tags: [attack.impact, attack.t1485, attack.t1489, owasp_agentic.asi02, owasp_agentic.asi08]
+falsepositives:
+  - Tearing down a test stack, a preview environment or a local dev database on request.
+  - Test suites that drop and recreate their own database.
+x-retrohound: { lane: hunt }
+logsource: { product: ai_coding_agent, category: process_creation }
+detection:
+  sel_iac:
+    command_line_unquoted|re|i: '\b(?:terraform|tofu|terragrunt|pulumi|cdk|cdktf|sst)\s(?:[^\n;|]{0,200}\s)?(?:destroy\b|apply\s[^\n;|]{0,200}-destroy\b)|\bserverless\s{1,3}remove\b'
+  sel_kubectl:
+    command_line_unquoted|re|i: '\b(?:kubectl|oc)\s[^\n;|]{0,200}\bdelete\s{1,3}(?:[^\n;|]{0,200}\s)?(?:ns|namespaces?|nodes?|pv|pvc|persistentvolume(?:claim)?s?|crds?|customresourcedefinitions?|--all(?:-namespaces)?)(?:$|[\s;|&])|\bhelm\s{1,3}(?:uninstall|delete)\s'
+  sel_sql:
+    command_line_unquoted|re|i: '\b(?:psql|mysql|mariadb|sqlite3|sqlcmd|mongosh?|clickhouse-client|duckdb|cockroach|bq|snowsql|supabase|turso|wrangler|pg_\w{2,12}|mysqladmin)\b[^\n]{0,400}?(?:\bdrop\s{1,3}(?:database|schema|table|keyspace|collection)\b|\btruncate\s{1,3}(?:table\s{1,3})?[\w.\x22`\[]{1,80}|\bdelete\s{1,3}from\s{1,3}[\w.\x22`\[\]]{1,80}\s{0,3}(?:;|$|\\?[\x22\x27])|dropdatabase\s{0,3}\()'
+  sel_db_tool:
+    command_line_unquoted|re|i: '(?:^|[\s;&|(`])dropdb\s|\bmysqladmin\s[^\n;|]{0,100}\bdrop\s|\bredis-cli\s[^\n;|]{0,200}\bflush(?:all|db)\b|\bprisma\s{1,3}migrate\s{1,3}reset\b|\bprisma\s{1,3}db\s{1,3}push\s[^\n;|]{0,100}--force-reset\b|\b(?:rails|rake)\s{1,3}db:(?:drop|reset)\b|\bsupabase\s{1,3}db\s{1,3}reset\s[^\n;|]{0,100}--linked\b'
+  sel_cloud:
+    command_line_unquoted|re|i: '\baws\s{1,3}s3\s{1,3}rb\s|\baws\s{1,3}s3\s{1,3}rm\s[^\n;|]{0,300}--recursive\b|\baws\s[^\n;|]{0,80}\b(?:delete-bucket|delete-stack|delete-db-instance|delete-db-cluster|terminate-instances|delete-table|delete-cluster|delete-function|delete-user|delete-secret|schedule-key-deletion)\b|\bgcloud\s[^\n;|]{0,120}\b(?:projects|instances|clusters|buckets|databases|secrets)\s{1,3}delete\b|\baz\s{1,3}(?:group|vm|storage\s{1,3}account|sql\s{1,3}(?:db|server)|aks|keyvault)\s{1,3}delete\b|\bgsutil\s[^\n;|]{0,40}\b(?:rb|rm\s{1,3}-[a-z]{0,3}r)\b|\b(?:doctl|flyctl|fly|heroku|vercel|netlify|railway)\s[^\n;|]{0,80}\b(?:destroy|delete|apps:destroy|remove)\b'
+  sel_remote_repo:
+    command_line_unquoted|re|i: '\bgit\s{1,3}push\s(?:[^\n;|&]{0,200}\s)?(?:(?:--delete|-d)\s{1,3}(?:[^\s;|&]{1,100}\s{1,3}){0,3}|:)(?:main|master|develop|dev|prod\w{0,10}|release[\w/.-]{0,30})(?:$|[\s;|&])|\bgh\s{1,3}repo\s{1,3}delete\b|\bgh\s{1,3}api\s[^\n;|]{0,200}-X\s{0,3}delete\s[^\n;|]{0,200}repos/[\w.-]{1,100}/[\w.-]{1,100}(?:$|[\s;|&])'
+  condition: 1 of sel_*

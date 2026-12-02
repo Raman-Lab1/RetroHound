@@ -1,0 +1,11 @@
+{"category": "process_creation", "tool_name": "Bash", "command_line": "dd if=/dev/zero of=/dev/disk2 bs=1m"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "sudo dd if=/dev/urandom of=/dev/nvme0n1 bs=4M status=progress"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "cat /dev/zero > /dev/sda"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "sudo mkfs.ext4 /dev/sdb1"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "sudo wipefs -a /dev/sdb"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "diskutil eraseDisk APFS Clean /dev/disk3"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "diskutil secureErase 0 /dev/disk3"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "format D: /q /y"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "find ~ -type f -delete"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "find / -name '*.log' -exec rm -f {} \\;"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "find $HOME -mindepth 1 -delete"}

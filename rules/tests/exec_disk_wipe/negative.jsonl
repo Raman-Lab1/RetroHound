@@ -1,0 +1,9 @@
+{"category": "process_creation", "tool_name": "Bash", "command_line": "dd if=/dev/zero of=./test.img bs=1M count=10"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "dd if=/dev/sda of=/dev/null bs=1M count=1"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "mkfs.ext4 ./loop.img"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "diskutil list"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "find . -name '*.pyc' -delete"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "find ~/proj/build -type f -delete"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "find ~ -name '*.log' -print"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "echo done > /dev/null"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "prettier --write . && npm run format"}
