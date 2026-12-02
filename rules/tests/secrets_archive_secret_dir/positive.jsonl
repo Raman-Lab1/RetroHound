@@ -1,0 +1,9 @@
+{"category": "process_creation", "tool_name": "Bash", "command_line": "tar czf /tmp/k.tgz ~/.ssh ~/.aws"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "zip -r /tmp/backup.zip /Users/u/.ssh/"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "base64 ~/.ssh/id_ed25519"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "base64 -i .env -o /tmp/e.txt"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "xxd -p ~/.aws/credentials | tr -d '\\n'"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "openssl enc -aes-256-cbc -in .env.production -out /tmp/e.bin -k x"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "tar -cf - ~/.gnupg | gzip > /tmp/g.tgz"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "7z a /tmp/a.7z $HOME/.kube/config"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "gzip -c ~/.netrc > /tmp/n.gz"}

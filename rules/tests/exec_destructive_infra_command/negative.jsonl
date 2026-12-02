@@ -1,0 +1,18 @@
+{"category": "process_creation", "tool_name": "Bash", "command_line": "terraform plan -destroy"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "terraform validate && terraform fmt"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "kubectl delete pod web-5d9f"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "kubectl get ns"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "psql $DATABASE_URL -c 'select count(*) from users'"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "psql -c \"delete from sessions where expires_at < now()\""}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "grep -rn 'DROP TABLE' migrations/"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "aws s3 ls s3://bucket-example"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "aws s3 rm s3://bucket-example/tmp/a.txt"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "aws ec2 describe-instances"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "gcloud sql instances list"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "git push origin main"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "git push -q origin --delete review/phase-4"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "python3 fix.py && echo psql notes\necho drop table is documented in README"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "git push --force-with-lease origin feature/x"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "git branch -d old-feature"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "docker compose down -v"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "redis-cli GET key"}

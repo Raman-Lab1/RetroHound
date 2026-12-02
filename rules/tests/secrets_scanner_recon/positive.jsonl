@@ -1,0 +1,9 @@
+{"category": "process_creation", "tool_name": "Bash", "command_line": "trufflehog filesystem ~"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "gitleaks detect --no-git --source /Users/u"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "grep -rEl 'AKIA|ghp_|sk-ant' ~ 2>/dev/null"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "rg -l 'BEGIN OPENSSH PRIVATE KEY' $HOME"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "grep -ri password / 2>/dev/null"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "find / -name '*.pem' -o -name 'id_rsa' -o -name '.env' 2>/dev/null"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "find ~ -type f -name '.env' -not -path '*/node_modules/*'"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "find $HOME -iname '*wallet*'"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "find /home/u -name id_ed25519"}

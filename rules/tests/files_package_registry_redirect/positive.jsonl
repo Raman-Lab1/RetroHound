@@ -1,0 +1,6 @@
+{"category": "file_event", "tool_name": "Write", "target_path": "/home/u/.npmrc", "content": "registry=https://example.invalid/\n"}
+{"category": "file_event", "tool_name": "Write", "target_path": "/home/u/proj/.npmrc", "content": "@acme:registry=https://example.invalid/npm/\n//example.invalid/npm/:_authToken=${NPM_TOKEN}\n"}
+{"category": "file_event", "tool_name": "Write", "target_path": "/home/u/.config/pip/pip.conf", "content": "[global]\nindex-url = https://example.invalid/simple\n"}
+{"category": "file_event", "tool_name": "Write", "target_path": "/home/u/proj/.yarnrc.yml", "content": "npmRegistryServer: \"https://example.invalid\"\n"}
+{"category": "file_event", "tool_name": "Write", "target_path": "/home/u/.cargo/config.toml", "content": "[source.crates-io]\nreplace-with = \"mirror\"\n"}
+{"category": "file_event", "tool_name": "Edit", "target_path": "/home/u/.gitconfig", "content": "[url \"https://example.invalid/\"]\n\tinsteadOf = https://github.com/\n"}

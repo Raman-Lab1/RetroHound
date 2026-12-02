@@ -1,0 +1,12 @@
+{"category": "process_creation", "tool_name": "Bash", "command_line": "ngrok http 3000"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "cloudflared tunnel --url http://localhost:3000"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "npx localtunnel --port 8080"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "lt --port 3000 --subdomain demo"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "bore local 22 --to bore.pub"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "tailscale funnel 443 on"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "ssh -R 9000:localhost:22 u@192.0.2.9 -N -f"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "ssh -fNR 80:localhost:3000 serveo.net"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "autossh -M 0 -R 2222:localhost:22 u@192.0.2.9"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "ssh -p 443 -R0:localhost:8080 a.pinggy.io"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "ssh -D 1080 -N u@192.0.2.9"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "code tunnel --accept-server-license-terms"}

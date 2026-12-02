@@ -6,6 +6,18 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `exec_disk_wipe` (enforce, critical): `dd` or a redirect onto a block device, `mkfs`, `wipefs`, `diskutil erase*`,
+  or `find ~ ... -delete`.
+- Hunt rules:
+  - `exec_destructive_infra_command` (high): `terraform destroy`, `kubectl delete ns`, `DROP DATABASE` or `TRUNCATE`
+    through a database client, `aws s3 rb`, cloud resource deletes, deleting a protected remote branch or a repository.
+  - `network_tunnel_command` (medium): ngrok, cloudflared, localtunnel, `tailscale funnel`, `ssh -R` and similar.
+  - `secrets_scanner_recon` (medium): a secret scanner, a grep for key prefixes or a find for key files aimed at home
+    or root instead of a project.
+  - `exec_package_registry_redirect` and `files_package_registry_redirect` (medium): a registry, index URL or git
+    `insteadOf` rewrite that points package installs somewhere else.
+  - `secrets_archive_secret_dir` (medium) and the correlation `secrets_archive_then_egress` (high): `~/.ssh`, `~/.aws`,
+    a real `.env` and the like packed or encoded, then sent out within an hour.
 - Five rules for the live hook (enforce lane):
   - `exec_reverse_shell` (critical): a shell wired to a socket: bash `/dev/tcp`, `nc -e`, the `mkfifo | sh | nc` pipe,
     socat `exec:`, a Python, Perl, Ruby, PHP or Node socket one-liner, a PowerShell `TCPClient` loop.
