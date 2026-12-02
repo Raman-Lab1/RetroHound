@@ -5,6 +5,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- `secrets_file_upload_command` (enforce, high): one command that sends a secret file out without reading it first:
+  curl `-d @file` / `-F name=@file` / `-T file`, wget `--post-file`, scp or rsync to a `host:`, `aws s3 cp`, `gsutil`,
+  `gcloud storage`, `rclone`, `gh gist create`, `gh release upload`, or `< file` into nc, socat or curl. Samples
+  (`.env.example`), public keys and a key passed with `-i` do not fire.
+
 ### Changed
 - The Homebrew formula and the Velociraptor artifact pin the published 0.3.4 tarball and its SHA-256.
 
