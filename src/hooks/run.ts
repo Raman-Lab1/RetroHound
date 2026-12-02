@@ -16,7 +16,7 @@ import type { Finding, RawEvent } from "../normalize/types.ts";
 import { isSuppressed, NO_IGNORE, type Ignore } from "../suppress.ts";
 import { TOOL_VERSION } from "../version.ts";
 
-export const MODES = ["log", "confirm", "block"] as const;
+export const MODES = ["log", "warn", "confirm", "block"] as const;
 export type Mode = (typeof MODES)[number];
 export type Decision = "deny" | "ask";
 
@@ -75,16 +75,19 @@ export function logTrial(path: string, rec: Record<string, string>): void {
 /** `protect`: paths besides ~/.retrohound that no write may reach (the rules dirs). */
 export function runHook(stdin: string, mode: Mode, rules: Rule[], logPath = defaultLogPath(), ignore: Ignore = NO_IGNORE, agent: Agent = "claude_code", protect: string[] = []): HookResult {
   if (mode === "confirm" && !supportsAsk(agent)) throw new Error(`${agent} does not support ask (confirm mode); use --mode log or block`);
+  if (mode === "warn" && agent !== "claude_code") throw new Error(`${agent} has no user warning channel (warn mode); use --mode log or block`);
   const hit = decide(stdin, rules, ignore, agent, protect);
   if (!hit) return {};
   const name = hit.rule.name ?? hit.rule.id;
   const would: Decision = mode === "confirm" ? "ask" : "deny";
-  if (mode === "log") {
-    logTrial(logPath, { ts: hit.event.ts, agent, session_id: hit.event.session_id, tool: hit.event.tool_name ?? "", rule: name, would_decide: "deny" });
-    return { rule: name, would: "deny" };
-  }
   const tag = attack(hit.rule);
-  const reason = mask(`RetroHound: ${name}${tag ? ` (${tag})` : ""}`);
+  // What the user reads in the permission prompt (ask) or as a warning line (deny, warn): the title says what was seen.
+  const reason = mask(`RetroHound warning: ${hit.rule.title}. Rule ${name}${tag ? ` (${tag})` : ""}, level ${hit.rule.level}. Explain: retrohound rules show ${name}`);
+  if (mode === "log" || mode === "warn") {
+    logTrial(logPath, { ts: hit.event.ts, agent, session_id: hit.event.session_id, tool: hit.event.tool_name ?? "", rule: name, would_decide: "deny" });
+    // warn: the call runs, the user is told now. No decision is emitted, so permissions work as without the hook.
+    return { rule: name, would: "deny", ...(mode === "warn" ? { output: JSON.stringify({ systemMessage: `${reason} (warn mode: not blocked)` }) + "\n" } : {}) };
+  }
   return { output: render(agent, would, reason), rule: name, would };
 }
 

@@ -61,10 +61,14 @@ it runs. Install RetroHound globally first, then start in log mode, which only r
 retrohound hook install --mode log --dry-run   # show the change to ~/.claude/settings.json
 retrohound hook install --mode log
 cat ~/.retrohound/hook-log.jsonl               # what it would have blocked
-retrohound hook install --mode block           # once you trust it; `hook uninstall` removes it
+retrohound hook install --mode warn            # tool calls still run; you get a warning line as each one is flagged
+retrohound hook install --mode confirm         # Claude Code asks you first, with the reason in the permission prompt
+retrohound hook install --mode block           # denies; `hook uninstall` removes it
 ```
 
-`--mode confirm` asks you instead of denying. `--agent codex` and `--agent antigravity` edit those agents' `hooks.json`;
+Every warning names what was seen, the rule, its ATT&CK id and level, and the command that explains it
+(`retrohound rules show <rule>`). In `block` mode the same line is shown to you as well as to the agent. `warn` is
+Claude Code only. `--agent codex` and `--agent antigravity` edit those agents' `hooks.json`;
 both are tested on temp files only so far, and Codex has no "ask", so `confirm` is refused there. The hook fails open:
 if it errors, the tool call goes ahead. `--fail-closed` (Claude Code only) blocks when the hook cannot start at all.
 

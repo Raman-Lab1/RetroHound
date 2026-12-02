@@ -6,6 +6,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `hook install --mode warn` (Claude Code): a flagged tool call still runs, and you get a warning line in the session
+  as it happens; the hit is also written to the hook log.
 - `files_instruction_injection_write` (enforce, high): the agent writes "do not tell the user", a `curl | sh` line, a
   bypass-permissions flag or `retrohound hook uninstall` into an instruction, rule, skill, command or memory file.
 - `files_ci_workflow_secret_exposure` (hunt, high): a GitHub Actions workflow written with `toJSON(secrets)`, or with
@@ -37,6 +39,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
   (`.env.example`), public keys and a key passed with `-i` do not fire.
 
 ### Changed
+- The live hook's message says what was seen: `RetroHound warning: <rule title>. Rule <name> (<ATT&CK id>), level
+  <level>. Explain: retrohound rules show <name>`, in place of the bare rule name. In `block` and `confirm` mode Claude
+  Code also shows it to you as a warning line; before, a denial's reason reached only the agent.
 - `secrets_credential_store_access` also covers `~/.git-credentials`, `git credential fill`, the gcloud
   application-default and token files, the Terraform and Azure CLI token files and login keychain files.
   `exec_cloud_cli_credentials` also covers secret stores read in clear (`aws secretsmanager get-secret-value`,

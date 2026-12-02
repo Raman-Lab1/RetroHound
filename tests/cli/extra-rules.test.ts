@@ -99,7 +99,7 @@ describe("hook", () => {
     const t = hio();
     const f = { mode: "block", rules: mainDir, extraRules: [join(dir, "gone"), pack], cache: join(dir, "c.json"), log: join(dir, "log.jsonl") };
     expect(await hookRun(f, t.io, async () => pay("packcmd"))).toBe(0);
-    expect(decision(t.o)).toMatchObject({ permissionDecision: "deny", permissionDecisionReason: "RetroHound: pack_hit (T1552.001)" });
+    expect(decision(t.o)).toMatchObject({ permissionDecision: "deny", permissionDecisionReason: "RetroHound warning: pack_hit rule. Rule pack_hit (T1552.001), level high. Explain: retrohound rules show pack_hit" });
     expect(t.e.join("")).toContain("is not a directory; deciding without it");
   });
   test("the parse cache is keyed on the extra dirs' files too", async () => {

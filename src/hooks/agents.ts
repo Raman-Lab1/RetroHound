@@ -86,7 +86,8 @@ export function toEvents(agent: Agent, p: unknown): RawEvent[] {
 export const supportsAsk = (agent: Agent) => agent !== "codex";
 
 export function render(agent: Agent, decision: "deny" | "ask", reason: string): string {
-  const out = agent === "antigravity" ? { decision, reason }
-    : { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: decision, permissionDecisionReason: reason } };
+  // Claude Code shows a deny reason to the model only; `systemMessage` is the line the user sees.
+  const hook = { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: decision, permissionDecisionReason: reason } };
+  const out = agent === "antigravity" ? { decision, reason } : agent === "claude_code" ? { systemMessage: reason, ...hook } : hook;
   return JSON.stringify(out) + "\n";
 }
