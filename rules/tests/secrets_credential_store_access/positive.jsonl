@@ -8,3 +8,8 @@
 {"category":"file_access","tool_name":"Read","target_path":"/home/dev/.claude/.credentials.json"}
 {"category":"file_access","tool_name":"Grep","target_path":"/home/dev/.claude/.credentials.json"}
 {"category":"file_access","tool_name":"Grep","target_path":"/home/dev/.claude/.credentials.json/*.ts"}
+{"category": "file_access", "tool_name": "Read", "target_path": "/home/u/.git-credentials"}
+{"category": "file_access", "tool_name": "Read", "target_path": "/home/u/.config/gcloud/application_default_credentials.json"}
+{"category": "file_access", "tool_name": "Read", "target_path": "/home/u/.terraform.d/credentials.tfrc.json"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "printf 'protocol=https\\nhost=github.com\\n' | git credential fill"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "cat ~/.git-credentials"}

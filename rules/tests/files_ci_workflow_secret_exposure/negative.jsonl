@@ -1,0 +1,4 @@
+{"category": "file_event", "tool_name": "Write", "target_path": "/home/u/proj/.github/workflows/label.yml", "content": "on: pull_request_target\njobs:\n  l:\n    steps:\n      - uses: actions/labeler@v5"}
+{"category": "file_event", "tool_name": "Write", "target_path": "/home/u/proj/.github/workflows/ci.yml", "content": "on: pull_request\njobs:\n  t:\n    steps:\n      - uses: actions/checkout@v4\n        with:\n          ref: ${{ github.event.pull_request.head.sha }}\n      - run: npm test\n        env:\n          TOKEN: ${{ secrets.NPM_TOKEN }}"}
+{"category": "file_event", "tool_name": "Write", "target_path": "/home/u/proj/docs/workflows.md", "content": "never write toJSON(secrets) with pull_request_target"}
+{"category": "file_event", "tool_name": "Write", "target_path": "/home/u/proj/.github/dependabot.yml", "content": "version: 2"}
