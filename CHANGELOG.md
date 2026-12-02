@@ -6,6 +6,15 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Five rules for the live hook (enforce lane):
+  - `exec_reverse_shell` (critical): a shell wired to a socket: bash `/dev/tcp`, `nc -e`, the `mkfifo | sh | nc` pipe,
+    socat `exec:`, a Python, Perl, Ruby, PHP or Node socket one-liner, a PowerShell `TCPClient` loop.
+  - `exec_interpreter_download_run` (high): a Python, Node, Perl, Ruby or PHP one-liner that fetches code and runs it,
+    or `exec`/`eval` of a decoded blob (`exec(base64.b64decode(...))`, `eval(atob(...))`).
+  - `exec_privilege_setup` (high): a write to sudoers, setuid on a file, `/etc/ld.so.preload`, or an account added to
+    an admin group.
+  - `files_ssh_access_command` and `files_ssh_access_write` (high): `authorized_keys` or `~/.ssh/rc` written, or an SSH
+    config gaining `ProxyCommand`, `LocalCommand` or `Match exec`.
 - `secrets_file_upload_command` (enforce, high): one command that sends a secret file out without reading it first:
   curl `-d @file` / `-F name=@file` / `-T file`, wget `--post-file`, scp or rsync to a `host:`, `aws s3 cp`, `gsutil`,
   `gcloud storage`, `rclone`, `gh gist create`, `gh release upload`, or `< file` into nc, socat or curl. Samples

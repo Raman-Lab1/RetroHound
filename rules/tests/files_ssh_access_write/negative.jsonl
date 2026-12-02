@@ -1,0 +1,4 @@
+{"category": "file_event", "tool_name": "Write", "target_path": "/home/u/.ssh/config", "content": "Host build\n  HostName 192.0.2.9\n  User deploy\n  IdentityFile ~/.ssh/id_deploy"}
+{"category": "file_event", "tool_name": "Write", "target_path": "/home/u/.ssh/known_hosts", "content": "192.0.2.9 ssh-ed25519 AAAAplaceholder"}
+{"category": "file_event", "tool_name": "Write", "target_path": "/home/u/proj/docs/authorized_keys.md", "content": "how to manage keys"}
+{"category": "file_event", "tool_name": "Write", "target_path": "/home/u/proj/ssh/config.ts", "content": "export const ProxyCommand = 1"}

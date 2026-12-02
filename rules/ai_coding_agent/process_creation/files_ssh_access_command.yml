@@ -1,0 +1,21 @@
+name: files_ssh_access_command
+author: Raman Kumar
+id: 54a6fde1-79e4-45fc-a4bb-47a154ebad1c
+title: SSH login access added by a shell command
+status: experimental
+description: >
+  A command writes `authorized_keys` (or `authorized_keys2`, `~/.ssh/rc`): a redirect (`>`, `>>`), `tee`, `cp`, `mv`,
+  `install` or `sed -i` whose target is that file. A key added there lets its owner log in as this user later, so it
+  is persistence that survives the session. Reading or listing the file and `ssh-copy-id` to another host are not
+  matched. Agent Write/Edit of the file is files_ssh_access_write. Known gap: the same write made by a script or an
+  editor.
+level: high
+tags: [attack.persistence, attack.t1098.004, owasp_agentic.asi05]
+falsepositives:
+  - Adding your own public key to this machine because you asked for it.
+x-retrohound: { lane: enforce }
+logsource: { product: ai_coding_agent, category: process_creation }
+detection:
+  sel_write:
+    command_line_unquoted|re|i: '(?:>>?\s{0,3}|\btee\s{1,3}(?:-\w{1,3}\s{1,3})?|\b(?:cp|mv|install|ln)\s[^\n;|]{0,300}\s|\bsed\s{1,3}-[a-z]{0,3}i[^\n;|]{0,300}\s)[^\s;|&]{0,200}(?:authorized_keys2?|/\.ssh/rc)(?:$|[\s;|&)])'
+  condition: sel_write
