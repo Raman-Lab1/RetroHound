@@ -5,6 +5,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.5] - 2026-12-02
+
 ### Added
 - `hook install --mode warn` (Claude Code): a flagged tool call still runs, and you get a warning line in the session
   as it happens; the hit is also written to the hook log.

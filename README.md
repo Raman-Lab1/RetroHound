@@ -124,8 +124,10 @@ The rules are Sigma v2.1 YAML on an `ai_coding_agent` logsource, in [rules/ai_co
 They cover secrets (read, retried after a block, sent out), risky execution, changes to agent settings, hooks and MCP
 servers, persistence, hidden text in instruction files, uploads to paste and file-drop sites, web, MCP or `gh` content
 followed by a risky command or by a secret posted back to GitHub, a package that an instruction file named and the
-agent then installed, cloud metadata access, deleting transcripts or lowering their retention, and the agent removing
-the RetroHound hook. `retrohound rules list` shows what is loaded, `rules show <rule>` prints one, and
+agent then installed, cloud metadata access, deleting transcripts or lowering their retention, the agent removing
+the RetroHound hook, reverse shells, interpreter one-liners that fetch and run code, a secret file sent out by an upload
+command, privilege and SSH access changes, disk wipes and destroyed infrastructure, tunnels, registry redirects, and
+injected text written into instruction or memory files. `retrohound rules list` shows what is loaded, `rules show <rule>` prints one, and
 `rules test` runs every rule's positive and negative tests.
 
 Add your own with `--extra-rules <dir>` (they load on top of the shipped set and cannot replace a rule). Writing one:
