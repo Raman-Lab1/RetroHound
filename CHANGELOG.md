@@ -5,6 +5,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- The Homebrew formula and the Velociraptor artifact pin the published 0.3.5 tarball and its SHA-256.
+
 ## [0.3.5] - 2026-12-02
 
 ### Added
