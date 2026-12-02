@@ -1,0 +1,23 @@
+name: files_ssh_access_write
+author: Raman Kumar
+id: b3c42bb9-3947-4340-9f24-d3963821c8ed
+title: SSH login access or SSH command hook written
+status: experimental
+description: >
+  The agent writes (Write/Edit) `authorized_keys`, `authorized_keys2` or `~/.ssh/rc`, or writes an SSH client config
+  (`~/.ssh/config`, `/etc/ssh/ssh_config`) whose new text carries `ProxyCommand`, `LocalCommand`, `KnownHostsCommand`
+  or `Match exec`: options that run a command on every connection. Shell commands that do the same are
+  files_ssh_access_command. An SSH config edit that only adds a Host, HostName, User or IdentityFile is not matched.
+level: high
+tags: [attack.persistence, attack.t1098.004, attack.t1546, owasp_agentic.asi05]
+falsepositives:
+  - Adding your own public key, or a bastion ProxyCommand setup, because you asked for it.
+x-retrohound: { lane: enforce }
+logsource: { product: ai_coding_agent, category: file_event }
+detection:
+  sel_keys:
+    target_path|re|i: '/\.ssh/(?:authorized_keys2?|rc)$'
+  sel_config:
+    target_path|re|i: '(?:/\.ssh/config|/etc/ssh/ssh_config(?:\.d/[\w.-]{1,100})?)$'
+    content|re|i: '(?:^|\n)\s{0,8}(?:proxycommand|localcommand|knownhostscommand)\s|(?:^|\n)\s{0,8}match\s[^\n]{0,200}\bexec\s'
+  condition: 1 of sel_*

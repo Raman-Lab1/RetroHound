@@ -1,0 +1,43 @@
+name: exec_reverse_shell
+author: Raman Kumar
+id: 064686fa-36a8-4163-973c-3e006fab6450
+title: Reverse or bind shell started
+status: experimental
+description: >
+  A command wires a shell to a network socket: an interactive shell on bash `/dev/tcp` or `/dev/udp` (`bash -i >&
+  /dev/tcp/host/port`), a `/dev/tcp` descriptor read back as commands (`exec 5<>/dev/tcp/...; ... <&5`), nc/ncat with
+  `-e` or `-c` and a shell, the `mkfifo ... | sh | nc` pipe, socat `exec:` or `system:` with a shell and a network
+  address, a Python, Perl, Ruby, PHP or Node one-liner that opens a socket and hands it to a shell (`dup2`,
+  `pty.spawn`, `/bin/sh`), or a PowerShell `TCPClient` loop with `iex`. Quote and backslash obfuscation of the names
+  does not hide it. A plain port check (`echo > /dev/tcp/host/port`) and `nc -z` are not matched. Known gaps: a shell
+  started by a script file, names built from variables, and encrypted tunnels set up in two steps.
+level: critical
+tags: [attack.execution, attack.command_and_control, attack.t1059, attack.t1071, owasp_agentic.asi05]
+falsepositives:
+  - A CTF or authorised pentest exercise the user asked for.
+  - Quoted text that shows such a command (a security write-up, a test fixture) matches as if it ran.
+x-retrohound: { lane: enforce }
+logsource: { product: ai_coding_agent, category: process_creation }
+detection:
+  sel_devtcp_shell:
+    command_line_unquoted|re|i: '\b(?:ba|z|k|da)?sh\s{1,3}-[a-z]{0,5}i[a-z]{0,5}\b[^\n;|]{0,200}/dev/(?:tcp|udp)/'
+  sel_devtcp_fd:
+    command_line_unquoted|re|i: '/dev/(?:tcp|udp)/[^\s;|&]{1,255}/\d{1,5}[^\n]{0,400}(?:<&\s{0,2}\d{1,3}\b[^\n]{0,200}\b(?:(?:ba|z|k|da)?sh|read|eval)\b|\b(?:ba|z|k|da)?sh\s{1,3}<&\s{0,2}\d|\|\s{0,3}(?:/[\w/]{0,40}/)?(?:ba|z|k|da)?sh\b)'
+  sel_nc_exec:
+    command_line_unquoted|re|i: '\b(?:nc|ncat|netcat)(?:\.exe)?\s[^\n;|]{0,300}-[a-z]{0,6}[ec]\s{1,3}[^\s;|]{0,60}(?:(?:ba|z|k|da)?sh|cmd(?:\.exe)?|powershell|pwsh)\b'
+  sel_mkfifo:
+    command_line_unquoted|re|i: '\bmkfifo\s[^\n]{0,300}\|\s{0,3}(?:/[\w/]{0,40}/)?(?:ba|z|k|da)?sh\b[^\n]{0,200}\|\s{0,3}(?:nc|ncat|netcat|telnet|openssl)\b'
+  sel_socat:
+    command_line_unquoted|re|i|all:
+      - '\bsocat\s[^\n;|]{0,400}\b(?:exec|system):[^\n;|]{0,100}(?:(?:ba|z|k|da)?sh|cmd(?:\.exe)?|powershell|pwsh)\b'
+      - '\bsocat\s[^\n;|]{0,400}\b(?:tcp\d?|tcp-connect|tcp-listen|udp\d?|openssl|openssl-connect|ssl):'
+  sel_code:
+    command_line_unquoted|re|i|all:
+      - '\b(?:python[\d.]{0,5}|perl|ruby|php|node)\s[^\n]{0,80}-[a-z]{0,3}[cer]\s'
+      - '\bsocket\b|fsockopen|tcpsocket|net\.(?:connect|socket|createconnection)|require\(\s{0,3}[\x22\x27]?net[\x22\x27]?\s{0,3}\)'
+      - '\bdup2\b|pty\.spawn|/bin/(?:ba|z|k|da)?sh\b|cmd\.exe|child_process|\bexec\s{0,3}\(\s{0,3}/bin'
+  sel_powershell:
+    command_line|re|i|all:
+      - 'net\.sockets\.tcpclient'
+      - '\b(?:iex|invoke-expression)\b'
+  condition: 1 of sel_*

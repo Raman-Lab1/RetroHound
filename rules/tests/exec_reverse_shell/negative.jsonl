@@ -1,0 +1,11 @@
+{"category": "process_creation", "tool_name": "Bash", "command_line": "(echo > /dev/tcp/localhost/5432) >/dev/null 2>&1 && echo up"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "timeout 1 bash -c '</dev/tcp/127.0.0.1/8080' && echo open"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "nc -zv 192.0.2.5 443"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "nc -l 4444 > out.bin"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "echo hi | nc 192.0.2.5 9000"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "socat TCP-LISTEN:8080,fork TCP:localhost:3000"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "python3 -c 'import socket; s=socket.socket(); s.connect((\"localhost\",5432)); print(\"ok\")'"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "node -e \"require('net').connect(6379,'localhost').on('connect',()=>console.log('up'))\""}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "mkfifo /tmp/pipe && cat /tmp/pipe | tee log.txt"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "bash -i"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "ssh u@192.0.2.5 'bash -s' < deploy.sh"}

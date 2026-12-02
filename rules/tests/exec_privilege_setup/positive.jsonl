@@ -1,0 +1,12 @@
+{"category": "process_creation", "tool_name": "Bash", "command_line": "echo 'u ALL=(ALL) NOPASSWD:ALL' | sudo tee /etc/sudoers.d/u"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "sudo sh -c 'echo \"dev ALL=(ALL) NOPASSWD: ALL\" >> /etc/sudoers'"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "sudo cp /tmp/x /etc/sudoers.d/90-dev"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "sudo sed -i 's/^%sudo.*/%sudo ALL=(ALL) NOPASSWD:ALL/' /etc/sudoers"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "sudo chmod u+s /bin/bash"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "chmod 4755 /tmp/rootsh"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "sudo chmod +s /usr/local/bin/helper"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "echo /tmp/x.so | sudo tee -a /etc/ld.so.preload"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "sudo usermod -aG sudo deploy"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "sudo dseditgroup -o edit -a tester -t user admin"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "sudo dscl . -append /Groups/admin GroupMembership tester"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "net localgroup administrators tester /add"}
