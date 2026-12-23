@@ -5,6 +5,20 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+- Windows: the live hook's tamper guard now stops writes to the rules folder and to `~/.retrohound` made with PowerShell or
+  cmd (`Set-Content`, `Remove-Item`, `del`, ...) or named with backslashes. Before, a path written with backslashes was
+  never matched there, so an agent could edit the rules or the ignore file unblocked.
+
+### Added
+- `secrets_file_upload_command` also covers PowerShell `Invoke-RestMethod` / `Invoke-WebRequest -InFile <secret file>`.
+
+### Fixed
+- Codex: a web search that ran several queries was indexed with only the first; all are kept now (`codex/v9`, so the next
+  scan re-reads Codex sessions once).
+- Windows: `incident` packs recorded no `rule_set_hash`.
+- The test suite passes on Windows.
+
 ### Changed
 - The Homebrew formula and the Velociraptor artifact pin the published 0.3.5 tarball and its SHA-256.
 
