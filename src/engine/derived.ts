@@ -49,7 +49,9 @@ let lastVal: string | undefined;
 const windowsShell = (ev: Row) => ev.tool_name === "PowerShell" || ev.tool_name === "cmd" ||
   (ev.tool_name === "run_command" && /^[A-Za-z]:/.test(String(ev.project_path ?? "")));
 // Paths read with `/`, as rules write them, and PowerShell's escape character goes. `\"` stays: it is how a quote reaches a program.
-const fromWindows = (s: string) => s.replace(/\\(?!["'])/g, "/").replace(/`(?=\w)/g, "");
+// A backtick at a line end continues the line, and the backslash that ends a quoted path ("C:\x\") is a separator.
+const fromWindows = (s: string) => s.replace(/`\r?\n/g, " ").replace(/([:\\/][^\s"'\\/]{0,200})\\(?=["'](?:\s|$|[;|&),]))/g, "$1/")
+  .replace(/\\(?!["'])/g, "/").replace(/`(?=\w)/g, "");
 
 /** `command_line_unquoted` of `ev`, computed once per event however many rules read it. */
 export function unquotedOf(ev: Row): string | undefined {
