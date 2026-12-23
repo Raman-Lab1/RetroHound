@@ -17,7 +17,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - Codex: a web search that ran several queries was indexed with only the first; all are kept now (`codex/v9`, so the next
   scan re-reads Codex sessions once).
 - Windows: `incident` packs recorded no `rule_set_hash`.
-- The test suite passes on Windows.
+- The test suite passes on Windows, and CI runs it there.
 
 ### Changed
 - The Homebrew formula and the Velociraptor artifact pin the published 0.3.5 tarball and its SHA-256.
