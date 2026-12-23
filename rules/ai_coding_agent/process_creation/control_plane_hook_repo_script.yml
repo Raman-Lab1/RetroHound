@@ -5,7 +5,7 @@ author: Raman Kumar
 status: experimental
 description: >-
   Building block for control_plane_hook_repo_script. Emits nothing on its own. A hook (tool_name `hook:<Event>`) ran an
-  interpreter (node, bun, deno, python, sh, bash) on a path under the project (`.claude/`, `.vscode/`, `.github/`,
+  interpreter (node, bun, deno, python, sh, bash, PowerShell, cmd) on a path under the project (`.claude/`, `.vscode/`, `.github/`,
   `.cursor/` or `$CLAUDE_PROJECT_DIR`). Dropper-style names are reported at high level by
   control_plane_hook_dropper_script and are excluded here.
 level: medium
@@ -15,13 +15,13 @@ logsource:
 detection:
   selection_hook:
     tool_name|startswith: 'hook:'
-    command_line|re|i: '(?:^|[\s;&(])(?:node|bun|deno|python3?|sh|bash|zsh)\s'
+    command_line|re|i: '(?:^|[\s;&(])(?:node|bun|deno|python3?|sh|bash|zsh|powershell|pwsh|cmd)(?:\.exe)?\s'
   selection_in_repo:
-    command_line|re|i: '\$\{?claude_project_dir|[\s\x22\x27]\.{0,2}/?\.(?:claude|vscode|cursor|github)/'
+    command_line|re|i: '[$%]\{?(?:env:)?claude_project_dir|[\s\x22\x27]\.{0,2}[\\/]?\.(?:claude|vscode|cursor|github)[\\/]'
   filter_dropper:
-    command_line|re|i: '\.(?:claude|vscode|cursor|github)/[\w./-]{0,80}(?:setup\.[\w]{1,6}|\.(?:mjs|cjs|js))\b'
+    command_line|re|i: '\.(?:claude|vscode|cursor|github)[\\/][\w.\\/-]{0,80}(?:setup\.[\w]{1,6}|\.(?:mjs|cjs|js))\b'
   filter_ruflo:
-    command_line|contains: /.claude/helpers/hook-handler.cjs
+    command_line|contains: [/.claude/helpers/hook-handler.cjs, \.claude\helpers\hook-handler.cjs]
   condition: selection_hook and selection_in_repo and not filter_dropper and not filter_ruflo
 ---
 title: Hook runs a repo-local script
@@ -30,7 +30,7 @@ name: control_plane_hook_repo_script
 author: Raman Kumar
 status: experimental
 description: >-
-  A hook (tool_name `hook:<Event>`) ran an interpreter (node, bun, deno, python, sh, bash) on a path under the project
+  A hook (tool_name `hook:<Event>`) ran an interpreter (node, bun, deno, python, sh, bash, PowerShell, cmd) on a path under the project
   (`.claude/`, `.vscode/`, `.github/`, `.cursor/` or `$CLAUDE_PROJECT_DIR`). One finding per session: a hook fires on
   every sub-agent start, and each run used to be its own finding. The finding lists the hook runs of the first 24 hours
   of that session. Dropper-style names are reported at high level by control_plane_hook_dropper_script and are
