@@ -34,15 +34,18 @@ const TAMPER = { kind: "detection", id: "retrohound_hook_tamper", name: "retroho
   level: "critical", lane: "enforce", tags: ["attack.t1562.001"], falsepositives: [], path: "(built in)", doc: 0, silenced: false, fields: [], matches: () => false } satisfies DetectionRule;
 // macOS and Windows volumes are case-insensitive by default: ~/.RetroHound is ~/.retrohound there.
 const FOLD = process.platform === "darwin" || process.platform === "win32";
-// ~/.retrohound: ignore.yml, rules caches, hook log. A backslash counts only after a path character ($HOME\.retrohound),
-// so a grep for '\.retrohound' is not a path.
-const STATE = new RegExp(String.raw`(?:/|[\w~%})]\\{1,2})\.retrohound(?:[/\\\s"';|&)]|$)`, FOLD ? "i" : "");
+// ~/.retrohound: ignore.yml, rules caches, hook log. A backslash counts only after a path character ($HOME\.retrohound,
+// "$HOME"\.retrohound, C:\Users\José\.retrohound), so a grep for '\.retrohound' is not a path.
+const STATE = new RegExp(String.raw`(?:/|[\p{L}\p{M}\p{N}_~%})]["']?\\{1,2})\.retrohound(?:[/\\\s"';|&)]|$)`, FOLD ? "iu" : "u");
 const low = (s: string) => (process.platform === "win32" ? s.replace(/\\+/g, "/").toLowerCase() : FOLD ? s.toLowerCase() : s);
 // ponytail: literal text only; a write through a variable, a script file or a relative path is not seen. It stops the
 // obvious one-liner, not code that already runs as you (that can always switch a same-user hook off).
-const WRITES = />|\b(?:tee|cp|mv|rm|ln|install|touch|truncate|dd|chmod|sed\s+-i|perl|python3?|node|bun|deno|ruby)\b/;
-// PowerShell and cmd: the writing cmdlets, their aliases where a command starts, and .NET file calls.
-const PS_WRITES = /\b(?:(?:set|add|clear)-(?:content|item)|(?:remove|move|copy|new|rename)-item|out-file|tee-object)\b|(?:^|[\s;|&({])(?:sc|ac|clc|ri|del|erase|rd|rmdir|move|mi|copy|cpi|ren|rni|ni)\s|::(?:write|append|delete|move|copy|create|openwrite)/i;
+const WRITES = />|\b(?:tee|cp|mv|rm|ln|install|touch|truncate|dd|chmod|sed\s+-i|perl|python3?|node|bun|deno|ruby|curl|wget)\b/;
+// PowerShell and cmd: the writing cmdlets and .NET file calls; their aliases (`del/q` too) only outside Bash, where they
+// are ordinary words.
+const PS_WRITES = /\b(?:(?:set|add|clear)-(?:content|item)|(?:remove|move|copy|new|rename)-item|out-file|tee-object|expand-archive|export-\w+|xcopy|robocopy)\b|\s-outfile\b|::(?:write|append|delete|move|copy|create|openwrite)/i;
+const PS_ALIASES = /(?:^|[\s;|&({])(?:sc|ac|clc|ri|del|erase|rd|rmdir|move|mi|copy|cpi|ren|rni|ni)[\s/]/i;
+const DISCARD = /[\d&*]?>{1,2}\s{0,3}(?:\$null|\/dev\/null|nul)(?=[\s;|&)]|$)|\d>&\d/gi; // output thrown away, not a write
 function inside(path: string, dir: string): boolean {
   const p = low(path), d = low(dir).replace(/\/+$/, "");
   return p === d || p.startsWith(d + "/");
@@ -54,8 +57,8 @@ const spellings = (dir: string) => [low(dir), ...(process.platform === "win32" ?
 /** A write to ~/.retrohound or to a protected path (the rules dirs): it could switch enforcement off. */
 export function tampers(e: RawEvent, protect: string[]): boolean {
   if (e.category === "file_event") return !!e.target_path && (STATE.test(e.target_path) || protect.some((d) => inside(e.target_path!, d)));
-  const c = e.category === "process_creation" ? e.command_line : undefined;
-  return !!c && (WRITES.test(c) || PS_WRITES.test(c)) && (STATE.test(c) || protect.some((d) => spellings(d).some((s) => low(c).includes(s))));
+  const c = e.category === "process_creation" ? e.command_line?.replace(DISCARD, " ") : undefined;
+  return !!c && (WRITES.test(c) || PS_WRITES.test(c) || (e.tool_name !== "Bash" && PS_ALIASES.test(c))) && (STATE.test(c) || protect.some((d) => spellings(d).some((s) => low(c).includes(s))));
 }
 
 /** The most severe enforce-lane rule the call trips, or none. Throws on a payload that is not a PreToolUse object. */

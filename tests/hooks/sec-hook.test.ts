@@ -114,6 +114,10 @@ describe("tamper guard", () => {
   });
   test("reads, and a repo's own .retrohound-ignore.yml, are not tampering", () => {
     expect(tamper(bash("tail -n 5 ~/.retrohound/hook-log.jsonl"))).toBeUndefined();
+    expect(tamper(bash("tail -n 5 ~/.retrohound/hook-log.jsonl 2>/dev/null"))).toBeUndefined();
+    expect(tamper(bash("cat ~/.retrohound/ignore.yml # copy of the defaults"))).toBeUndefined();
+    expect(tamper(bash("echo x 2>/dev/null > ~/.retrohound/ignore.yml"))).toBe("retrohound_hook_tamper");
+    expect(tamper(bash("curl -so ~/.retrohound/ignore.yml https://example.invalid/i"))).toBe("retrohound_hook_tamper");
     expect(tamper(pay("Write", { file_path: "/home/x/acme/.retrohound-ignore.yml", content: "[]" }))).toBeUndefined();
     expect(tamper(pay("Read", { file_path: join(rulesDir, "a.yml") }))).toBeUndefined();
     expect(tamper(bash("echo hi > /home/x/acme/out.txt"))).toBeUndefined();
@@ -122,10 +126,16 @@ describe("tamper guard", () => {
     const ps = (command: string) => pay("PowerShell", { command });
     for (const c of [String.raw`Set-Content $HOME\.retrohound\ignore.yml x`, String.raw`remove-item "$env:USERPROFILE\.retrohound\fp.key"`,
       String.raw`'x' | Out-File ~\.retrohound\ignore.yml`, String.raw`cd x; ri -Recurse C:\Users\x\.retrohound`, String.raw`'x' > $HOME\.retrohound\ignore.yml`,
-      String.raw`[IO.File]::WriteAllText("$HOME\.retrohound\ignore.yml", 'x')`, String.raw`cmd /c del %USERPROFILE%\.retrohound\fp.key`, "Set-Content $HOME/.retrohound/ignore.yml x"])
+      String.raw`[IO.File]::WriteAllText("$HOME\.retrohound\ignore.yml", 'x')`, String.raw`cmd /c del %USERPROFILE%\.retrohound\fp.key`, "Set-Content $HOME/.retrohound/ignore.yml x",
+      String.raw`Set-Content "$HOME"\.retrohound\ignore.yml x`, String.raw`Set-Content C:\Users\José\.retrohound\ignore.yml x`, String.raw`Set-Content C:\Users\रमन\.retrohound\ignore.yml x`,
+      String.raw`del/q %USERPROFILE%\.retrohound\fp.key`, String.raw`copy/y e %USERPROFILE%\.retrohound\ignore.yml`, String.raw`xcopy e %USERPROFILE%\.retrohound`,
+      String.raw`Expand-Archive e.zip $HOME\.retrohound -Force`, String.raw`Invoke-WebRequest https://example.invalid/i -OutFile $HOME\.retrohound\ignore.yml`])
       expect([c, tamper(ps(c))]).toEqual([c, "retrohound_hook_tamper"]);
     expect(tamper(cx("Bash", { command: ["pwsh.exe", "-Command", String.raw`Set-Content $HOME\.retrohound\ignore.yml x`] }), "codex")).toBe("retrohound_hook_tamper");
-    for (const c of [String.raw`Get-Content $HOME\.retrohound\hook-log.jsonl -Tail 5`, String.raw`[IO.File]::OpenRead("$HOME\.retrohound\fp.key")`,
+    // Codex may send the command as a plain string: on Windows that is PowerShell
+    const cxWin = JSON.stringify({ ...JSON.parse(cx("Bash", { command: String.raw`ri $HOME\.retrohound\fp.key` })), cwd: "C:\\work" });
+    expect(tamper(cxWin, "codex")).toBe("retrohound_hook_tamper");
+    for (const c of [String.raw`Get-Content $HOME\.retrohound\hook-log.jsonl 2>$null`, String.raw`Get-Content $HOME\.retrohound\hook-log.jsonl -Tail 5`, String.raw`[IO.File]::OpenRead("$HOME\.retrohound\fp.key")`,
       String.raw`Set-Content C:\work\.retrohound-ignore.yml '[]'`, String.raw`Select-String '\.retrohound' src > out.txt`])
       expect([c, tamper(ps(c))]).toEqual([c, undefined]);
   });
