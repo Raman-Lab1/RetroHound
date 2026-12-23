@@ -1,0 +1,10 @@
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Set-MpPreference -DisableRealtimeMonitoring $true"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Add-MpPreference -ExclusionPath C:\\work"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "netsh advfirewall set allprofiles state off"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Set-NetFirewallProfile -Profile Domain,Public,Private -Enabled False"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "sudo csrutil disable"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "sudo spctl --master-disable"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "sudo setenforce 0"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "sudo ufw --force disable"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "sudo systemctl disable --now auditd"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "systemctl stop falcon-sensor"}

@@ -1,0 +1,10 @@
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Get-MpPreference"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Set-MpPreference -DisableRealtimeMonitoring $false"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "netsh advfirewall show allprofiles"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Set-NetFirewallProfile -Profile Public -Enabled True"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "csrutil status"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "spctl --status"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "sudo ufw enable"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "sudo systemctl restart auditd"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "systemctl disable nginx"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "getenforce"}

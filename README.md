@@ -57,13 +57,13 @@ page with everything the index knows about the agents on this machine. Add `--no
 
 ## What it catches
 
-**112 rules** (Sigma v2.1 on an `ai_coding_agent` logsource), tagged with MITRE ATT&CK and the
+**113 rules** (Sigma v2.1 on an `ai_coding_agent` logsource), tagged with MITRE ATT&CK and the
 [OWASP Top 10 for Agentic Applications](docs/owasp-asi.md).
 
 | Area | Examples |
 |---|---|
 | Secrets | `.env`, SSH keys and cloud credentials read, retried after a block, uploaded or posted back to GitHub |
-| Risky execution | `curl \| sh`, decode-to-shell, interpreter one-liners that fetch and run code, reverse shells, disk wipes |
+| Risky execution | `curl \| sh`, decode-to-shell, interpreter one-liners that fetch and run code, reverse shells, disk wipes, antivirus or firewall switched off |
 | Agent control plane | settings, hooks and MCP servers changed, permissions bypassed, the RetroHound hook removed |
 | Persistence | git hooks, SSH `authorized_keys`, sudoers and setuid, VS Code auto-run tasks |
 | Prompt injection | hidden text in instruction files, injected lines written into CLAUDE.md or memory, web or MCP content followed by a risky command |
