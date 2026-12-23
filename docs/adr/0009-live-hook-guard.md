@@ -55,6 +55,10 @@ installer and path checks. Set up from the vendors' documentation, tested on tem
   users show double quotes reaching the program as literal characters, so install writes the 8.3 short path
   (`C:\PROGRA~1\...`) after checking it is the same file, and refuses if the volume has no short names. Shell
   metacharacters are refused as before, and so are spaces on macOS and Linux.
+- Amendment 2026-12-23, command length. An agent drops a hook that passes its 5 s timeout and runs the call, so padding a
+  command until the rules were too slow got it past the guard. A `command_line` over 64 KB is now a hit of a built-in rule,
+  `retrohound_hook_oversize`: denied, asked about or logged by mode, and not silenced by an ignore entry. File bodies
+  (Write, a heredoc into a file) are not counted; 1 MB of them is checked in about 0.2 s.
 - Amendment 2026-12-02: the user sees every hit. The reason reads `RetroHound warning: <title>. Rule <name> (<ATT&CK
   id>), level <level>. Explain: retrohound rules show <name>`. For Claude Code the same text is also sent as
   `systemMessage`, because a `deny` reason is shown to the model only. A fourth mode, `warn`, logs the hit and prints

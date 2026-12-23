@@ -92,6 +92,25 @@ describe("hook needs no fingerprints", () => {
   });
 });
 
+describe("command length limit", () => {
+  const go = (stdin: string, mode: "block" | "log" = "block") => runHook(stdin, mode, rules, logPath);
+  test("a command over 64 KB is denied at once, not left to run into the hook timeout; under it the rules decide", () => {
+    const t = performance.now();
+    const r = go(bash("scp .env ".repeat(100_000)));
+    expect(performance.now() - t).toBeLessThan(1000);
+    expect([r.rule, r.would]).toEqual(["retrohound_hook_oversize", "deny"]);
+    expect(r.output).toContain("too long to check in time");
+    expect(r.output).not.toContain("rules show"); // built in: that command does not know it
+    expect(go(bash("x".repeat(64 * 1024))).rule).toBeUndefined();
+    expect(go(bash("scp .env ".repeat(100_000)), "log").output).toBeUndefined(); // log mode never blocks
+  });
+  test("a large file written by heredoc or by Write is not a long command", () => {
+    const body = "const a = 1;\n".repeat(20_000);
+    expect(go(bash(`cat > a.ts <<'EOF'\n${body}EOF`)).rule).toBeUndefined();
+    expect(go(pay("Write", { file_path: "/home/x/acme/a.ts", content: body })).rule).toBeUndefined();
+  });
+});
+
 describe("tamper guard", () => {
   const tamper = (stdin: string, agent: "claude_code" | "codex" = "claude_code") => runHook(stdin, "block", [], logPath, undefined, agent, [rulesDir]).rule;
   test("writes to ~/.retrohound or a rules dir deny with no rules loaded (a forged cache loads none)", () => {

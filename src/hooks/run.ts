@@ -32,6 +32,10 @@ const attack = (r: DetectionRule) => r.tags.find((t) => /^attack\.t\d/i.test(t))
 // Built in, not a rule file: a forged cache or an edited rules dir loads no rules, so rule files cannot guard themselves.
 const TAMPER = { kind: "detection", id: "retrohound_hook_tamper", name: "retrohound_hook_tamper", title: "Write to RetroHound's own state or rules",
   level: "critical", lane: "enforce", tags: ["attack.t1562.001"], falsepositives: [], path: "(built in)", doc: 0, silenced: false, fields: [], matches: () => false } satisfies DetectionRule;
+// The agent drops a hook that runs over its 5 s timeout and goes ahead with the call, so a command padded until the rules are
+// too slow would pass unchecked. 64 KB takes about 1.3 s at worst; a heredoc body written to a file is not counted.
+const MAX_COMMAND = 64 * 1024;
+const OVERSIZE = { ...TAMPER, id: "retrohound_hook_oversize", name: "retrohound_hook_oversize", title: "Shell command over 64 KB, too long to check in time", level: "high" } satisfies DetectionRule;
 // macOS and Windows volumes are case-insensitive by default: ~/.RetroHound is ~/.retrohound there.
 const FOLD = process.platform === "darwin" || process.platform === "win32";
 // ~/.retrohound: ignore.yml, rules caches, hook log. A backslash counts only after a path character ($HOME\.retrohound,
@@ -66,6 +70,8 @@ export function decide(stdin: string, rules: Rule[], ignore: Ignore = NO_IGNORE,
   const events = toEvents(agent, JSON.parse(stdin)).map(markHooksEdit);
   const guarded = events.find((e) => tampers(e, protect));
   if (guarded) return { rule: TAMPER, event: guarded }; // never suppressed: the ignore file is one of the guarded files
+  const long = events.find((e) => (e.command_line?.length ?? 0) > MAX_COMMAND);
+  if (long) return { rule: OVERSIZE, event: long };
   const hits = evaluate(rules.filter(isEnforce), events).map((m) => ({ rule: m.rule as DetectionRule, event: m.events[0]! }))
     .filter((h) => !isSuppressed({ rule_id: mask(h.rule.id), events: [toStored(h.event)] } as unknown as Finding, ignore)); // stored (masked) values, as scan
   hits.sort((a, b) => LEVELS.indexOf(b.rule.level) - LEVELS.indexOf(a.rule.level));
@@ -92,7 +98,7 @@ export function runHook(stdin: string, mode: Mode, rules: Rule[], logPath = defa
   const would: Decision = mode === "confirm" ? "ask" : "deny";
   const tag = attack(hit.rule);
   // What the user reads in the permission prompt (ask) or as a warning line (deny, warn): the title says what was seen.
-  const reason = mask(`RetroHound warning: ${hit.rule.title}. Rule ${name}${tag ? ` (${tag})` : ""}, level ${hit.rule.level}. Explain: retrohound rules show ${name}`);
+  const reason = mask(`RetroHound warning: ${hit.rule.title}. Rule ${name}${tag ? ` (${tag})` : ""}, level ${hit.rule.level}.${hit.rule.path === TAMPER.path ? "" : ` Explain: retrohound rules show ${name}`}`);
   if (mode === "log" || mode === "warn") {
     logTrial(logPath, { ts: hit.event.ts, agent, session_id: hit.event.session_id, tool: hit.event.tool_name ?? "", rule: name, would_decide: "deny" });
     // warn: the call runs, the user is told now. No decision is emitted, so permissions work as without the hook.

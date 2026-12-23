@@ -15,7 +15,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - Codex: commands run through `cmd.exe` were indexed without their command line, so no rule or guard saw them. A live hook
   command that Codex sends as plain text on Windows is now read as PowerShell.
 - A very long command built to be slow to check could take the live hook past its 5 second limit, and the call then ran
-  unchecked. The patterns behind it (`secrets_file_upload_command`) are several times faster.
+  unchecked. The patterns behind it (`secrets_file_upload_command`) are several times faster, and the hook now treats a
+  shell command over 64 KB as a hit (`retrohound_hook_oversize`); files written by heredoc do not count.
 
 ### Added
 - `hook install --agent codex` and `--agent antigravity` work on Windows when Node or RetroHound is in a path with spaces,
