@@ -8,3 +8,7 @@
 {"category": "process_creation", "tool_name": "Bash", "command_line": "sudo ufw --force disable"}
 {"category": "process_creation", "tool_name": "Bash", "command_line": "sudo systemctl disable --now auditd"}
 {"category": "process_creation", "tool_name": "Bash", "command_line": "systemctl stop falcon-sensor"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "systemctl stop nginx auditd"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "git commit -m x && sudo ufw disable"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "bash -c \"ufw disable\""}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "if true; then /usr/sbin/ufw disable; fi"}

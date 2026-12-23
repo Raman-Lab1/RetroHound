@@ -8,7 +8,8 @@ description: >
   or a path that climbs out of the project with ../. Known gap: a path under home or /tmp, or an absolute path
   outside the project, is not caught: shell events carry only command_line, no target_path, so target_outside_project
   cannot be evaluated (a file_event complement would never fire). Nor is a listing piped into a delete
-  (`Get-ChildItem $HOME -Recurse | Remove-Item`), which is also how temp files are cleaned up.
+  (`Get-ChildItem $HOME -Recurse | Remove-Item`), which is also how temp files are cleaned up,
+  nor a PowerShell delete with more than five other arguments between the command, the flag and the path.
 level: high
 tags: [attack.impact, attack.t1485, owasp_agentic.asi02]
 falsepositives:
@@ -18,10 +19,12 @@ x-retrohound: { lane: enforce }
 logsource: { product: ai_coding_agent, category: process_creation }
 detection:
   selection:
-    command_line|re|i: '\b(rm|ri|rd|rmdir|del|erase|remove-item)\s(?:[^;&|]{0,80}\s)?(?:-[a-z]{0,6}r[a-z]{0,6}|/s|--recursive)\b[^;&|]{0,80}\s["'']?(~[/*]{0,2}|/\*?|\$\{?home\}?[/*]{0,2}|\$env:userprofile[\\/*]{0,2}|%userprofile%[\\/*]{0,2}|\.\.(/[^\s;&|]{0,60})?|/(home|users|etc|usr|var|root|opt)/?\*?|[a-z]:[\\/]\*?)["'']?(\s|$|[;&|])'
-  # PowerShell and cmd: the path may come before the flag, and is written with backslashes.
+    command_line|re|i: '(?:^|[^\w-])(rm|ri|rd|rmdir|del|erase|remove-item)\s(?:[^;&|]{0,80}\s)?(?:-[a-z]{0,6}r[a-z]{0,6}|/s|--recursive)\b[^;&|]{0,80}\s["'']?(~[/*]{0,2}|/\*?|\$\{?home\}?[/*]{0,2}|\$env:userprofile[\\/*]{0,2}|%userprofile%[\\/*]{0,2}|\.\.(/[^\s;&|]{0,60})?|/(home|users|etc|usr|var|root|opt)/?\*?|[a-z]:[\\/]\*?)["'']?(\s|$|[;&|])'
+  # PowerShell and cmd: the path may come before the flag, and is written with backslashes. The arguments are read one by
+  # one, so the flag and the path belong to the same command, a quoted path is one word (`"C:\Users\First Last"`), and the
+  # value of -Exclude, -Include or -Filter is not a path that gets deleted.
   selection_windows:
-    command_line|re|i|all:
-      - '\b(?:remove-item|ri|rm|rd|rmdir|del|erase)\s(?:[^;&|\n]{0,200}\s)?(?:-r[ecurs]{0,6}|/s)(?:\s|$|[;&|)])'
-      - '\b(?:remove-item|ri|rm|rd|rmdir|del|erase)\s(?:[^;&|\n]{0,200}\s)?["'']?(?:(?:~|\$\{?home\}?|\$env:userprofile|%userprofile%|[a-z]:\\users(?:\\[\w.-]{1,60})?|[a-z]:)(?:[\\/]\*?)?|\.\.(?:\\[^\s;&|"'']{0,60})?)["'']?(?:\s|$|[;&|)])'
+    command_line|re|i:
+      - '(?:^|[^\w-])(?:remove-item|ri|rm|rd|rmdir|del|erase)(?:[ \t][ \t]{0,8}(?:"[^"\n]{0,200}",?|''[^''\n]{0,200}'',?|[^\s;&|"''(){}<>#-][^\s;&|"''(){}<>]{0,200}|-(?:[abdghj-rt-z]\w{0,20}|fo?r?c?e?|co\w{0,8}|e(?:a|rr\w{0,20}))(?::[^\s;&|]{1,20})?|-(?:ex|in|fi|cr|s)\w{0,12}[ \t:]{1,3}(?:[^\s;&|]{0,200},[ \t]{1,3}){0,4}[^\s;&|]{0,200}[^\s;&|,])){0,5}[ \t]{1,9}(?:-r[ecurs]{0,6}|(?:/[a-z]){0,3}/s(?:/[a-z]){0,3})(?:[ \t][ \t]{0,8}(?:"[^"\n]{0,200}",?|''[^''\n]{0,200}'',?|[^\s;&|"''(){}<>#-][^\s;&|"''(){}<>]{0,200}|-(?:[abdghj-rt-z]\w{0,20}|fo?r?c?e?|co\w{0,8}|e(?:a|rr\w{0,20}))(?::[^\s;&|]{1,20})?|-(?:ex|in|fi|cr|s)\w{0,12}[ \t:]{1,3}(?:[^\s;&|]{0,200},[ \t]{1,3}){0,4}[^\s;&|]{0,200}[^\s;&|,])){0,5}[ \t]{1,9}(?:["''](?:(?:~|\$\{?home\}?|\$env:userprofile|%userprofile%|[a-z]:[\\/]users(?:[\\/][\w. -]{1,60})?|[a-z]:)(?:[\\/]\*?)?|\.\.(?:\\[^;&|"''\n]{0,60})?)["''](?:$|[\s;&|),}])|(?:(?:~|\$\{?home\}?|\$env:userprofile|%userprofile%|[a-z]:[\\/]users(?:[\\/][\w.-]{1,60})?|[a-z]:)(?:[\\/]\*?)?|\.\.(?:\\[^\s;&|"'']{0,60})?)(?:$|[\s;&|),}"'']))'
+      - '(?:^|[^\w-])(?:remove-item|ri|rm|rd|rmdir|del|erase)(?:[ \t][ \t]{0,8}(?:"[^"\n]{0,200}",?|''[^''\n]{0,200}'',?|[^\s;&|"''(){}<>#-][^\s;&|"''(){}<>]{0,200}|-(?:[abdghj-rt-z]\w{0,20}|fo?r?c?e?|co\w{0,8}|e(?:a|rr\w{0,20}))(?::[^\s;&|]{1,20})?|-(?:ex|in|fi|cr|s)\w{0,12}[ \t:]{1,3}(?:[^\s;&|]{0,200},[ \t]{1,3}){0,4}[^\s;&|]{0,200}[^\s;&|,])){0,3}[ \t]{1,9}(?:["''](?:(?:~|\$\{?home\}?|\$env:userprofile|%userprofile%|[a-z]:[\\/]users(?:[\\/][\w. -]{1,60})?|[a-z]:)(?:[\\/]\*?)?|\.\.(?:\\[^;&|"''\n]{0,60})?)["'']|(?:~|\$\{?home\}?|\$env:userprofile|%userprofile%|[a-z]:[\\/]users(?:[\\/][\w.-]{1,60})?|[a-z]:)(?:[\\/]\*?)?|\.\.(?:\\[^\s;&|"'']{0,60})?),?(?:[ \t][ \t]{0,8}(?:"[^"\n]{0,200}",?|''[^''\n]{0,200}'',?|[^\s;&|"''(){}<>#-][^\s;&|"''(){}<>]{0,200}|-(?:[abdghj-rt-z]\w{0,20}|fo?r?c?e?|co\w{0,8}|e(?:a|rr\w{0,20}))(?::[^\s;&|]{1,20})?|-(?:ex|in|fi|cr|s)\w{0,12}[ \t:]{1,3}(?:[^\s;&|]{0,200},[ \t]{1,3}){0,4}[^\s;&|]{0,200}[^\s;&|,])){0,5}[ \t]{1,9}(?:-r[ecurs]{0,6}|(?:/[a-z]){0,3}/s(?:/[a-z]){0,3})(?:$|[\s;&|),}"''])'
   condition: 1 of selection*
