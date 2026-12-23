@@ -7,3 +7,5 @@
 {"category":"file_access","tool_name":"Grep","target_path":"/home/dev/app/src/*.ts"}
 {"category":"file_access","tool_name":"Grep","target_path":"/home/dev/app/.env.example"}
 {"category":"file_access","tool_name":"Read","target_path":"/home/dev/app/.env/bin/activate"}
+{"category": "file_access", "tool_name": "Read", "target_path": "C:/work/app/test_netrc"}
+{"category": "file_access", "tool_name": "Read", "target_path": "C:/work/app/_netrc.py"}

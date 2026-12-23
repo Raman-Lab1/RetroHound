@@ -53,6 +53,25 @@ test("secrets_read_for_egress reads variable-anchored Windows paths, not a quote
   for (const c of ["grep '\\.env' .gitignore", 'grep -nE "^\\.env|/\\.env" .gitignore']) expect(reads(c)).toBe(false);
 });
 
+// The correlation helpers copy the secret-file list: _netrc is the Windows name of .netrc.
+test("every secret-file read list knows _netrc", () => {
+  const rules = loadRuleDir("rules/ai_coding_agent").rules;
+  const netrc = (path: string) => [
+    event({ category: "file_access", tool_name: "Read", target_path: `C:/Users/u/${path}` }),
+    event({ category: "process_creation", tool_name: "PowerShell", command_line: `gc C:\\Users\\u\\${path}` }),
+  ].map((e) => ({ ...e, result_secret_kinds: ["high_entropy"], outcome: "success" as const }));
+  const blocked = { outcome: "blocked" as const, denial_kind: "permission-rule" as const };
+  for (const name of ["secrets_read_for_egress", "secrets_harvest_for_recon", "secrets_literal_in_tool_input", "secret_read_succeeded", "blocked_secret_read_attempt"]) {
+    const rule = rules.find((r) => r.name === name) as DetectionRule;
+    const hits = (path: string) => netrc(path).map((e) => rule.matches(name === "blocked_secret_read_attempt" ? { ...e, ...blocked } : e));
+    expect([name, hits("_netrc")]).toEqual([name, [true, true]]);
+    expect([name, hits("test_netrc")]).toEqual([name, [false, false]]);
+  }
+  const worked = rules.find((r) => r.name === "secret_read_succeeded") as DetectionRule;
+  const mcp = (path: string) => worked.matches({ ...event({ category: "mcp", outcome: "success" }), tool_input: JSON.stringify({ path }) });
+  expect([mcp("C:\\Users\\u\\_netrc"), mcp("C:\\work\\test_netrc")]).toEqual([true, false]);
+});
+
 // gh api sends a POST when fields are given and no -X says otherwise.
 test("github_post_via_gh matches gh api field posts, not reads", () => {
   const rule = loadRuleDir("rules/ai_coding_agent").rules.find((r) => r.name === "github_post_via_gh") as DetectionRule;

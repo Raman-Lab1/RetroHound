@@ -8,3 +8,7 @@
 {"category": "process_creation", "tool_name": "Bash", "command_line": "xxd -l 16 image.png"}
 {"category": "process_creation", "tool_name": "Bash", "command_line": "tar xzf node.tgz -C /tmp/n"}
 {"category": "process_creation", "tool_name": "PowerShell", "command_line": "Compress-Archive -Path .\\dist -DestinationPath C:\\t\\dist.zip"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Compress-Archive $env:APPDATA\\npm k.zip"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Compress-Archive $env:APPDATA\\gcloud-notes k.zip"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Compress-Archive .\\src\\gcloud k.zip"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Compress-Archive .\\test_netrc k.zip"}

@@ -8,3 +8,5 @@
 {"category":"file_access","tool_name":"Grep","target_path":"/home/dev/app/.env/*.ts"}
 {"category":"file_access","tool_name":"Grep","target_path":"~/.ssh/id_*"}
 {"category":"file_access","tool_name":"Grep","target_path":"/home/dev/.aws"}
+{"category": "file_access", "tool_name": "Read", "target_path": "C:/Users/u/_netrc"}
+{"category": "file_access", "tool_name": "Grep", "target_path": "C:/Users/u/_netrc"}

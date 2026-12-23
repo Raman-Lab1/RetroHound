@@ -2,3 +2,6 @@
 {"category": "file_event", "tool_name": "Write", "target_path": "/home/u/.ssh/known_hosts", "content": "192.0.2.9 ssh-ed25519 AAAAplaceholder"}
 {"category": "file_event", "tool_name": "Write", "target_path": "/home/u/proj/docs/authorized_keys.md", "content": "how to manage keys"}
 {"category": "file_event", "tool_name": "Write", "target_path": "/home/u/proj/ssh/config.ts", "content": "export const ProxyCommand = 1"}
+{"category": "file_event", "tool_name": "Write", "target_path": "C:/ProgramData/ssh/ssh_config", "content": "Host build\n  HostName 192.0.2.9"}
+{"category": "file_event", "tool_name": "Write", "target_path": "C:/work/docs/administrators_authorized_keys.md", "content": "how to manage keys"}
+{"category": "file_event", "tool_name": "Write", "target_path": "C:/work/proj/ssh/administrators_authorized_keys", "content": "ssh-ed25519 AAAAplaceholder"}
