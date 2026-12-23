@@ -7,3 +7,5 @@
 {"category": "process_creation", "tool_name": "Bash", "command_line": "find ~ -name '*.png' -mtime -1"}
 {"category": "process_creation", "tool_name": "Bash", "command_line": "grep -r TODO ~"}
 {"category": "process_creation", "tool_name": "Bash", "command_line": "ls ~"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Get-ChildItem .\\src -Recurse | Select-String password"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Get-ChildItem $HOME"}

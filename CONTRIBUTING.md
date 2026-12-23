@@ -37,6 +37,6 @@ first and say what the sample would show. Then send a reduced copy, never the ra
 ## Pull requests
 
 Small and focused, with tests, `bun run check` green, and a line in `CHANGELOG.md` for anything users notice. CI runs
-on Ubuntu and macOS arm64 under Node 22.13 and 24. Questions go to Discussions; security issues and `enforce`-rule
+on Ubuntu, macOS arm64 and Windows under Node 22.13 and 24. Questions go to Discussions; security issues and `enforce`-rule
 bypasses go through [SECURITY.md](SECURITY.md), never a public issue. Everyone follows the
 [code of conduct](CODE_OF_CONDUCT.md).

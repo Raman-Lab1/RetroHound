@@ -46,6 +46,8 @@ const rootLines = [
   result("A1: Deny"),
   call("frobnicate", { x: 1 }),
   result("ok"),
+  call("send_message", { Message: "done", Recipient: "parent" }), // known: not counted as an unknown tool
+  result("ok"),
   "{not json",
   step("MYSTERY", {}),
   call("run_command", { CommandLine: "rm -rf build" }), // gap: never ran

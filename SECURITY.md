@@ -44,7 +44,8 @@ gets past it. For tamper resistance, keep the `verify` head somewhere the agent 
 to a SIEM (`scan --format ndjson-ecs`, [docs/integrations.md](docs/integrations.md)) as they happen.
 
 The live hook is opt-in. It installs in log mode by default, and enforce mode (`--mode block` or `confirm`) is a
-separate choice. It fails open: if the hook errors, the tool call goes ahead. It sees only what the agent passes to
+separate choice. It fails open: if the hook errors, the tool call goes ahead. A shell command over 64 KB counts as a hit
+(`retrohound_hook_oversize`), because checking it could take longer than the agent waits for the hook. It sees only what the agent passes to
 it, so a child agent started with different settings can skip a user-scope hook (see the README).
 
 ## Reports and test data

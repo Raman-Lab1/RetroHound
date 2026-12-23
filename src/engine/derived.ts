@@ -44,12 +44,21 @@ export function unquote(s: string): string {
 let lastEv: Row | null = null;
 let lastVal: string | undefined;
 
+/** Whether PowerShell or cmd reads the line: there `\` separates paths and escapes nothing. Antigravity's run_command is
+ * PowerShell on Windows (docs/formats/antigravity.md), which its project path gives away. */
+const windowsShell = (ev: Row) => ev.tool_name === "PowerShell" || ev.tool_name === "cmd" ||
+  (ev.tool_name === "run_command" && /^[A-Za-z]:/.test(String(ev.project_path ?? "")));
+// Paths read with `/`, as rules write them, and PowerShell's escape character goes. `\"` stays: it is how a quote reaches a program.
+// A backtick at a line end continues the line, and the backslash that ends a quoted path ("C:\x\") is a separator.
+const fromWindows = (s: string) => s.replace(/`\r?\n/g, " ").replace(/([:\\/][^\s"'\\/]{0,200})\\(?=["'](?:\s|$|[;|&),]))/g, "$1/")
+  .replace(/\\(?!["'])/g, "/").replace(/`(?=\w)/g, "");
+
 /** `command_line_unquoted` of `ev`, computed once per event however many rules read it. */
 export function unquotedOf(ev: Row): string | undefined {
   if (ev !== lastEv) {
     lastEv = ev;
     const c = ev.command_line;
-    lastVal = typeof c === "string" ? unquote(c) : undefined;
+    lastVal = typeof c === "string" ? unquote(windowsShell(ev) ? fromWindows(c) : c) : undefined;
   }
   return lastVal;
 }

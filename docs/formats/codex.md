@@ -192,7 +192,7 @@ and [skills](https://learn.chatgpt.com/docs/build-skills) docs. `$CODEX_HOME` de
 | What | Location (scope) | Key path | Item `name` | Seen here |
 |---|---|---|---|---|
 | MCP server | `$CODEX_HOME/config.toml` (user), `<project>/.codex/config.toml` (project, trusted projects only) | `[mcp_servers.<name>]`; `command` = stdio, `url` = streamable HTTP; `enabled = false` drops it | `<name>` | both |
-| Hook | `$CODEX_HOME/hooks.json` (user), `<project>/.codex/hooks.json` (project) | `hooks.<Event>[].hooks[].command`, the Claude Code shape | the command (masked), `detail` `hook:<Event>` | project only |
+| Hook | `$CODEX_HOME/hooks.json` (user), `<project>/.codex/hooks.json` (project) | `hooks.<Event>[].hooks[].command`, the Claude Code shape; `commandWindows` (TOML also `command_windows`), the Windows-only override, is its own item | the command (masked), `detail` `hook:<Event>` | project only |
 | Hook (inline) | the same `config.toml` files | `[[hooks.<Event>]]` / `[[hooks.<Event>.hooks]]` `command = '...'` | as above | docs only |
 | Plugin | `$CODEX_HOME/config.toml` (user) | `[plugins."<plugin>@<marketplace>"]`, `enabled` | `<plugin>` (Claude Code's indexed `plugin:<x>` has no `@`) | yes |
 | Skill | `$HOME/.agents/skills/<dir>/SKILL.md`, `$CODEX_HOME/skills/<dir>/SKILL.md` (user), `<project>/.agents/skills/<dir>/SKILL.md` (project) | frontmatter `name` | `name`, else `<dir>` | project only |

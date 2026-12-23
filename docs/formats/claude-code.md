@@ -47,6 +47,8 @@ Lossy: use the per-line `cwd` field for the real path.
 | api-request-shape | 33 | |
 | pr-link | 28 | `{prNumber, prUrl, prRepository}` |
 | cost-state | 12 | totals, `modelUsage` |
+| call-started | 147 (2026-12-23) | `{timestamp, toolUseId, name, input, promptUuid, lastRowUuid}` - a **copy** of a `tool_use` as it starts; every one had its `tool_use` line, so skipped; one without it is counted as unknown |
+| api-request-route | 127 (2026-12-23) | `{provider, credential}` - labels (`anthropic`, `login`), no secret |
 | frame-link, artifact-comment-monitor, artifact-autoreact-ledger | 5, 2, 2 | desktop-app features |
 
 Only `assistant`, `user`, `attachment`, `system` carry the common envelope:
@@ -211,7 +213,7 @@ Checked 2026-11-10 against this machine (key names and structure only, no values
 | Where | Scope | Key path | Kind |
 |---|---|---|---|
 | `~/.claude.json` (`<cfg>/.claude.json` when `CLAUDE_CONFIG_DIR` is set) | user | `mcpServers.<name>` | mcp_server |
-| same file | local | `projects["<abs project path>"].mcpServers.<name>` | mcp_server |
+| same file | local | `projects["<abs project path>"].mcpServers.<name>` (on Windows matched whatever the slashes and case) | mcp_server |
 | `<project>/.mcp.json` | project | `mcpServers.<name>` | mcp_server |
 | `<cfg>/settings.json`, `<project>/.claude/settings.json`, `<project>/.claude/settings.local.json` | user, project, local | `hooks.<Event>[].hooks[].command`; `enabledPlugins["<plugin>@<marketplace>"]: true` | hook, plugin |
 | `<managed>/managed-settings.json`, then `<managed>/managed-settings.d/*.json` (alphabetical) | managed | as settings, plus `managedMcpServers.<name>` | hook, plugin, mcp_server |

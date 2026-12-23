@@ -320,6 +320,15 @@ describe("parseFile", () => {
     for (const key of ["secret_kinds", "secret_fps", "result_secret_kinds"]) expect(events[2]).not.toHaveProperty(key);
   });
 
+  test("call-started repeats a tool_use: one event, and neither it nor api-request-route is reported unknown", async () => {
+    const { events, stats } = await parse([use("a", "Bash", { command: "ls" }), { type: "call-started", toolUseId: "a", name: "Bash", input: { command: "ls" } },
+      { type: "api-request-route", provider: "p", credential: "login" }, result("a")]);
+    expect(events.map((e) => e.command_line)).toEqual(["ls"]);
+    expect(stats.unknown_types).toEqual({});
+    const alone = await parse([{ type: "call-started", toolUseId: "gone", name: "Bash", input: { command: "ls" } }]);
+    expect(alone.stats.unknown_types).toEqual({ "call-started": 1 }); // no tool_use for it: say so
+  });
+
   test("unknown types are counted, known ones skipped, api-request-blob adds no tool call", async () => {
     const blob = { type: "api-request-blob", hash: "h", message: { content: [{ type: "tool_use", id: "z", name: "Bash", input: { command: "ls" } }] } };
     const { events, stats } = await parse([blob, { type: "brand-new" }, { type: "brand-new" }, { type: "__proto__" }, { type: "summary", summary: "s" }, { no: "type" }]);

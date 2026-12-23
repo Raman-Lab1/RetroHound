@@ -36,9 +36,8 @@ export function shellFields(argv: string[], cwd?: string): Fields {
   const script = at > 0 && argv[at + 1] !== undefined ? argv.slice(at + 1).join(" ") : argv.join(" ");
   const shell = (argv[0] ?? "").split(/[\\/]/).pop()!.toLowerCase().replace(/\.exe$/, "");
   const tool = /^(?:pwsh|powershell)$/.test(shell) ? "PowerShell" : shell === "cmd" ? "cmd" : "Bash";
-  const ev = mapToolUse(tool, { command: script }, cwd);
-  if (tool === "cmd") ev.category = "process_creation"; // mapToolUse only knows Bash-like names
-  return ev;
+  const ev = mapToolUse(tool === "cmd" ? "Bash" : tool, { command: script }, cwd); // mapToolUse does not know cmd as a shell
+  return { ...ev, tool_name: tool };
 }
 
 export const argvOf = (c: unknown): string[] =>

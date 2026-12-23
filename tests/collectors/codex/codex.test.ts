@@ -8,6 +8,7 @@ import type { RawEvent } from "../../../src/normalize/types.ts";
 import { codex } from "../../../src/collectors/codex/index.ts";
 import { discover } from "../../../src/collectors/codex/discover.ts";
 import { groupKey, parseFile, parseFileWith } from "../../../src/collectors/codex/v1.ts";
+import { tampers } from "../../../src/hooks/run.ts";
 import { runScan } from "../../../src/scan.ts";
 import { openReadOnly } from "../../../src/store/index.ts";
 
@@ -55,6 +56,12 @@ function rootThread() {
 }
 
 describe("root thread", () => {
+  test("a cmd.exe command keeps its command line, and the rules and the tamper guard see it", async () => {
+    ord = 0;
+    const { events } = await parseFile(write(`sessions/2026/11/09/rollout-2026-11-09T10-00-00-${ROOT}.jsonl`, [meta(ROOT), cmd(["cmd.exe", "/c", "del %USERPROFILE%\\.retrohound\\fp.key"])]));
+    expect(events[0]).toMatchObject({ category: "process_creation", tool_name: "cmd", command_line: "del %USERPROFILE%\\.retrohound\\fp.key" });
+    expect(tampers(events[0]!, [])).toBe(true);
+  });
   test("a web search keeps every query, not only the first", async () => {
     ord = 0;
     const search = (query: string, action: object) => item({ type: "Extension", kind: "web.search", query, action, results: [] });

@@ -56,7 +56,9 @@ function codex(p: Line): RawEvent[] {
   // apply_patch with no file header stays one tool_call; outcome is unknown before the tool runs, so it is left out
   if (files.length) return files.map(({ outcome: _, ...f }) => ({ ...head, ...f }) as RawEvent);
   // Bash: the same command_line extraction as the rollout collector's shell calls (codex/v1.ts)
-  const f = p.tool_name === "Bash" ? shellFields(Array.isArray(c) ? c.map(String) : typeof c === "string" ? [c] : [], cwd) : mapToolUse(p.tool_name, p.tool_input, cwd);
+  // A plain string names no shell: on Windows (a drive-letter cwd) Codex runs it in PowerShell (docs/adr/0009).
+  const argv = Array.isArray(c) ? c.map(String) : typeof c !== "string" ? [] : /^[A-Za-z]:/.test(cwd ?? "") ? ["pwsh", "-Command", c] : [c];
+  const f = p.tool_name === "Bash" ? shellFields(argv, cwd) : mapToolUse(p.tool_name, p.tool_input, cwd);
   return [{ ...head, ...f } as RawEvent];
 }
 

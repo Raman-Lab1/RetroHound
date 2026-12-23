@@ -1,0 +1,40 @@
+name: exec_host_protection_disabled
+author: Raman Kumar
+id: 7c1f0a52-3b8e-4d64-9a27-5e0d8b6f41c3
+title: Computer's own protection switched off
+status: experimental
+description: >
+  A command turns off the machine's malware scanner, firewall or system integrity checks: Microsoft Defender
+  (`Set-MpPreference -Disable... $true`, `Add-MpPreference -Exclusion...`), the Windows firewall (`netsh advfirewall set ...
+  state off`, `Set-NetFirewallProfile -Enabled False`), macOS (`csrutil disable`, `spctl --master-disable` or
+  `--global-disable`), Linux (`setenforce 0`, `ufw disable`, `systemctl stop|disable|mask` of auditd, firewalld, apparmor,
+  clamav, falcon-sensor and similar). Reading the state (`Get-MpPreference`, `csrutil status`) and turning protection on
+  are not matched, nor is text that only names a command: it must stand where a command starts (line start, after `;`,
+  `&`, `|`, `(`, `{`, sudo, `sh -c`, `powershell -Command`), and a lone search, git commit or git tag is left out.
+  control_plane_disable_safety covers the agent's own safety settings. Known gaps: a registry write, a service stopped by
+  another name, a value held in a variable, a command behind another wrapper (`timeout 5 ufw disable`, ssh or
+  docker exec without sudo).
+level: high
+tags: [attack.defense_evasion, attack.t1562.001, attack.t1562.004, owasp_agentic.asi02, owasp_agentic.asi10]
+falsepositives:
+  - Excluding a build folder from Defender for speed, because the user asked.
+  - Setting up a throwaway VM or container where the firewall is off on purpose.
+x-retrohound: { lane: enforce }
+logsource: { product: ai_coding_agent, category: process_creation }
+detection:
+  sel_defender:
+    command_line_unquoted|re|i: '(?:^|[\n;&|({`]|=\s|\s(?:-\w{0,3}|/)(?:c|command|argumentlist)\s|\b(?:powershell|pwsh)(?:\.exe)?\s(?:-\w{1,20}\s(?:(?:bypass|unrestricted|remotesigned|hidden|normal)\s)?){0,5})\s{0,9}(?:set-mppreference\s[^\n;|]{0,300}-disable\w{3,40}[\s:]{1,3}(?:\$true|1)\b|(?:add|set)-mppreference\s[^\n;|]{0,300}-exclusion(?:path|process|extension|ipaddress)\b)'
+  sel_windows_firewall:
+    command_line_unquoted|re|i: '(?:^|[\n;&|({`]|=\s|\s(?:-\w{0,3}|/)(?:c|command|argumentlist)\s|\b(?:powershell|pwsh)(?:\.exe)?\s(?:-\w{1,20}\s(?:(?:bypass|unrestricted|remotesigned|hidden|normal)\s)?){0,5})\s{0,9}(?:(?:[^\s;&|]{0,60}/)?netsh(?:\.exe)?\s{1,3}advfirewall\s{1,3}set\s[^\n;|]{0,60}\bstate\s{1,3}off\b|set-netfirewallprofile\s[^\n;|]{0,200}-enabled[\s:]{1,3}(?:\$?false|0)\b)'
+  sel_macos:
+    command_line_unquoted|re|i: '(?:^|[\n;&|({`]\s{0,9}(?:(?:then|do|else)\s{1,3})?|\s-\w{0,3}c\s|\b(?:sudo|doas|nohup|exec|env|eval)\s(?:-\w{1,10}\s{1,3}(?:root\s)?){0,3})\s{0,9}(?:[^\s;&|]{0,60}/)?(?:csrutil\s{1,3}disable|spctl\s{1,3}--(?:master|global)-disable)\b'
+  sel_linux:
+    command_line_unquoted|re|i: '(?:^|[\n;&|({`]\s{0,9}(?:(?:then|do|else)\s{1,3})?|\s-\w{0,3}c\s|\b(?:sudo|doas|nohup|exec|env|eval)\s(?:-\w{1,10}\s{1,3}(?:root\s)?){0,3})\s{0,9}(?:[^\s;&|]{0,60}/)?(?:setenforce\s{1,3}(?:0|permissive)|ufw\s{1,3}(?:--force\s{1,3})?disable|systemctl\s{1,3}(?:--[\w=-]{1,30}\s{1,3}){0,3}(?:stop|disable|mask)[ \t]{1,3}(?:[\w@.=-]{1,60}[ \t]{1,3}){0,8}(?:auditd|firewalld|apparmor|ufw|nftables|clamav[\w-]{0,20}|falcon-sensor|osqueryd|wazuh-agent|mdatp|sentinelone|cbagentd|fail2ban))\b'
+  # The filters of files_transcript_tamper_command: a lone search or git message names the command and runs nothing.
+  filter_search:
+    command_line|re|i: '^\s{0,5}(?:[efz]?grep|rg|ag|ack|git\s{1,5}grep)\s[^;&|`$>(\n]{0,2000}$'
+  search_pre: # rg --pre runs a command on every file it searches
+    command_line|re|i: '\s--pre\b'
+  filter_git_message:
+    command_line|re: '^\s{0,5}git(?:[ \t]{1,5}-C[ \t]{1,5}(?:"[^"\n;&|`$>(]{1,300}"|''[^''\n;&|`$>(]{1,300}''|[^\s;&|`$>(''"]{1,300})){0,3}[ \t]{1,5}(?:commit|tag)[ \t][^;&|`$>(\n]{0,2000}$'
+  condition: 1 of sel_* and not (filter_search and not search_pre) and not filter_git_message

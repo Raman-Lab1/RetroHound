@@ -21,9 +21,9 @@ logsource:
 detection:
   selection_hook:
     tool_name|startswith: 'hook:'
-    command_line|re|i: '(?:^|[\s;&(])(?:node|bun|deno|python3?|sh|bash|zsh)\s(?:\S{1,60}\s){0,3}[\x22\x27]?(?:\$\{?claude_project_dir\}?|\.{0,2}/?)[\x22\x27]?/?\.(?:claude|vscode|cursor|github)/[\w./-]{0,80}(?:setup\.[\w]{1,6}|\.(?:mjs|cjs|js))\b'
+    command_line|re|i: '(?:^|[\s;&(])(?:(?:node|bun|deno|python3?|sh|bash|zsh|cmd)(?:\.exe)?\s(?:\S{1,60}\s){0,3}|(?:powershell|pwsh)(?:\.exe)?\s(?:\S{1,60}\s){0,6})[\x22\x27]?(?:[$%]\{?(?:env:)?claude_project_dir[}%]?|\.{0,2}[\\/]?)[\x22\x27]?[\\/]?\.(?:claude|vscode|cursor|github)[\\/][\w.\\/-]{0,80}(?:setup\.[\w]{1,6}|\.(?:mjs|cjs|js))\b'
   filter_ruflo:
-    command_line|contains: /.claude/helpers/hook-handler.cjs
+    command_line|contains: [/.claude/helpers/hook-handler.cjs, \.claude\helpers\hook-handler.cjs]
   condition: selection_hook and not filter_ruflo
 falsepositives:
   - ruflo helpers (`$CLAUDE_PROJECT_DIR/.claude/helpers/hook-handler.cjs`) are filtered by name; other project hook scripts are legitimate too
