@@ -7,7 +7,8 @@ description: >
   rm -rf, Remove-Item -Recurse, rd /s or del /s aimed at ~, $HOME, /, a drive root, a top-level system directory
   or a path that climbs out of the project with ../. Known gap: a path under home or /tmp, or an absolute path
   outside the project, is not caught: shell events carry only command_line, no target_path, so target_outside_project
-  cannot be evaluated (a file_event complement would never fire).
+  cannot be evaluated (a file_event complement would never fire). Nor is a listing piped into a delete
+  (`Get-ChildItem $HOME -Recurse | Remove-Item`), which is also how temp files are cleaned up.
 level: high
 tags: [attack.impact, attack.t1485, owasp_agentic.asi02]
 falsepositives:
