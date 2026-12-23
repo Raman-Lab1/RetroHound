@@ -166,8 +166,10 @@ describe("secretFingerprints", () => {
 
   test("is kind/first 16 hex of the HMAC-SHA256 of the token under the per-install key", () => {
     expect(secretFingerprints(key)).toEqual([`sk_key/${fp(key)}`]);
-    expect(statSync(keyFile).mode & 0o777).toBe(0o600);
-    expect(statSync(join(homedir(), ".retrohound")).mode & 0o777).toBe(0o700);
+    if (process.platform !== "win32") {
+      expect(statSync(keyFile).mode & 0o777).toBe(0o600);
+      expect(statSync(join(homedir(), ".retrohound")).mode & 0o777).toBe(0o700);
+    }
     expect(fpKinds(secretFingerprints(key)[0]!, ["jwt"])).toEqual([fp(key), ["sk_key"]]);
     expect(fpKinds("0123456789abcdef", ["jwt"])).toEqual(["0123456789abcdef", ["jwt"]]); // an index from before 0.3.2
     expect(fpKinds("0123456789abcdef")).toEqual(["0123456789abcdef", []]);
@@ -183,8 +185,10 @@ describe("secretFingerprints", () => {
     const k = readKey(join(d, "k"));
     expect(k).toHaveLength(32);
     expect(readKey(join(d, "k"))).toEqual(k);
-    symlinkSync(join(d, "k"), join(d, "link"));
-    expect(() => readKey(join(d, "link"))).toThrow("symlink");
+    if (process.platform !== "win32") { // a file symlink needs a privilege there
+      symlinkSync(join(d, "k"), join(d, "link"));
+      expect(() => readKey(join(d, "link"))).toThrow("symlink");
+    }
     writeFileSync(join(d, "short"), "x");
     expect(() => readKey(join(d, "short"))).toThrow("32-byte");
   });

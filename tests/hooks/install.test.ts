@@ -288,6 +288,8 @@ describe("--agent codex and antigravity (JSON hook files, command-string handler
   });
   test("CLI: --agent antigravity install/status/uninstall against --settings only", async () => {
     const p = file(AGY);
+    const argv1 = process.argv[1]!;
+    process.argv[1] = join(dir, "cli.mjs"); // this checkout's path may hold a space, which install refuses
     const out: string[] = [];
     const io = { out: (s: string) => out.push(s), err: () => {}, isTTY: false, env: {} } as IO;
     for (const argv of [["install", "--agent", "antigravity", "--mode", "block", "--allow-unsafe-path", "--settings", p], ["status", "--agent", "antigravity", "--settings", p],
@@ -296,6 +298,7 @@ describe("--agent codex and antigravity (JSON hook files, command-string handler
       registerHook(prog, async (fn) => void (await fn()), io);
       await prog.parseAsync(["hook", ...argv], { from: "user" });
     }
+    process.argv[1] = argv1;
     const text = out.join("");
     expect(text).toContain("Antigravity CLI");
     expect(text).toContain("installed (mode block)");

@@ -8,6 +8,7 @@ import type { IO } from "../../src/cli/io.ts";
 import { main } from "../../src/cli/main.ts";
 import { scanHistory } from "../../src/gitjoin.ts";
 import { secretFingerprints } from "../../src/normalize/mask.ts";
+import { normalizeSlashes } from "../../src/normalize/paths.ts";
 
 const KEY = "AK" + "IA" + "EXAMPLE0".repeat(2); // matches aws_access_key; split so the source never holds it whole
 const base = mkdtempSync(join(tmpdir(), "rh-gj-"));
@@ -56,7 +57,7 @@ test("a secret the agent saw and that is committed: exit 1, commit and session n
   expect(r.hits[0]).toMatchObject({ kinds: ["aws_access_key"], file: "config.env", sessions: ["aaaa1111", "bbbb2222", "cccc3333"] });
   expect(r.hits[0].commit).toMatch(/^[0-9a-f]{12}$/);
   expect(r.projects_scanned).toBe(2);
-  expect(r.projects_skipped).toEqual([join(base, "not-a-repo")]);
+  expect(r.projects_skipped).toEqual([normalizeSlashes(join(base, "not-a-repo"))]);
   expect(await run("git-secrets", "--db", db)).toBe(1);
   expect(out).toContain("1 commit(s) hold a secret the agent saw");
   expect(out).not.toContain(KEY);
@@ -77,7 +78,7 @@ test("no git on PATH: every project is skipped, no hang", async () => {
   } finally {
     process.env.PATH = path;
   }
-  expect(JSON.parse(out)).toMatchObject({ hits: [], projects_scanned: 0, projects_skipped: [clean, leaky, join(base, "not-a-repo")] });
+  expect(JSON.parse(out)).toMatchObject({ hits: [], projects_scanned: 0, projects_skipped: [clean, leaky, join(base, "not-a-repo")].map(normalizeSlashes) });
 }, 5000);
 
 test("the repo's own config does not change what git log prints", async () => {
