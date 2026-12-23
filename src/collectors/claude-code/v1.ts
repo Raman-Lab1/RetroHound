@@ -13,7 +13,7 @@ const SKIPPED = new Set(
   ("system api-request api-request-blob api-request-shape last-prompt atis-latch mode ai-title queue-operation " +
     "session-owner custom-title agent-name file-history-snapshot file-history-delta tools-used pr-link cost-state " +
     "frame-link artifact-comment-monitor artifact-autoreact-ledger summary progress bridge-session continued-in " +
-    "api-request-route call-started").split(" "),
+    "api-request-route").split(" "),
 );
 const SHELL_TOOLS = new Set(["Bash", "PowerShell", "Monitor"]); // Monitor's `command` runs in a shell too
 const FILE_WRITES = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
@@ -342,6 +342,7 @@ export async function parseFile(path: string): Promise<ParsedFile & { sha256?: s
   const events: RawEvent[] = [];
   const unknown = new Map<string, number>(); // a Map: `type` is transcript text, and could be `__proto__`
   const toolEvents = new Map<string, RawEvent>();
+  const started: string[] = []; // toolUseIds of call-started lines
   const results: Result[] = [];
   const skillBodies: [string, string][] = [];
   const spawnLinks = new Map<string, string>();
@@ -412,6 +413,9 @@ export async function parseFile(path: string): Promise<ParsedFile & { sha256?: s
       case "permission-mode":
         emit({ category: "config_change" });
         break;
+      case "call-started":
+        started.push(String(o.toolUseId)); // repeats a tool_use
+        break;
       default:
         if (!SKIPPED.has(o.type)) unknown.set(String(o.type), (unknown.get(String(o.type)) ?? 0) + 1);
     }
@@ -467,6 +471,10 @@ export async function parseFile(path: string): Promise<ParsedFile & { sha256?: s
     ev.content = ev.content ? `${ev.content}\n${body}` : body;
     addSecrets(ev);
   }
+
+  // one whose tool_use is missing is the only trace of that call, so it is reported
+  const orphans = started.filter((id) => !toolEvents.has(id)).length;
+  if (orphans) unknown.set("call-started", orphans);
 
   const spawned = str(meta?.toolUseId) ?? (subagent && fileAgent ? spawnLinkFromParent(`${sessionDir}.jsonl`, fileAgent) : undefined);
   const fallbackTs = firstTs ?? fileTime(path);
