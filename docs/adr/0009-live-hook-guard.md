@@ -1,6 +1,6 @@
 # 0009. Live guard: a PreToolUse hook with a JSON decision, failing open
 
-- Status: Accepted, amended 2026-11-07 (Codex CLI and Antigravity CLI targets), 2026-11-13 (what `--fail-closed` covers)
+- Status: Accepted, amended 2026-11-07 (Codex CLI and Antigravity CLI targets), 2026-11-13 (what `--fail-closed` covers), 2026-12-23 (paths with spaces on Windows)
 - Date: 2026-11-07
 - Related: 0001, 0005 (shared tool-call mapping), 0008
 
@@ -43,11 +43,18 @@ installer and path checks. Set up from the vendors' documentation, tested on tem
 - **Codex:** `~/.codex/hooks.json` (or `<repo>/.codex/hooks.json`). `deny` uses the same JSON shape. `ask` is parsed
   but not supported and makes the hook fail while the tool still runs, so `--mode confirm` is refused. A new or
   changed hook runs only after the user trusts it in `/hooks`. `command` is one string run by the user's shell, so
-  install refuses paths with spaces or shell metacharacters.
+  install refuses paths with spaces (except on Windows, below) or shell metacharacters.
 - **Antigravity CLI:** `~/.gemini/config/hooks.json` (or `<repo>/.agents/hooks.json`), as a named group
   `retrohound`, output `{decision: deny|ask, reason}`. The documentation calls `decision` required; RetroHound
   prints nothing when it has no decision rather than printing `allow`, so this needs a live check before anyone relies
   on it (README).
+- Amendment 2026-12-23, Windows paths with spaces (`C:\Program Files\nodejs\node.exe`). Codex runs the command in the
+  user's default shell, PowerShell (openai/codex `core/src/session/mod.rs`, `shell-command/src/shell_detect.rs`), so
+  install writes `& '<path>' ...`; where Codex falls back to `cmd.exe` (no PowerShell or no shell known) that form fails and the
+  hook does not run. Antigravity uses `cmd.exe` ([hooks](https://antigravity.google/docs/hooks)), but reports from
+  users show double quotes reaching the program as literal characters, so install writes the 8.3 short path
+  (`C:\PROGRA~1\...`) after checking it is the same file, and refuses if the volume has no short names. Shell
+  metacharacters are refused as before, and so are spaces on macOS and Linux.
 - Amendment 2026-12-02: the user sees every hit. The reason reads `RetroHound warning: <title>. Rule <name> (<ATT&CK
   id>), level <level>. Explain: retrohound rules show <name>`. For Claude Code the same text is also sent as
   `systemMessage`, because a `deny` reason is shown to the model only. A fourth mode, `warn`, logs the hit and prints
