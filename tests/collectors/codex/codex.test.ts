@@ -55,6 +55,14 @@ function rootThread() {
 }
 
 describe("root thread", () => {
+  test("a web search keeps every query, not only the first", async () => {
+    ord = 0;
+    const search = (query: string, action: object) => item({ type: "Extension", kind: "web.search", query, action, results: [] });
+    const { events } = await parseFile(write(`sessions/2026/11/08/rollout-2026-11-08T10-00-00-${ROOT}.jsonl`, [meta(ROOT),
+      search("first ...", { type: "search", queries: ["first", `second ${KEY}`] }), search("only", { type: "search", query: "only" })]));
+    expect(events.map((e) => [e.tool_name, JSON.parse(e.tool_input!).query])).toEqual([["WebSearch", `first\nsecond ${KEY}`], ["WebSearch", "only"]]);
+    expect(events[0]!.secret_kinds).toEqual(["aws_access_key"]);
+  });
   test("maps commands, web, messages, spawn", async () => {
     const { events, stats } = await parseFile(write(`sessions/2026/11/07/rollout-2026-11-07T10-00-00-${ROOT}.jsonl`, rootThread()));
     expect(stats).toEqual({ lines: 14, malformed: 1, unknown_types: { mystery_line: 1 } });
@@ -331,7 +339,7 @@ describe("discover", () => {
   });
 
   test("collector shape", () => {
-    expect([codex.agent, codex.parserVersion]).toEqual(["codex", "codex/v8"]);
+    expect([codex.agent, codex.parserVersion]).toEqual(["codex", "codex/v9"]);
   });
 
   test("`codex archive` moving a rollout keeps its events: same ids, no duplicate rows", async () => {

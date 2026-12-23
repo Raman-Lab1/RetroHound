@@ -74,7 +74,9 @@ function mcpFields(item: Line): Fields | undefined {
 
 function webFields(item: Line): Fields {
   const url = str(item.action?.url);
-  const ev: Fields = url ? mapToolUse("WebFetch", { url }) : mapToolUse("WebSearch", { query: str(item.query) ?? "" });
+  // A search with several queries has only the first in `query` ("<first> ..."); the rest are in action.queries.
+  const searched = argvOf(item.action?.queries).join("\n");
+  const ev: Fields = url ? mapToolUse("WebFetch", { url }) : mapToolUse("WebSearch", { query: searched || str(item.query) || "" });
   const hits = Array.isArray(item.results) ? item.results.map((r: Line) => [r?.title, r?.snippet].filter(str).join(" ")) : [];
   return { ...ev, outcome: "success", ...(hits.length ? { tool_response: hits.join("\n") } : {}) };
 }
