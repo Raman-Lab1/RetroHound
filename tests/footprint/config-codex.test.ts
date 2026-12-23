@@ -59,7 +59,7 @@ echo multi
   put(join(proj, ".codex", "hooks.json"), JSON.stringify({ hooks: { PreToolUse: [{ matcher: "*", hooks: [{ command: "echo pre" }] }] } }));
   put(join(proj, ".agents", "skills", "p-skill", "SKILL.md"), skill("'quoted'"));
   put(join(outside, "SKILL.md"), skill("escaped"));
-  symlinkSync(outside, join(proj, ".agents", "skills", "linked"));
+  symlinkSync(outside, join(proj, ".agents", "skills", "linked"), "junction");
   put(join(proj, ".agents", "skills", "big", "SKILL.md"), "x".repeat(MAX_FILE_BYTES + 1));
   const r = readCodexConfig({ home, projects: [proj, home, join(base, "c-missing")], env: { CODEX_HOME: codexHome } });
 

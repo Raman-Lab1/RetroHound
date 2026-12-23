@@ -117,7 +117,7 @@ describe("scan", () => {
 
   test("a custom --db rides along in the show hint, and that hint works", async () => {
     expect(await run("scan", ...common())).toBe(0);
-    const hint = out.match(/retrohound (show \S+ --db \S+)/)![1]!.split(" ");
+    const hint = out.match(/retrohound (show \S+ --db \S+)/)![1]!.replaceAll("'", "").split(" "); // a Windows path is quoted
     expect(hint.at(-1)).toBe(join(dir, "index.db"));
     out = "";
     expect(await run(...hint, "--rules", join(dir, "rules"))).toBe(0);
@@ -140,7 +140,7 @@ describe("scan", () => {
     expect(await run("scan", ...common())).toBe(0);
     const page = join(dir, "index.footprint.html");
     expect(readFileSync(page, "utf8")).toContain("RetroHound footprint");
-    expect(statSync(page).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(page).mode & 0o777).toBe(0o600);
     expect(out).toContain(`Footprint report (everything in the index): file://`);
     expect(err).toBe("");
   });

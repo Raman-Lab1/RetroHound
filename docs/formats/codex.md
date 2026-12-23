@@ -6,6 +6,9 @@ second turn in the root thread (370 lines): npm installs and `npx` runs, so pack
 `codex-tui`, `source` `vscode`. Approval policy `on-request`, sandbox `workspace-write` with `network_access: false`.
 No `.jsonl.zst` yet (Codex compresses rollouts older than 7 days, R2 finding 2), no archived sessions.
 
+Looked at again 2026-12-23 (same machine and CLI version, model family changed): 2 new root threads of 2026-12-22, 651 lines,
+0 malformed, no unknown line or item type. What they added is marked "2026-12-22" below.
+
 This is an undocumented internal resume format. Everything below is what was seen, not a contract. Values are
 placeholders; no prompt text, command output or file contents are reproduced. Older versions differ.
 
@@ -59,7 +62,7 @@ text is not a stable structure. The structured record of what ran is `event_msg.
 | `CommandExecution` | 11 | `command` (argv: on Windows `[pwsh.exe, -Command, <script>]`), `cwd` (**`file:///C:/...` URI**), `parsed_cmd[]` (`{type: unknown|read|listFiles|search, cmd}`), `exit_code` (int; `-1` when the process could not start), `status` (`completed`, `failed`), `aggregated_output` (truncated, R2), `duration {secs, nanos}`, `source` (`unified_exec_startup`), `process_id` (absent on spawn failure) | `process_creation`; `command_line` from `parsed_cmd[].cmd` (else the last argv element); `outcome` success/error |
 | `FileChange` | 15 in 48 rollouts (later look, macOS) | `changes` (object: absolute native path -> `{type: add, content}` or `{type: update, unified_diff, move_path}`; `move_path` always null so far), `status` (`completed`), `stdout`, `stderr` | `file_event`, one per changed path |
 | `McpToolCall` | 11 in 48 rollouts (later look) | `server`, `tool`, `arguments` (object), `status` (`completed`, `failed`), `result {content[] {type: text, text}, isError}`, `duration {secs, nanos}` | `mcp` (or `web_request` with a URL argument) |
-| `Extension` (`kind: web.search`) | 1 | `query`, `action {type: openPage, url}` (or a search), `results[] {domain, title, ref_id, snippet}` | `web_request` (`url`, `domain`) |
+| `Extension` (`kind: web.search`) | 1 | `query`, `action` (`{type: openPage, url}`, `{type: findInPage, url, pattern}`, `{type: search, query}`, `{type: search, queries[]}` or `{type: other}`), `results[] {domain, title, ref_id, snippet}`. With `queries[]`, `query` is only `<first query> ...` (3 of 3 seen) | `web_request` (`url`, `domain`), or `tool_call` `WebSearch` when there is no `url` |
 | `SubAgentActivity` | 2 | `kind` (`started`, `completed`), `agent_thread_id`, `agent_path`, `model`, `reasoning_effort` | links parent and child thread |
 | `UserMessage` | 1 | `content[] {type: text, text}` | `user_prompt` (`text_excerpt` masked) |
 | `AgentMessage` | 10 | `content`, `phase` | `assistant_text` (match-only) |
@@ -69,12 +72,22 @@ Other tool calls seen as `function_call`: `wait` (`{cell_id, yield_time_ms, max_
 cell: skip) and `spawn_agent` (`{task_name, fork_turns, message}`; **`message` is an opaque encrypted blob**, so the
 sub-agent's instructions cannot be read from the parent; the child's own `UserMessage`/history holds them).
 
+Seen 2026-12-22, no event of their own:
+
+- `request_user_input_async` (`function_call`, `{questions: [{title, options?}]}`): the agent asks the user something. The
+  question is also an `AgentMessage` item (`delivery: async`, `questions[]`), which is indexed as `assistant_message`.
+- `tools.write_stdin({session_id, chars, yield_time_ms})` inside an `exec` script: 10 calls, all with `chars: ""`, which
+  only polls a running command. Text typed into a running shell would exist only in that script text, not as an item: **a
+  known gap**, with no sample to build on.
+- `task_complete.error {message, codex_error_info: "cyber_policy"}` (2): the provider refused the turn. No action ran.
+
 ## What is not in the rollout
 
 - **Approvals and denials.** 0 approval records in 278 lines. The TUI's "You approved codex to run …" lines and the
   approval mode chosen per command are not persisted. The model's request for escalation is visible
   only inside the `exec` script text (`sandbox_permissions: "require_escalated"`). A denied command that never ran
-  leaves no trace. `outcome: blocked` for Codex needs the hook (R2), not the transcript.
+  leaves no trace. (Checked again 2026-12-22: every `Script failed` "denied" text was Windows refusing to start the
+  sandboxed process, `exit_code: -1`, not a user's refusal.) `outcome: blocked` for Codex needs the hook (R2), not the transcript.
 - **File writes as structured items (first run).** That run wrote files through shell commands (`Set-Content`,
   `New-Item`) and had no file-change item. The later look found 15 `FileChange` items (the `apply_patch` tool): 26
   paths, 10 `add` and 16 `update`. Shell writes stay shell commands.
@@ -118,7 +131,7 @@ Code (ADR 0006, 0007).
 - Whether a denied escalation writes anything when the user picks "No" in the approval prompt (this run had none).
 - The Codex Desktop "legacy" imports of Claude Code sessions must be skipped to avoid double counting.
 
-## Collector mapping (`codex/v8`, src/collectors/codex)
+## Collector mapping (`codex/v9`, src/collectors/codex)
 
 Checked on the 4 local rollouts: 522 lines, 0 malformed, 0 crashes, 2 root sessions (sub-agent and guardian threads
 grouped under their root). Counts only; no real text is reproduced here or in the tests. v2 on the same files: the same
@@ -135,7 +148,7 @@ grouped under their root). Counts only; no real text is reproduced here or in th
 - **Items:** `CommandExecution` -> `process_creation`, `tool_name` PowerShell (pwsh/powershell), `cmd`, else Bash;
   `command_line` = the script after `-Command`/`-c`/`-lc`/`/c`, else argv joined; outcome from `status` and `exit_code`;
   `aggregated_output` -> `tool_response`. `Extension` web.search -> `web_request` as `WebFetch` (openPage url) or
-  `tool_call` `WebSearch`. `McpToolCall` (v4) -> `tool_name` `mcp__<server>__<tool>` (the name Codex hooks use), `mcp_server` and
+  `tool_call` `WebSearch` (v9: every entry of `action.queries`, one per line). `McpToolCall` (v4) -> `tool_name` `mcp__<server>__<tool>` (the name Codex hooks use), `mcp_server` and
   `mcp_tool` taken as given (not split from the name), `tool_input` = `arguments`, `tool_response` = the result text;
   `mcp`, or `web_request` when an argument is a URL (as for Claude Code); outcome `error` when `status` is `failed` or
   `result.isError`, `success` when `completed`, else `unknown`. Seen: 7 completed / not error, 4 failed / `isError`.

@@ -2,7 +2,7 @@
 import { afterAll, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { dataFiles } from "../../src/cli/main.ts";
 import { anonymizer } from "../../src/cli/wrapped.ts";
 
@@ -35,7 +35,7 @@ test("purge --all file list: log, caches and fp.key only, no symlinks", () => {
   mkdirSync(dir, { recursive: true });
   for (const n of ["hook-log.jsonl", "rules-cache-abc123.json", "fp.key", "fp.key.123.tmp", "keep.txt", "index.db"]) writeFileSync(join(dir, n), "x");
   writeFileSync(join(base, "outside"), "x");
-  symlinkSync(join(base, "outside"), join(dir, "rules-cache-dead01.json"));
-  expect(dataFiles(dir).map((p) => p.split("/").pop()).sort()).toEqual(["fp.key", "fp.key.123.tmp", "hook-log.jsonl", "rules-cache-abc123.json"]);
+  if (process.platform !== "win32") symlinkSync(join(base, "outside"), join(dir, "rules-cache-dead01.json")); // needs a privilege there
+  expect(dataFiles(dir).map((p) => basename(p)).sort()).toEqual(["fp.key", "fp.key.123.tmp", "hook-log.jsonl", "rules-cache-abc123.json"]);
   expect(existsSync(join(base, "outside"))).toBe(true);
 });

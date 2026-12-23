@@ -38,7 +38,7 @@ checks it and prints the head, and `verify --head <hash>` fails if an earlier he
 `control_plane_hook_self_removal` (the agent running `retrohound hook uninstall`) flag the usual ways. The live hook
 also has a built-in guard, `retrohound_hook_tamper`, that no ignore entry can silence: an agent file write into
 `~/.retrohound` or the rules directories, or a shell command that names one of them together with a write command
-(`>`, `rm`, `mv`, `cp`, `sed -i`, an interpreter and the like), is denied in block mode, asked about in confirm mode
+(`>`, `rm`, `mv`, `cp`, `sed -i`, `Set-Content`, `Remove-Item`, an interpreter and the like), is denied in block mode, asked about in confirm mode
 and logged in log mode. It matches literal text only, so a write through a variable, a script file or a relative path
 gets past it. For tamper resistance, keep the `verify` head somewhere the agent cannot write, or forward findings
 to a SIEM (`scan --format ndjson-ecs`, [docs/integrations.md](docs/integrations.md)) as they happen.

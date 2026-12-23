@@ -34,7 +34,7 @@ put(join(home, ".claude/settings.json"), {
 put(join(home, ".claude/skills/alpha/SKILL.md"), skill("alpha-skill"));
 put(join(home, ".claude/skills/beta/SKILL.md"), skill("Beta Skill")); // not a valid name: the directory name stands
 put(join(outside, "evil/SKILL.md"), skill("evil"));
-symlinkSync(join(outside, "evil"), join(home, ".claude/skills/evil"));
+symlinkSync(join(outside, "evil"), join(home, ".claude/skills/evil"), "junction");
 put(join(home, ".claude/plugins/installed_plugins.json"), {
   version: 2,
   plugins: {

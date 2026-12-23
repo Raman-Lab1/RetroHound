@@ -156,19 +156,19 @@ describe("hook", () => {
     const env: SafetyEnv = { ...world(over), tmp: "/nonexistent-tmp", real: (x) => (x === d ? "/opt/pack" : x === join(d, "x.yml") ? target : x) };
     return { path: join(dir, "s.json"), mode: "block" as const, command: "/opt/node", entry: "/opt/cli.mjs", extraRules: [d], safety: env };
   };
-  test("a symlinked rule file whose target sits in a world-writable dir is refused unless --allow-unsafe-path", () => {
+  test.skipIf(process.platform === "win32")("a symlinked rule file whose target sits in a world-writable dir is refused unless --allow-unsafe-path", () => {
     const o = linked("/shared/x.yml", { "/shared": [0, 0o777, true], "/shared/x.yml": [ME, 0o644] });
     expect(() => install(o)).toThrow(/\/shared: group- or world-writable/);
     expect(existsSync(o.path)).toBe(false);
     expect(install({ ...o, allowUnsafePath: true }).warnings.join()).toContain("/shared");
     expect(status(o.path, [], o.safety).unsafe?.map((f) => f.path)).toEqual(["/shared"]);
   });
-  test("a symlinked rule file whose target sits in a safe user-owned dir is allowed", () => {
+  test.skipIf(process.platform === "win32")("a symlinked rule file whose target sits in a safe user-owned dir is allowed", () => {
     const o = linked("/home/me/rules/x.yml", { "/home": [0, 0o755, true], "/home/me": [ME, 0o755, true], "/home/me/rules": [ME, 0o755, true], "/home/me/rules/x.yml": [ME, 0o644] });
     expect(install(o).status).toBe("installed");
     expect(status(o.path, [], o.safety).unsafe).toEqual([]);
   });
-  test("a dangling symlink in an extra dir is refused", () => {
+  test.skipIf(process.platform === "win32")("a dangling symlink in an extra dir is refused", () => {
     const o = linked(join(dir, "linked", "x.yml"), {}); // unresolvable: real() hands the path back, stat finds nothing
     expect(() => install(o)).toThrow(/x\.yml: cannot be inspected/);
     expect(existsSync(o.path)).toBe(false);

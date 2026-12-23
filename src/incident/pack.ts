@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { anonymizer, type Anonymizer } from "../cli/wrapped.ts";
 import type { Rule } from "../engine/load.ts";
 import { fpKinds, mask } from "../normalize/mask.ts";
+import { isInside } from "../normalize/paths.ts";
 import { GENESIS } from "../store/chain.ts";
 import type { Db, Row } from "../store/sqlite.ts";
 import { TOOL_VERSION } from "../version.ts";
@@ -101,7 +102,11 @@ function build(db: Db, sel: Selection, rules: Rule[], anonymize: boolean) {
   const scoped = db.prepare("SELECT 1 FROM pragma_table_info('rule_runs') WHERE name = 'scope'").get();
   const sources = db.prepare(`SELECT DISTINCT s.agent || ':' || e.source_file AS v FROM events e JOIN sessions s
     ON s.session_id = e.session_id WHERE e.session_id ${IN}`).all(ids).map((r) => String(r.v));
-  const under = (v: string, scope: string) => v.startsWith(scope) && ["/", "\\"].includes(v[scope.length] ?? "");
+  // On Windows the scope holds the root as C:\x and the event its file as C:/x, so compare them as paths.
+  const under = (v: string, scope: string) => {
+    const at = scope.indexOf(":") + 1;
+    return v.slice(0, at) === scope.slice(0, at) && isInside(v.slice(at), scope.slice(at));
+  };
   const run = !scoped || !sources.length ? undefined : db.prepare("SELECT rule_set_hash, scope FROM rule_runs WHERE scope IS NOT NULL ORDER BY id DESC")
     .all().find((r) => sources.every((v) => (JSON.parse(String(r.scope)) as string[]).some((sc) => under(v, sc))));
   const head = chained ? ((db.prepare("SELECT hash FROM chain ORDER BY seq DESC LIMIT 1").get()?.hash as string | undefined) ?? GENESIS) : null;

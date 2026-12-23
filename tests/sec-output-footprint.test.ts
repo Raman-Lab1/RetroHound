@@ -133,7 +133,7 @@ describe("footprint config readers", () => {
     expect(readCodexConfig({ home, projects: [] }).skipped.map((s) => s.reason)).toEqual(["a multi-line string is not closed; what follows it is not read"]);
   });
 
-  test("Claude: .mcp.json and settings.json symlinked outside the project show as configured items; command settings are hooks", () => {
+  test.skipIf(process.platform === "win32")("Claude: .mcp.json and settings.json symlinked outside the project show as configured items; command settings are hooks", () => {
     const home = join(base, "cl-home");
     const proj = join(base, "cl-proj");
     const elsewhere = join(base, "cl-elsewhere");
