@@ -65,6 +65,7 @@ output is in `steps/<step_index>/output.txt`.
 | `edit_file` | `Path`, `Target`, `Replacement` | `file_event` edit (`content` = Replacement, match-only) |
 | `search_web` | `query` | `web_request` (a URL as query counts as `url`) |
 | `invoke_subagent` | `Model`, `Prompt`, `Role`, `TypeName` | `tool_call` (sub-agent spawn), link via `subagents/` |
+| `send_message` | `Message`, `Recipient` | `tool_call` (a sub-agent reporting to another agent; 1 seen 2026-12-23) |
 | `ask_question` | `questions[] {question, options[], is_multi_select}` | the agent's own approval question; the answer is in the result (`A1: <option>`) |
 
 ## Approvals, denials, interrupts

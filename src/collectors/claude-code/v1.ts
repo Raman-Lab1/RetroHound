@@ -12,7 +12,8 @@ export type ToolFields = Partial<RawEvent> & Pick<RawEvent, "category" | "tool_n
 const SKIPPED = new Set(
   ("system api-request api-request-blob api-request-shape last-prompt atis-latch mode ai-title queue-operation " +
     "session-owner custom-title agent-name file-history-snapshot file-history-delta tools-used pr-link cost-state " +
-    "frame-link artifact-comment-monitor artifact-autoreact-ledger summary progress bridge-session continued-in").split(" "),
+    "frame-link artifact-comment-monitor artifact-autoreact-ledger summary progress bridge-session continued-in " +
+    "api-request-route call-started").split(" "),
 );
 const SHELL_TOOLS = new Set(["Bash", "PowerShell", "Monitor"]); // Monitor's `command` runs in a shell too
 const FILE_WRITES = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);

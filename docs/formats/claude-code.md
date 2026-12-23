@@ -47,6 +47,8 @@ Lossy: use the per-line `cwd` field for the real path.
 | api-request-shape | 33 | |
 | pr-link | 28 | `{prNumber, prUrl, prRepository}` |
 | cost-state | 12 | totals, `modelUsage` |
+| call-started | 147 (2026-12-23) | `{timestamp, toolUseId, name, input, promptUuid, lastRowUuid}` - a **copy** of a `tool_use` as it starts; every one had its `tool_use` line, so skipped |
+| api-request-route | 127 (2026-12-23) | `{provider, credential}` - labels (`anthropic`, `login`), no secret |
 | frame-link, artifact-comment-monitor, artifact-autoreact-ledger | 5, 2, 2 | desktop-app features |
 
 Only `assistant`, `user`, `attachment`, `system` carry the common envelope:

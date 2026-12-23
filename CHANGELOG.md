@@ -18,6 +18,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
   scan re-reads Codex sessions once).
 - Windows: `incident` packs recorded no `rule_set_hash`.
 - The test suite passes on Windows, and CI runs it there.
+- `scan` no longer reports lines of current Claude Code (`call-started`, `api-request-route`) and Antigravity's
+  `send_message` as unknown types. None held an action that was missed.
 
 ### Changed
 - The Homebrew formula and the Velociraptor artifact pin the published 0.3.5 tarball and its SHA-256.

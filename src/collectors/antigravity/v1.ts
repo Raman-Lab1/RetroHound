@@ -39,6 +39,7 @@ export function mapCall(name: string, a: Line, cwd?: string): ToolFields | undef
       return q && URL_LIKE.test(q) ? mapToolUse("WebFetch", { url: q }) : { category: "web_request", tool_name: name };
     }
     case "invoke_subagent":
+    case "send_message":
     case "ask_question": return { category: "tool_call", tool_name: name };
     default: return undefined;
   }
