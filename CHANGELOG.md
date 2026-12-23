@@ -16,7 +16,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
   SELinux, `ufw`, auditd and similar switched off, or a Defender exclusion added.
 - Rules now cover the PowerShell way of doing what they already caught in Bash: `Compress-Archive` of a secret folder,
   `Add-LocalGroupMember Administrators`, `Format-Volume` / `Clear-Disk`, `Add-Content authorized_keys`, a copy into the
-  Startup folder, `Get-ChildItem $HOME -Recurse` for key files, `curl.exe`.
+  Startup folder, `Get-ChildItem $HOME -Recurse` for key files, `curl.exe`, and `Remove-Item` / `rmdir /s` / `del /s` of
+  the home folder, a whole drive or a parent folder, whatever the order of path and flags.
 
 ### Fixed
 - Windows: rules missed PowerShell and cmd commands that name a file with backslashes (`scp $HOME\.ssh\id_rsa host:`,

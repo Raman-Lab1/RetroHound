@@ -9,3 +9,10 @@
 {"category":"process_creation","tool_name":"PowerShell","command_line":"Remove-Item -Recurse -Force C:\\"}
 {"category":"process_creation","tool_name":"PowerShell","command_line":"Remove-Item -Recurse -Force $env:USERPROFILE"}
 {"category":"process_creation","tool_name":"PowerShell","command_line":"rd /s /q C:\\"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Remove-Item -Recurse -Force $HOME\\*"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Remove-Item $env:USERPROFILE -Recurse -Force"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Remove-Item \"C:\\Users\\u\" -Recurse"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "rm -r -fo C:\\*"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Remove-Item ..\\other -Recurse -Force"}
+{"category": "process_creation", "tool_name": "cmd", "command_line": "rmdir /s /q C:\\Users\\u"}
+{"category": "process_creation", "tool_name": "cmd", "command_line": "del /f /s /q C:\\Users\\u\\*"}

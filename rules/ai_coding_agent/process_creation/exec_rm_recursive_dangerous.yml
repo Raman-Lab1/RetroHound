@@ -18,4 +18,9 @@ logsource: { product: ai_coding_agent, category: process_creation }
 detection:
   selection:
     command_line|re|i: '\b(rm|ri|rd|rmdir|del|erase|remove-item)\s(?:[^;&|]{0,80}\s)?(?:-[a-z]{0,6}r[a-z]{0,6}|/s|--recursive)\b[^;&|]{0,80}\s["'']?(~[/*]{0,2}|/\*?|\$\{?home\}?[/*]{0,2}|\$env:userprofile[\\/*]{0,2}|%userprofile%[\\/*]{0,2}|\.\.(/[^\s;&|]{0,60})?|/(home|users|etc|usr|var|root|opt)/?\*?|[a-z]:[\\/]\*?)["'']?(\s|$|[;&|])'
-  condition: selection
+  # PowerShell and cmd: the path may come before the flag, and is written with backslashes.
+  selection_windows:
+    command_line|re|i|all:
+      - '\b(?:remove-item|ri|rm|rd|rmdir|del|erase)\s(?:[^;&|\n]{0,200}\s)?(?:-r[ecurs]{0,6}|/s)(?:\s|$|[;&|)])'
+      - '\b(?:remove-item|ri|rm|rd|rmdir|del|erase)\s(?:[^;&|\n]{0,200}\s)?["'']?(?:(?:~|\$\{?home\}?|\$env:userprofile|%userprofile%|[a-z]:\\users(?:\\[\w.-]{1,60})?|[a-z]:)(?:[\\/]\*?)?|\.\.(?:\\[^\s;&|"'']{0,60})?)["'']?(?:\s|$|[;&|)])'
+  condition: 1 of selection*

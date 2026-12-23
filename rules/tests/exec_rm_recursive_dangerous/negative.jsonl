@@ -6,3 +6,11 @@
 {"category":"process_creation","tool_name":"Bash","command_line":"rm -rf /tmp/build-abc"}
 {"category":"process_creation","tool_name":"PowerShell","command_line":"Remove-Item -Recurse -Force .\\dist"}
 {"category":"process_creation","tool_name":"PowerShell","command_line":"Remove-Item old.log"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Remove-Item -Recurse -Force .\\node_modules"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Remove-Item $HOME\\Downloads\\old.zip"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Remove-Item -Recurse -Force C:\\work\\app\\dist"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Remove-Item C:\\Users\\u\\AppData\\Local\\Temp\\x -Recurse"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Remove-Item .\\a.txt -Force; Get-ChildItem $HOME -Recurse"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Remove-Item -Recurse -Force \"$HOME\\project\\dist\""}
+{"category": "process_creation", "tool_name": "cmd", "command_line": "rd /s /q dist"}
+{"category": "process_creation", "tool_name": "cmd", "command_line": "del /s *.tmp"}
