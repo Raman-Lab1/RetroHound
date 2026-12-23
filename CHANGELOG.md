@@ -14,6 +14,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
   Codex's Windows-only `commandWindows` hooks. A cloned repo could hide a command either way.
 - Codex: commands run through `cmd.exe` were indexed without their command line, so no rule or guard saw them. A live hook
   command that Codex sends as plain text on Windows is now read as PowerShell.
+- A very long command built to be slow to check could take the live hook past its 5 second limit, and the call then ran
+  unchecked. The patterns behind it (`secrets_file_upload_command`) are several times faster.
 
 ### Added
 - `hook install --agent codex` and `--agent antigravity` work on Windows when Node or RetroHound is in a path with spaces,
