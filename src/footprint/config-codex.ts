@@ -2,9 +2,9 @@
 // in config.toml, hooks.json, plugins, skills. Fixed locations only, read as text: nothing is executed, imported or
 // written, and env, headers, args, URLs and tokens are never read out (only their key names decide the transport; the
 // masked values go into the hash).
-import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { join, sep } from "node:path";
-import { hookCommands, MAX_FILE_BYTES } from "../collectors/repo/collect.ts";
+import { readdirSync, realpathSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { hookCommands, inside, MAX_FILE_BYTES, readText } from "../collectors/repo/collect.ts";
 import { settingsPath } from "../hooks/install.ts";
 import { mask } from "../normalize/mask.ts";
 import { type ConfigItem, type ConfigRead, type ConfigReader, entryHash, LINKED, linkedKind, MAX_CONFIG_ITEMS } from "./types.ts";
@@ -34,7 +34,7 @@ export function collector(agent: string) {
     } catch {
       return undefined; // absent: the normal case
     }
-    if (real !== base && !real.startsWith(base + sep)) {
+    if (!inside(base, real)) {
       add({ kind: linkedKind(path), name: path, scope, source: path, detail: LINKED }, real);
       return skip(path, LINKED);
     }
@@ -42,7 +42,7 @@ export function collector(agent: string) {
       const st = statSync(real);
       if (!st.isFile()) return undefined;
       if (st.size > MAX_FILE_BYTES) return skip(path, `larger than ${MAX_FILE_BYTES} bytes`);
-      const text = readFileSync(real, "utf8");
+      const text = readText(real);
       out.files++;
       return text;
     } catch {
@@ -163,7 +163,7 @@ function scanToml(text: string, source: string, scope: string, c: ReturnType<typ
       else c.add({ kind: "hook", name: [...argv.matchAll(/"(?:[^"\\]|\\.)*"|'[^']*'/g)].map((m) => tomlString(m[0]) ?? m[0]).join(" "), scope, source, detail: "notify" });
     } else if (item && key === "enabled") enabled = !value.startsWith("false");
     else if (item?.kind === "mcp_server" && (key === "command" || key === "url")) item.detail = key === "command" ? "stdio" : "http";
-    else if (table[0] === "hooks" && table[2] === "hooks" && table.length === 3 && key === "command") {
+    else if (table[0] === "hooks" && table[2] === "hooks" && table.length === 3 && /^command(?:_windows|Windows)?$/.test(key!)) {
       const cmd = tomlString(value);
       if (cmd === undefined) c.skip(source, `hook command for ${table[1]} not a single-line string`);
       else c.add({ kind: "hook", name: cmd, scope, source, detail: `hook:${table[1]}` });

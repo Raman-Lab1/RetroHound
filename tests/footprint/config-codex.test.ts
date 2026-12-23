@@ -140,3 +140,11 @@ describe("readAntigravityConfig", () => {
     expect(r.skipped).toEqual([{ path: join(proj, ".agents", "hooks.json"), reason: "not JSON" }]);
   });
 });
+
+test("Codex: a BOM before the first table, and the Windows-only hook command", () => {
+  const home = join(base, "c-win");
+  put(join(home, ".codex/config.toml"), "\uFEFF[mcp_servers.first]\r\ncommand = 'npx.cmd'\r\n[[hooks.Stop.hooks]]\r\ncommand = 'sh a.sh'\r\ncommand_windows = 'powershell -File .\\a.ps1'\r\n");
+  expect(rows(readCodexConfig({ home, projects: [], env: {} }))).toEqual([
+    "hook | powershell -File .\\a.ps1 | user | hook:Stop", "hook | sh a.sh | user | hook:Stop", "mcp_server | first | user | stdio",
+  ]);
+});

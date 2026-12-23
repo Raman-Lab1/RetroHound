@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { expandHome, isAbsoluteAny, isInside, normalizeSlashes } from "../src/normalize/paths.ts";
+import { expandHome, isAbsoluteAny, isInside, normalizeSlashes, pathKey } from "../src/normalize/paths.ts";
 
 describe("isAbsoluteAny", () => {
   test.each(["/x", "//x", "/", "C:\\x", "C:/x", "c:\\", "\\\\srv\\share\\x", "~", "~/x", "~\\x", "$HOME", "$HOME/x", "${HOME}", "${HOME}/x"])(
@@ -119,4 +119,11 @@ describe("isInside", () => {
     expect(isInside("..\\x", "/w/proj")).toBe(true);
     expect(isInside("C:\\w\\proj\\..\\..\\x", "C:/w/proj")).toBe(false);
   });
+});
+
+test("pathKey: one key per path on Windows whatever the slashes, drive case or trailing slash; POSIX case counts", () => {
+  expect(new Set(["C:\\Users\\a b", "c:/users/A B", "C:/Users/a b/"].map(pathKey)).size).toBe(1);
+  expect(pathKey("/w/Proj")).not.toBe(pathKey("/w/proj"));
+  expect(pathKey("/w/proj/")).toBe(pathKey("/w/proj"));
+  expect(pathKey("-")).toBe("-");
 });
