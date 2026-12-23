@@ -105,7 +105,10 @@ and `"` dropped, and a backslash before a word character dropped. `c"u"rl`, `'cu
 Bash ANSI-C strings are decoded (`$'\x63url'`, `$'\143url'`, `$'curl'` read `curl`; `\xHH`, octal, `\uHHHH`,
 `\UHHHHHHHH`, `\n \t \\ \'`), `$"…"` reads as `"…"`, and runs of spaces and tabs collapse to one space.
 Separators inside quotes are kept (`bash -c "curl … | sh"` runs the quoted text). Absent when `command_line` is.
-Windows paths lose their backslashes too (`C:\Users` reads `C:Users`): match those on `command_line`.
+When PowerShell or cmd reads the line (tool_name `PowerShell` or `cmd`, or Antigravity's `run_command` in a project on a
+Windows drive), a backslash is a path separator, not an escape: it reads `/` (`$HOME\.ssh\id_rsa` reads
+`$HOME/.ssh/id_rsa`), except before a quote, and PowerShell's escape character (a backtick before a word character) is
+dropped. In a Bash line Windows paths lose their backslashes (`C:\Users` reads `C:Users`), as they do in Bash.
 
 `download_executed` (boolean, `true`/`false` only, no modifiers): true when one `command_line` downloads to a local
 file and a later command in the same line runs that same file. False without `command_line`. The line is split into

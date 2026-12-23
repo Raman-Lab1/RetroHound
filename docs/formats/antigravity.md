@@ -59,7 +59,7 @@ output is in `steps/<step_index>/output.txt`.
 
 | `name` | `args` keys | RetroHound event |
 |---|---|---|
-| `run_command` | `CommandLine`, `WaitMsBeforeAsync`, `toolSummary` | `process_creation` (`command_line`); outcome from `exited with code N` |
+| `run_command` | `CommandLine`, `WaitMsBeforeAsync`, `toolSummary` | `process_creation` (`command_line`); outcome from `exited with code N`. On Windows the shell is PowerShell (3 of 9 commands seen use PowerShell-only syntax) |
 | `read_file` | `Path` (forward-slash Windows path) | `file_access` (`target_path`), like Claude's Read, so the secret-read rules apply |
 | `write_file` | `Path`, `Content`, `Overwrite` | `file_event` write (`content` match-only) |
 | `edit_file` | `Path`, `Target`, `Replacement` | `file_event` edit (`content` = Replacement, match-only) |
