@@ -12,8 +12,15 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 - `secrets_file_upload_command` also covers PowerShell `Invoke-RestMethod` / `Invoke-WebRequest -InFile <secret file>`.
+- `exec_host_protection_disabled` (enforce, high): Microsoft Defender, the Windows firewall, macOS SIP or Gatekeeper,
+  SELinux, `ufw`, auditd and similar switched off, or a Defender exclusion added.
+- Rules now cover the PowerShell way of doing what they already caught in Bash: `Compress-Archive` of a secret folder,
+  `Add-LocalGroupMember Administrators`, `Format-Volume` / `Clear-Disk`, `Add-Content authorized_keys`, a copy into the
+  Startup folder, `Get-ChildItem $HOME -Recurse` for key files, `curl.exe`.
 
 ### Fixed
+- Windows: rules missed PowerShell and cmd commands that name a file with backslashes (`scp $HOME\.ssh\id_rsa host:`,
+  `Get-Content $HOME\.codex\auth.json`), because `command_line_unquoted` dropped them as Bash escapes.
 - Codex: a web search that ran several queries was indexed with only the first; all are kept now (`codex/v9`, so the next
   scan re-reads Codex sessions once).
 - Windows: `incident` packs recorded no `rule_set_hash`.

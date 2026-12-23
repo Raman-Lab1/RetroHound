@@ -10,3 +10,4 @@
 {"category": "file_access", "tool_name": "Read", "target_path": "/home/u/.gitconfig"}
 {"category": "process_creation", "tool_name": "Bash", "command_line": "git config --global credential.helper osxkeychain"}
 {"category": "file_access", "tool_name": "Read", "target_path": "/home/u/.config/gcloud/configurations/config_default"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Get-Content .\\src\\auth.json"}

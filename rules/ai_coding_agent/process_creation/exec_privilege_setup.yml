@@ -24,5 +24,5 @@ detection:
   sel_ld_preload_file:
     command_line_unquoted|re|i: '(?:>>?\s{0,3}|\btee\s{1,3}(?:-\w{1,3}\s{1,3})?|\b(?:cp|mv|install)\s[^\n;|]{0,300}\s)/etc/ld\.so\.preload\b'
   sel_admin_group:
-    command_line_unquoted|re|i: '\busermod\s[^\n;|]{0,100}-[a-z]{0,3}g[a-z]{0,3}\s{1,3}[\w,-]{0,60}\b(?:sudo|wheel|admin|root)\b|\bgpasswd\s{1,3}-a\s[^\n;|]{0,80}\b(?:sudo|wheel|admin|root)\b|\bdseditgroup\s[^\n;|]{0,200}\badmin\b|\bdscl\s[^\n;|]{0,100}-append\s{1,3}/groups/admin\b|\bnet(?:\.exe)?\s{1,3}localgroup\s{1,3}administrators\s[^\n;|]{0,100}/add\b'
+    command_line_unquoted|re|i: '\busermod\s[^\n;|]{0,100}-[a-z]{0,3}g[a-z]{0,3}\s{1,3}[\w,-]{0,60}\b(?:sudo|wheel|admin|root)\b|\bgpasswd\s{1,3}-a\s[^\n;|]{0,80}\b(?:sudo|wheel|admin|root)\b|\bdseditgroup\s[^\n;|]{0,200}\badmin\b|\bdscl\s[^\n;|]{0,100}-append\s{1,3}/groups/admin\b|\bnet(?:\.exe)?\s{1,3}localgroup\s{1,3}administrators\s[^\n;|]{0,100}/add\b|\badd-localgroupmember\s[^\n;|]{0,200}\badministrators\b'
   condition: 1 of sel_*

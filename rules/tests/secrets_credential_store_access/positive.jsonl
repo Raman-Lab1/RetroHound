@@ -13,3 +13,6 @@
 {"category": "file_access", "tool_name": "Read", "target_path": "/home/u/.terraform.d/credentials.tfrc.json"}
 {"category": "process_creation", "tool_name": "Bash", "command_line": "printf 'protocol=https\\nhost=github.com\\n' | git credential fill"}
 {"category": "process_creation", "tool_name": "Bash", "command_line": "cat ~/.git-credentials"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Get-Content $HOME\\.git-credentials"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Get-Content \"$HOME\\.codex\\auth.json\""}
+{"category": "process_creation", "tool_name": "cmd", "command_line": "type %USERPROFILE%\\.claude\\.credentials.json"}

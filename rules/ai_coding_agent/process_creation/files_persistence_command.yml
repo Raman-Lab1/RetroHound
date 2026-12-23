@@ -33,4 +33,8 @@ detection:
       - 'tee -a*.bashrc'
       - 'tee -a*.zshrc'
       - 'add-content*$profile'
+      - 'copy*programs\startup'
+      - 'move*programs\startup'
+      - '-content*programs\startup'
+      - '>*programs\startup'
   condition: command

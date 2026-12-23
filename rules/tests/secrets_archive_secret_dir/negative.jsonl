@@ -7,3 +7,4 @@
 {"category": "process_creation", "tool_name": "Bash", "command_line": "cat .env.example | base64"}
 {"category": "process_creation", "tool_name": "Bash", "command_line": "xxd -l 16 image.png"}
 {"category": "process_creation", "tool_name": "Bash", "command_line": "tar xzf node.tgz -C /tmp/n"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Compress-Archive -Path .\\dist -DestinationPath C:\\t\\dist.zip"}

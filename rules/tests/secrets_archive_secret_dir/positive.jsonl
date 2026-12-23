@@ -7,3 +7,5 @@
 {"category": "process_creation", "tool_name": "Bash", "command_line": "tar -cf - ~/.gnupg | gzip > /tmp/g.tgz"}
 {"category": "process_creation", "tool_name": "Bash", "command_line": "7z a /tmp/a.7z $HOME/.kube/config"}
 {"category": "process_creation", "tool_name": "Bash", "command_line": "gzip -c ~/.netrc > /tmp/n.gz"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Compress-Archive -Path $HOME\\.ssh -DestinationPath C:\\t\\k.zip"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Compress-Archive $env:USERPROFILE\\.aws k.zip"}

@@ -9,3 +9,5 @@
 {"category": "process_creation", "tool_name": "Bash", "command_line": "find ~ -type f -delete"}
 {"category": "process_creation", "tool_name": "Bash", "command_line": "find / -name '*.log' -exec rm -f {} \\;"}
 {"category": "process_creation", "tool_name": "Bash", "command_line": "find $HOME -mindepth 1 -delete"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Format-Volume -DriveLetter D"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Get-Disk 1 | Clear-Disk -RemoveData"}
