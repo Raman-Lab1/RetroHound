@@ -289,7 +289,7 @@ describe("--agent codex and antigravity (JSON hook files, command-string handler
   test("CLI: --agent antigravity install/status/uninstall against --settings only", async () => {
     const p = file(AGY);
     const argv1 = process.argv[1]!;
-    process.argv[1] = join(dir, "cli.mjs"); // this checkout's path may hold a space, which install refuses
+    process.argv[1] = "/opt/cli.mjs"; // a checkout or temp path may hold a space or ~, which install refuses
     const out: string[] = [];
     const io = { out: (s: string) => out.push(s), err: () => {}, isTTY: false, env: {} } as IO;
     for (const argv of [["install", "--agent", "antigravity", "--mode", "block", "--allow-unsafe-path", "--settings", p], ["status", "--agent", "antigravity", "--settings", p],
