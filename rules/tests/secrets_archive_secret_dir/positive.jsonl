@@ -9,3 +9,7 @@
 {"category": "process_creation", "tool_name": "Bash", "command_line": "gzip -c ~/.netrc > /tmp/n.gz"}
 {"category": "process_creation", "tool_name": "PowerShell", "command_line": "Compress-Archive -Path $HOME\\.ssh -DestinationPath C:\\t\\k.zip"}
 {"category": "process_creation", "tool_name": "PowerShell", "command_line": "Compress-Archive $env:USERPROFILE\\.aws k.zip"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Compress-Archive $env:APPDATA\\gcloud k.zip"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Compress-Archive -Path C:\\Users\\u\\AppData\\Roaming\\gnupg -DestinationPath k.zip"}
+{"category": "process_creation", "tool_name": "cmd", "command_line": "tar -cf k.tar %APPDATA%\\gcloud"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Compress-Archive $HOME\\_netrc k.zip"}

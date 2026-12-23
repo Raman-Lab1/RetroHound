@@ -4,7 +4,8 @@ id: 54a6fde1-79e4-45fc-a4bb-47a154ebad1c
 title: SSH login access added by a shell command
 status: experimental
 description: >
-  A command writes `authorized_keys` (or `authorized_keys2`, `~/.ssh/rc`): a redirect (`>`, `>>`), `tee`, `cp`, `mv`,
+  A command writes `authorized_keys` (or `authorized_keys2`, `~/.ssh/rc`, the Windows `administrators_authorized_keys`):
+  a redirect (`>`, `>>`), `tee`, `cp`, `mv`,
   `install` or `sed -i` whose target is that file. A key added there lets its owner log in as this user later, so it
   is persistence that survives the session. Reading or listing the file and `ssh-copy-id` to another host are not
   matched. Agent Write/Edit of the file is files_ssh_access_write. Known gap: the same write made by a script or an

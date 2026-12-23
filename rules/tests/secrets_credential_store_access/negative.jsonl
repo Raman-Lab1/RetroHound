@@ -11,3 +11,9 @@
 {"category": "process_creation", "tool_name": "Bash", "command_line": "git config --global credential.helper osxkeychain"}
 {"category": "file_access", "tool_name": "Read", "target_path": "/home/u/.config/gcloud/configurations/config_default"}
 {"category": "process_creation", "tool_name": "PowerShell", "command_line": "Get-Content .\\src\\auth.json"}
+{"category": "file_access", "tool_name": "Read", "target_path": "C:/Users/u/AppData/Roaming/GitHub CLI/config.yml"}
+{"category": "file_access", "tool_name": "Read", "target_path": "C:/Users/u/AppData/Roaming/gcloud/configurations/config_default"}
+{"category": "file_access", "tool_name": "Read", "target_path": "C:/Users/u/AppData/Roaming/terraform.d/plugins/readme.txt"}
+{"category": "file_access", "tool_name": "Read", "target_path": "C:/work/mozilla/firefox/README.md"}
+{"category": "file_access", "tool_name": "Read", "target_path": "C:/work/chromium/docs/user_data_dir.md"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Get-Content \"$env:APPDATA\\GitHub CLI\\config.yml\""}
