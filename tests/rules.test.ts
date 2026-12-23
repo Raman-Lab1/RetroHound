@@ -167,3 +167,20 @@ test.each([
     setFirstSeen();
   }
 });
+
+// The live hook fails open at its 5 s timeout, so a command padded with a rule's own prefix must stay cheap to check.
+// Each took 0.5 to 2 s before its pattern was bounded, and about 0.1 s after.
+test.each([
+  ["secrets_file_upload_command", "irm -infi "],
+  ["secrets_file_upload_command", "aws s3 cp .env "],
+  ["secrets_scanner_recon", "gci ~ -r "],
+])("%s stays fast on 100 KB of a repeated prefix: %s", (name, prefix) => {
+  const rule = loadRuleDir("rules/ai_coding_agent").rules.find((r) => r.name === name) as DetectionRule;
+  const time = (bytes: number) => {
+    const e = event({ category: "process_creation", tool_name: "PowerShell", command_line: prefix.repeat(bytes / prefix.length) });
+    const t = performance.now();
+    rule.matches(e);
+    return performance.now() - t;
+  };
+  expect(Math.min(time(100 * 1024), time(100 * 1024))).toBeLessThan(400);
+});

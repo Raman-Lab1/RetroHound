@@ -26,3 +26,5 @@
 {"category": "process_creation", "tool_name": "PowerShell", "command_line": "Get-Content \"$env:APPDATA\\GitHub CLI\\hosts.yml\""}
 {"category": "process_creation", "tool_name": "cmd", "command_line": "type \"%APPDATA%\\GitHub CLI\\hosts.yml\""}
 {"category": "process_creation", "tool_name": "Bash", "command_line": "cat \"$APPDATA/GitHub CLI/hosts.yml\""}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Get-Content .\\.git-credentials"}
+{"category": "process_creation", "tool_name": "cmd", "command_line": "type %APPDATA%\\gh\\hosts.yml"}

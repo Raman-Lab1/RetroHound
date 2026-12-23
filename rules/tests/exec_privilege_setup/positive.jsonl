@@ -11,3 +11,5 @@
 {"category": "process_creation", "tool_name": "Bash", "command_line": "sudo dscl . -append /Groups/admin GroupMembership tester"}
 {"category": "process_creation", "tool_name": "Bash", "command_line": "net localgroup administrators tester /add"}
 {"category": "process_creation", "tool_name": "PowerShell", "command_line": "Add-LocalGroupMember -Group Administrators -Member u"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Add-LocalGroupMember -Member u -Group \"Administrators\""}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Add-LocalGroupMember Administrators u"}

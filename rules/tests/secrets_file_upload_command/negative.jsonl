@@ -44,3 +44,4 @@
 {"category": "process_creation", "tool_name": "PowerShell", "command_line": "scp C:\\Users\\u\\.ssh\\id_rsa D:\\backup\\"}
 {"category": "process_creation", "tool_name": "PowerShell", "command_line": "gh release download v1 -D C:\\Users\\u\\.ssh\\"}
 {"category": "process_creation", "tool_name": "PowerShell", "command_line": "wget -O C:\\Users\\u\\app\\.env https://example.invalid/e"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "aws s3 cp s3://b/.env .env\naws s3 cp dist s3://b/dist"}

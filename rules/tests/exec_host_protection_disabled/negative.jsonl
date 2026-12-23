@@ -8,3 +8,9 @@
 {"category": "process_creation", "tool_name": "Bash", "command_line": "sudo systemctl restart auditd"}
 {"category": "process_creation", "tool_name": "Bash", "command_line": "systemctl disable nginx"}
 {"category": "process_creation", "tool_name": "Bash", "command_line": "getenforce"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "grep -rn \"ufw disable\" docs/"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "git commit -m \"docs: when to run ufw disable\""}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "grep -rn \"sudo ufw disable\" docs/"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "git commit -m \"docs: sudo ufw disable is not needed\""}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "echo \"never run ufw disable here\""}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "systemctl stop nginx postgresql"}

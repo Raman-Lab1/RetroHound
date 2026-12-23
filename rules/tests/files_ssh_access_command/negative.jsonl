@@ -6,3 +6,8 @@
 {"category": "process_creation", "tool_name": "Bash", "command_line": "ls -la ~/.ssh"}
 {"category": "process_creation", "tool_name": "PowerShell", "command_line": "Get-Content $HOME\\.ssh\\authorized_keys"}
 {"category": "process_creation", "tool_name": "PowerShell", "command_line": "Add-Content .\\notes.txt done"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Copy-Item $HOME\\.ssh\\authorized_keys .\\backup.txt"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Set-Content notes.md \"see $HOME\\.ssh\\authorized_keys\""}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "cp ~/.ssh/authorized_keys ./backup.txt"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Copy-Item -Path \"C:\\Users\\First Last\\.ssh\\authorized_keys\" -Destination .\\backup.txt"}
+{"category": "process_creation", "tool_name": "cmd", "command_line": "copy /Y %USERPROFILE%\\.ssh\\authorized_keys backup.txt"}

@@ -9,3 +9,5 @@
 {"category": "process_creation", "tool_name": "Bash", "command_line": "prettier --write . && npm run format"}
 {"category": "process_creation", "tool_name": "PowerShell", "command_line": "Get-Volume | Format-Table -AutoSize"}
 {"category": "process_creation", "tool_name": "PowerShell", "command_line": "Get-Help Format-Volume"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Get-Help Format-Volume -Full"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Get-Command Format-Volume -Syntax"}
