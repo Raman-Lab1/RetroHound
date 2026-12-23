@@ -6,9 +6,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readAntigravityConfig } from "../../src/footprint/config-antigravity.ts";
 import { readCodexConfig } from "../../src/footprint/config-codex.ts";
-import { snapshotDiff } from "../../src/footprint/snapshot.ts";
+import { readConfigs, snapshotDiff } from "../../src/footprint/snapshot.ts";
 import type { ConfigItem } from "../../src/footprint/types.ts";
 import { runScan } from "../../src/scan.ts";
+import { fwd } from "../../src/collectors/repo/collect.ts";
 import { openReadOnly, openStore, SNAPSHOTS } from "../../src/store/index.ts";
 import { MIGRATIONS, migrate } from "../../src/store/schema.ts";
 import { open } from "../../src/store/sqlite.ts";
@@ -117,4 +118,17 @@ describe("config snapshots", () => {
     await scan(path, true);
     expect(existsSync(path)).toBe(false);
   });
+});
+
+test("home and a project written two ways are each read once, whatever the slashes and drive-letter case", () => {
+  const home = join(base, "once");
+  const proj = join(home, "proj");
+  for (const d of [home, proj]) {
+    mkdirSync(join(d, ".claude"), { recursive: true });
+    writeFileSync(join(d, ".claude", "settings.json"), JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: "command", command: "echo x" }] }] } }));
+  }
+  const lower = fwd(proj).replace(/^[A-Z]:/, (d) => d.toLowerCase()); // unchanged on POSIX
+  const [claude] = readConfigs({ HOME: home, RETROHOUND_MANAGED_DIR: join(base, "none") }, [fwd(home), fwd(proj), lower]);
+  expect(claude!.items.map((i) => i.scope)).toEqual(["user", "project"]);
+  expect(claude!.files).toBe(2);
 });

@@ -2,6 +2,7 @@
 // the masked entry; src/store/schema.ts migration 4), so the footprint can show what is new or changed since the scan
 // before. Read with the same readers as the footprint's "Configured versus used"; nothing unmasked is stored.
 import { homedir } from "node:os";
+import { pathKey } from "../normalize/paths.ts";
 import type { Store } from "../store/index.ts";
 import type { Db } from "../store/sqlite.ts";
 import { readAntigravityConfig } from "./config-antigravity.ts";
@@ -11,9 +12,14 @@ import type { ConfigRead, ConfigSnapshotDiff } from "./types.ts";
 
 const READERS = [readClaudeConfig, readCodexConfig, readAntigravityConfig];
 
-/** Every agent's config. home: HOME, else the OS home; projects: most recently used first, the readers cap them. */
-export const readConfigs = (env: Record<string, string | undefined>, projects: string[]): ConfigRead[] =>
-  READERS.map((read) => read({ home: env.HOME || homedir(), projects, env }));
+/** Every agent's config. home: HOME, else the OS home; projects: most recently used first, the readers cap them. A
+ * project written two ways (`C:/x`, `c:/x`) is read once, and home (`C:\x` from the OS, `C:/x` in the index) not at all. */
+export function readConfigs(env: Record<string, string | undefined>, projects: string[]): ConfigRead[] {
+  const home = env.HOME || homedir();
+  const byKey = new Map(projects.map((p) => [pathKey(p), p]));
+  byKey.delete(pathKey(home));
+  return READERS.map((read) => read({ home, projects: [...byKey.values()], env }));
+}
 
 /** Stores this scan's snapshot; call right after store.recordRuleRun. */
 export function snapshotConfig(store: Store, env: Record<string, string | undefined> = process.env): void {

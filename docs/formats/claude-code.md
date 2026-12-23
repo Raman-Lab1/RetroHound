@@ -213,7 +213,7 @@ Checked 2026-11-10 against this machine (key names and structure only, no values
 | Where | Scope | Key path | Kind |
 |---|---|---|---|
 | `~/.claude.json` (`<cfg>/.claude.json` when `CLAUDE_CONFIG_DIR` is set) | user | `mcpServers.<name>` | mcp_server |
-| same file | local | `projects["<abs project path>"].mcpServers.<name>` | mcp_server |
+| same file | local | `projects["<abs project path>"].mcpServers.<name>` (on Windows matched whatever the slashes and case) | mcp_server |
 | `<project>/.mcp.json` | project | `mcpServers.<name>` | mcp_server |
 | `<cfg>/settings.json`, `<project>/.claude/settings.json`, `<project>/.claude/settings.local.json` | user, project, local | `hooks.<Event>[].hooks[].command`; `enabledPlugins["<plugin>@<marketplace>"]: true` | hook, plugin |
 | `<managed>/managed-settings.json`, then `<managed>/managed-settings.d/*.json` (alphabetical) | managed | as settings, plus `managedMcpServers.<name>` | hook, plugin, mcp_server |

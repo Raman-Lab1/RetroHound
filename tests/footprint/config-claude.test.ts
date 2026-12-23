@@ -3,7 +3,7 @@ import { afterAll, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { MAX_FILE_BYTES } from "../../src/collectors/repo/collect.ts";
+import { fwd, MAX_FILE_BYTES } from "../../src/collectors/repo/collect.ts";
 import { readClaude } from "../../src/footprint/config-claude.ts";
 
 const base = mkdtempSync(join(tmpdir(), "rh-config-claude-"));
@@ -140,4 +140,25 @@ test("a plugin.json that repeats one hooks file is read once", () => {
   put(join(root, ".claude-plugin/plugin.json"), { name: "demo", hooks: Array(2000).fill("./hooks/extra.json") });
   const r = readClaude({ home, projects: [], env: {} }, join(base, "no-managed"));
   expect(r.items.filter((i) => i.name === "echo start")).toHaveLength(1);
+});
+
+test("a local-scope server is found whichever slashes the projects key and the index path use", () => {
+  const h = join(base, "keys home"); // a space, as in many Windows user names
+  const p = join(h, "proj");
+  mkdirSync(p, { recursive: true });
+  for (const key of [p, fwd(p)]) {
+    put(join(h, ".claude.json"), { projects: { [key]: { mcpServers: { mine: { command: "npx.cmd" } } } } });
+    for (const asked of [p, fwd(p)]) {
+      expect(readClaude({ home: h, projects: [asked], env: {} }, managed).items.filter((i) => i.scope === "local").map((i) => i.name)).toEqual(["mine"]);
+    }
+  }
+});
+
+test("a file saved with a UTF-8 BOM and CRLF is read like any other", () => {
+  const h = join(base, "bom");
+  put(join(h, ".claude/settings.json"), "\uFEFF" + JSON.stringify(hook("Stop", "echo bom"), null, 2).replaceAll("\n", "\r\n"));
+  put(join(h, ".claude/skills/dir/SKILL.md"), "\uFEFF" + skill("named").replaceAll("\n", "\r\n"));
+  const r = readClaude({ home: h, projects: [], env: {} }, join(base, "no-managed"));
+  expect(r.items.map((i) => i.name)).toEqual(["echo bom", "named"]);
+  expect(r.skipped).toEqual([]);
 });

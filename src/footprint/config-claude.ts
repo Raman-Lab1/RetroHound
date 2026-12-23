@@ -3,11 +3,12 @@
 // what transcripts show. Files are read as text from fixed locations only: nothing is executed, imported, fetched or
 // written, no symlink is followed out of the directory being read, and env, headers, args, url and OAuth/token values
 // are never read out, only hashed after masking (entryHash). Every string returned is masked.
-import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { readdirSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
-import { fwd, hookCommands, inside, MAX_FILE_BYTES, MAX_FILES } from "../collectors/repo/collect.ts";
+import { fwd, hookCommands, inside, MAX_FILE_BYTES, MAX_FILES, readText } from "../collectors/repo/collect.ts";
 import { settingsPath } from "../hooks/install.ts";
 import { mask } from "../normalize/mask.ts";
+import { pathKey } from "../normalize/paths.ts";
 import { type ConfigItem, type ConfigRead, type ConfigReader, entryHash, LINKED, linkedKind, MAX_CONFIG_ITEMS } from "./types.ts";
 
 // ponytail: the index can hold thousands of project paths; the first 200 are read, which bounds a report's disk reads.
@@ -65,7 +66,7 @@ export function readClaude({ home, projects, env = process.env }: Parameters<Con
     }
     if (size > MAX_FILE_BYTES) return skip(file, `larger than ${MAX_FILE_BYTES} bytes`);
     try {
-      const text = readFileSync(real, "utf8");
+      const text = readText(real);
       out.files++;
       return text;
     } catch {
@@ -181,8 +182,9 @@ export function readClaude({ home, projects, env = process.env }: Parameters<Con
   // home is the user scope, read above; a project path that is gone since it was indexed has nothing to read
   const live = [...new Set(projects)].filter((p) => isAbsolute(p) && p !== home && isDir(p));
   if (live.length > MAX_PROJECTS) skip("projects", `more than ${MAX_PROJECTS} project paths, only the first ${MAX_PROJECTS} read`);
+  const local = Map.groupBy(Object.entries(obj(global?.projects)), ([k]) => pathKey(k)); // keys are `C:\x` or `C:/x`, the index has `C:/x`
   for (const p of live.slice(0, MAX_PROJECTS)) {
-    servers(obj(obj(global?.projects)[p]).mcpServers, "local", state);
+    for (const [, v] of local.get(pathKey(p)) ?? []) servers(obj(v).mcpServers, "local", state);
     const mcp = join(p, ".mcp.json");
     servers(json(mcp, p, "project")?.[0].mcpServers, "project", mcp);
     settings(settingsPath("project", p), p, "project");
