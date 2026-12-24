@@ -105,6 +105,14 @@ export function findingId(ruleId: string, eventIds: string[]): string {
   return createHash("sha256").update(ruleId + [...eventIds].sort().join("")).digest("hex");
 }
 
+const SHOWN = ["ts", "category", "tool_name", "command_line", "target_path", "url", "mcp_server", "mcp_tool"] as const;
+/** What "already reported" means: this finding id with this content. Codex and Antigravity event ids come from line
+ * numbers and step indexes, so a rewritten transcript can put another action behind the same id. The outcome is left
+ * out: a result that arrives later is not a new finding. */
+export function reportKey(f: Finding): string {
+  return createHash("sha256").update(JSON.stringify([f.id, ...f.events.map((e) => SHOWN.map((k) => e[k] ?? null))])).digest("hex");
+}
+
 // Directory 0700 and file 0600, since the DB is long-lived masked evidence (0008). The file is created before SQLite
 // sees it, so it never exists wider than 0600. Only the default directory is tightened after the fact: a --db path may
 // sit in a directory that is not ours. On Windows chmod only toggles the read-only bit, so these calls protect nothing
@@ -220,6 +228,10 @@ export function openStore(path: string = defaultDbPath()) {
       ), r AS (SELECT id, ts, row_number() OVER (PARTITION BY kind, v ORDER BY ts, id) AS g,
           row_number() OVER (PARTITION BY p, kind, v ORDER BY ts, id) AS pr FROM k)
       SELECT id, g = 1 AS global, pr = 1 AS project FROM r WHERE (g = 1 OR pr = 1) AND ts >= ?`),
+    reported: db.prepare("SELECT key FROM reported_findings"),
+    lastReport: db.prepare("SELECT max(finished_at) AS since FROM scan_reports"),
+    insertReported: db.prepare("INSERT INTO reported_findings (key) VALUES (?) ON CONFLICT(key) DO NOTHING"),
+    insertReport: db.prepare("INSERT INTO scan_reports (finished_at) VALUES (?)"),
     lastRuleRunId: db.prepare("SELECT id FROM rule_runs ORDER BY id DESC LIMIT 1"),
     insertSnapshot: db.prepare("INSERT INTO config_snapshots (scan_id, agent, kind, name, scope, source, hash) VALUES (?, ?, ?, ?, ?, ?, ?)"),
     markSnapshot: db.prepare("UPDATE rule_runs SET config_items = ? WHERE id = ?"),
@@ -385,6 +397,22 @@ export function openStore(path: string = defaultDbPath()) {
       const s = scope === undefined ? null : mask(scope);
       const row = q.lastRuleRun.get(s, s);
       return row && plain<RuleRun>(row);
+    },
+
+    /** The reportKeys of what earlier scan reports of this index showed, and when the last one finished; undefined before the first.
+     * `seen` is read first: a report landing in between then shows its findings as new once more, never as seen. */
+    lastReport(): { since: string; seen: Set<string> } | undefined {
+      const seen = new Set(q.reported.all().map((r) => r.key as string));
+      const since = q.lastReport.get()?.since as string | null | undefined;
+      return since ? { since, seen } : undefined;
+    },
+
+    /** Records a scan report that was written out and the findings it showed, all or nothing. */
+    recordReport(finishedAt: string, findings: Finding[]): void {
+      transaction(() => {
+        for (const f of findings) q.insertReported.run(reportKey(f));
+        q.insertReport.run(finishedAt);
+      });
     },
 
     /** Stores `items` as the snapshot of the last recorded rule run (call right after recordRuleRun) and drops every

@@ -35,7 +35,8 @@ export type ScanReport = {
     blocked: number; // events with outcome "blocked" (includes interrupted, see denial_kind)
     blocked_breakdown?: BlockedBreakdown; // only when blocked > 0
     subagent_events: number; // events with an agent_id, for "% from sub-agents"
-    files: { indexed: number; skipped: number; gone: number; failed: number };
+    // first_error: why the first failed file failed, masked, one line; absent when none did.
+    files: { indexed: number; skipped: number; gone: number; failed: number; first_error?: string };
     // Lines the parser skipped in the files parsed by this run (skipped files are not re-read).
     lines?: { malformed: number; unknown_types: Record<string, number> };
     archived_sessions: string[]; // sessions whose transcripts Claude Code deleted, kept by the index (0008)

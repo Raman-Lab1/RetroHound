@@ -145,6 +145,8 @@ export const CASES: [name: string, run: (dir: string) => Promise<void>][] = [
       sql(db, "DROP TABLE config_snapshots");
       sql(db, "ALTER TABLE rule_runs DROP COLUMN config_items");
       sql(db, "ALTER TABLE rule_runs DROP COLUMN scope"); // v5
+      sql(db, "DROP TABLE reported_findings"); // v6
+      sql(db, "DROP TABLE scan_reports");
       sql(db, "PRAGMA user_version = 2");
     };
     downgrade();

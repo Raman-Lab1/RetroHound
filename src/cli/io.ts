@@ -1,6 +1,8 @@
 import type { Command } from "commander";
 // Shared CLI plumbing: the injectable IO and the one error type that maps to exit code 2 (bad input).
-export type IO = { out: (s: string) => void; err: (s: string) => void; isTTY: boolean; env: Record<string, string | undefined> };
+export type IO = { out: (s: string) => void; err: (s: string) => void; isTTY: boolean; env: Record<string, string | undefined>;
+  /** Waits for stdout to drain; false when the reader went away before taking everything. Absent: always delivered. */
+  delivered?: () => Promise<boolean> };
 
 /** How a subcommand module (query, show) hooks into the program; `run` records its exit code. */
 export type Registrar = (program: Command, run: (fn: () => number | Promise<number>) => Promise<void>, io: IO) => void;
@@ -9,8 +11,10 @@ export class UsageError extends Error {}
 
 // The reader went away (`| head`): nothing left to print to, but the command still finishes and keeps its exit code.
 // Node reports EPIPE as an 'error' event on stdout, which crashes the process unless something listens.
+let closed = false;
 const ignoreEpipe = (e: Error) => {
   if ((e as { code?: string }).code !== "EPIPE") throw e;
+  closed = true;
 };
 
 export function processIO(): IO {
@@ -26,6 +30,11 @@ export function processIO(): IO {
     err: (s) => void process.stderr.write(s),
     isTTY: Boolean(process.stdout.isTTY),
     env: process.env,
+    // The write's callback runs after every earlier write; the 'error' event can come a tick after it.
+    delivered: () => new Promise((done) => {
+      if (closed) return done(false);
+      process.stdout.write("", (e) => setImmediate(() => done(!e && !closed)));
+    }),
   };
 }
 

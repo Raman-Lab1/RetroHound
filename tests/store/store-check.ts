@@ -95,7 +95,7 @@ export const CASES: [name: string, run: (dir: string) => Promise<void>][] = [
     const before = first.sessionEvents("s1").map((e) => e.id);
     first.close();
     const old = open(path);
-    old.exec("CREATE INDEX events_category ON events (category); CREATE INDEX events_ts ON events (ts); CREATE INDEX events_target_path ON events (target_path); CREATE INDEX events_domain ON events (domain); DROP TABLE chain; DROP TABLE config_snapshots; ALTER TABLE rule_runs DROP COLUMN config_items; ALTER TABLE rule_runs DROP COLUMN scope; PRAGMA user_version = 1");
+    old.exec("CREATE INDEX events_category ON events (category); CREATE INDEX events_ts ON events (ts); CREATE INDEX events_target_path ON events (target_path); CREATE INDEX events_domain ON events (domain); DROP TABLE chain; DROP TABLE config_snapshots; ALTER TABLE rule_runs DROP COLUMN config_items; ALTER TABLE rule_runs DROP COLUMN scope; DROP TABLE reported_findings; DROP TABLE scan_reports; PRAGMA user_version = 1");
     old.close();
     const store = openStore(path);
     assert.deepEqual(store.sessionEvents("s1").map((e) => e.id), before);
@@ -143,6 +143,7 @@ export const CASES: [name: string, run: (dir: string) => Promise<void>][] = [
       for (let i = 0; i < 25; i++) {
         const f = { id: who + "-" + i, rule_id: "r", level: "low", ts: "t", session_id: who, message: "m", events: [] };
         store.replaceFindings([who + "-" + i], [f]);
+        store.recordReport("2026-11-07T00:00:00.000Z", [f]);
       }
       store.close();`;
     const file = join(dir, "child.mjs");
@@ -152,6 +153,7 @@ export const CASES: [name: string, run: (dir: string) => Promise<void>][] = [
     assert.deepEqual(errors, [null, null, null, null]);
     const ro = openReadOnly(path);
     assert.equal(ro.prepare("SELECT count(*) AS c FROM findings").get()?.c, 100);
+    assert.equal(ro.prepare("SELECT count(*) AS c FROM reported_findings").get()?.c, 100);
     assert.equal(verifyChain(ro).ok, true);
     ro.close();
   }],

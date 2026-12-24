@@ -118,6 +118,13 @@ export const MIGRATIONS: readonly Migration[] = [
   // 5: which (agent, root) scopes a run evaluated, a JSON array, so a scan of one agent does not mark the others'
   // findings current (0006). Older runs have NULL: no scope matches them, and each is re-evaluated once.
   "ALTER TABLE rule_runs ADD COLUMN scope TEXT;",
+  // 6: what earlier scan reports showed, for "new since the last scan". Kept apart from `findings`, whose rows are
+  // deleted and written again whenever a session changes. Not chained, like `sessions`: it is not evidence. An older
+  // index starts empty: nothing says which of its findings a report showed.
+  `
+  CREATE TABLE reported_findings (key TEXT PRIMARY KEY); -- reportKey: the finding's id and what was shown of it
+  CREATE TABLE scan_reports (finished_at TEXT NOT NULL); -- also a report without findings
+  `,
 ];
 
 const versionOf = (db: Db) => Number(db.prepare("PRAGMA user_version").get()?.user_version ?? 0);
