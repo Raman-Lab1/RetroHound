@@ -1,10 +1,12 @@
 // Store behaviour, one body for both engines: tests/store/store.test.ts runs every case in Bun and in a real `node`.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { execFile } from "node:child_process";
 import { existsSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { secretKinds } from "../../src/normalize/mask.ts";
 import type { Finding, ParsedFile, RawEvent } from "../../src/normalize/types.ts";
+import { verifyChain } from "../../src/store/chain.ts";
 import { indexFiles } from "../../src/store/indexer.ts";
 import { defaultDbPath, findingId, openReadOnly, openStore, type Store } from "../../src/store/index.ts";
 import { MIGRATIONS, migrate } from "../../src/store/schema.ts";
@@ -130,6 +132,28 @@ export const CASES: [name: string, run: (dir: string) => Promise<void>][] = [
     const db = open(path);
     assert.equal(db.prepare("PRAGMA user_version").get()?.user_version, MIGRATIONS.length);
     db.close();
+  }],
+
+  ["processes that create and write one index at the same time all finish, lose nothing, and leave a whole chain", async (dir) => {
+    const path = join(dir, "index.db");
+    const script = `const { openStore } = await import(${JSON.stringify(new URL("../../src/store/index.ts", import.meta.url).href)});
+      const [path, who] = process.argv.slice(-2);
+      while (Date.now() % 1500 > 20); // start together
+      const store = openStore(path);
+      for (let i = 0; i < 25; i++) {
+        const f = { id: who + "-" + i, rule_id: "r", level: "low", ts: "t", session_id: who, message: "m", events: [] };
+        store.replaceFindings([who + "-" + i], [f]);
+      }
+      store.close();`;
+    const file = join(dir, "child.mjs");
+    writeFileSync(file, script);
+    const errors = await Promise.all(["a", "b", "c", "d"].map((who) => new Promise((done) =>
+      execFile(process.execPath, [file, path, who], (err, _out, stderr) => done(err ? stderr : null)))));
+    assert.deepEqual(errors, [null, null, null, null]);
+    const ro = openReadOnly(path);
+    assert.equal(ro.prepare("SELECT count(*) AS c FROM findings").get()?.c, 100);
+    assert.equal(verifyChain(ro).ok, true);
+    ro.close();
   }],
 
   ["migrations run in order, once each, and a failed one rolls back", async (dir) => {

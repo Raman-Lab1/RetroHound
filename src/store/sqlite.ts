@@ -40,13 +40,17 @@ const require = createRequire(import.meta.url);
 // What Bun throws when a WAL copy has no -wal/-shm to open beside it.
 const NO_SHM = /unable to open|readonly|disk I\/O|shm/i;
 
-function connect(path: string, readonly: boolean): Engine {
+function connect(path: string, readonly: boolean, wait: boolean): Engine {
+  const patient = (db: Engine): Engine => {
+    if (wait) db.exec("PRAGMA busy_timeout = 30000"); // both engines default to 0: "database is locked" at once
+    return db;
+  };
   if (process.versions.bun) {
     // On macOS Bun uses the system SQLite, which keeps -wal/-shm after close; a read-only open needs them there.
     const { Database } = require("bun:sqlite") as { Database: EngineClass };
-    if (!readonly) return new Database(path);
+    if (!readonly) return patient(new Database(path));
     try {
-      const db = new Database(path, { readonly: true });
+      const db = patient(new Database(path, { readonly: true }));
       // The open is lazy: the failure shows on the first read. Finalize the probe, or Bun's close() leaves a zombie
       // connection and the writer's close can no longer remove -wal/-shm.
       const probe = db.prepare("SELECT 1 FROM sqlite_master LIMIT 1");
@@ -65,12 +69,13 @@ function connect(path: string, readonly: boolean): Engine {
     }
   }
   const m = require("node:sqlite") as { Database?: EngineClass; DatabaseSync: EngineClass };
-  return new (m.Database ?? m.DatabaseSync)(path, { readOnly: readonly }); // DEP0210 rename
+  return patient(new (m.Database ?? m.DatabaseSync)(path, { readOnly: readonly })); // DEP0210 rename
 }
 
-/** Opens `path`, creating it unless `readonly`. Writes through a readonly handle throw, and so does a missing file. */
-export function open(path: string, { readonly = false }: { readonly?: boolean } = {}): Db {
-  const db = connect(path, readonly);
+/** Opens `path`, creating it unless `readonly`. Writes through a readonly handle throw, and so does a missing file.
+ * `wait`: up to 30 s for another process's lock. For our own index only: another program's database may stay locked. */
+export function open(path: string, { readonly = false, wait = false }: { readonly?: boolean; wait?: boolean } = {}): Db {
+  const db = connect(path, readonly, wait);
   const prepared: ReturnType<Engine["prepare"]>[] = [];
   return {
     prepare(sql) {

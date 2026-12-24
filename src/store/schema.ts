@@ -120,23 +120,25 @@ export const MIGRATIONS: readonly Migration[] = [
   "ALTER TABLE rule_runs ADD COLUMN scope TEXT;",
 ];
 
+const versionOf = (db: Db) => Number(db.prepare("PRAGMA user_version").get()?.user_version ?? 0);
+
 /** Applies the entries `db` has not had yet, each in its own transaction. Refuses a DB newer than `migrations`, and
  * another program's database (tables but no version): `--db` pointed at the wrong file must not get our schema. */
 export function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): void {
-  const version = Number(db.prepare("PRAGMA user_version").get()?.user_version ?? 0);
-  if (version > migrations.length) {
-    throw new Error(`index schema version ${version} is newer than this RetroHound supports (${migrations.length})`);
-  }
-  if (version === 0 && db.prepare("SELECT 1 FROM sqlite_master LIMIT 1").get()) {
-    throw new Error("this database is not a RetroHound index (it has tables but no index version); left unchanged");
-  }
-  for (const [i, sql] of migrations.entries()) {
-    if (i < version) continue;
-    db.exec("BEGIN");
+  while (versionOf(db) !== migrations.length) {
+    db.exec("BEGIN IMMEDIATE"); // another scan may be upgrading this index: decide under the write lock
     try {
-      if (typeof sql === "string") db.exec(sql);
-      else sql(db);
-      db.exec(`PRAGMA user_version = ${i + 1}`);
+      const version = versionOf(db);
+      if (version > migrations.length) {
+        throw new Error(`index schema version ${version} is newer than this RetroHound supports (${migrations.length})`);
+      }
+      if (version === 0 && db.prepare("SELECT 1 FROM sqlite_master LIMIT 1").get()) {
+        throw new Error("this database is not a RetroHound index (it has tables but no index version); left unchanged");
+      }
+      const next = migrations[version]; // undefined: the other scan has just applied the last one
+      if (typeof next === "string") db.exec(next);
+      else next?.(db);
+      if (next) db.exec(`PRAGMA user_version = ${version + 1}`);
       db.exec("COMMIT");
     } catch (err) {
       db.exec("ROLLBACK");
@@ -153,7 +155,13 @@ const objects = (db: Db) => db.prepare("SELECT type, name, tbl_name, sql FROM sq
  * table or constraint added by hand (a BEFORE INSERT trigger can drop evidence before the chain sees it). A version
  * newer than ours is left to `migrate`, which names it. */
 export function schemaProblem(db: Db): string | undefined {
-  const version = Number(db.prepare("PRAGMA user_version").get()?.user_version ?? 0);
+  db.exec("BEGIN"); // one read snapshot: another scan may be upgrading this index
+  let version: number, have: ReturnType<typeof objects>;
+  try {
+    [version, have] = [versionOf(db), objects(db)];
+  } finally {
+    db.exec("COMMIT");
+  }
   if (version > MIGRATIONS.length) return undefined;
   const mem = open(":memory:");
   let want: ReturnType<typeof objects>;
@@ -163,7 +171,6 @@ export function schemaProblem(db: Db): string | undefined {
   } finally {
     mem.close();
   }
-  const have = objects(db);
   const odd = have.find((o) => !want.some((w) => w.key === o.key));
   const gone = want.find((w) => !have.some((o) => o.key === w.key));
   if (!odd && !gone) return undefined;

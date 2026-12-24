@@ -125,7 +125,7 @@ function restrict(path: string): void {
 
 /** Read-only handle for `retrohound query`: writes throw, and so does a missing DB. */
 export function openReadOnly(path: string = defaultDbPath()): Db {
-  return open(path, { readonly: true });
+  return open(path, { readonly: true, wait: true });
 }
 
 /** For purge: `path` is empty, or a SQLite database with a version and RetroHound's files_indexed table. Weaker than
@@ -151,7 +151,7 @@ export type Store = ReturnType<typeof openStore>;
 /** Opens the index, creating and migrating it as needed. Always `close()`, or Windows keeps the file locked. */
 export function openStore(path: string = defaultDbPath()) {
   createPrivate(path);
-  const db = open(path);
+  const db = open(path, { wait: true });
   try {
     const problem = schemaProblem(db); // before the chmod and the WAL switch below change the file
     if (problem) throw new Error(`${problem}; left unchanged`);
@@ -239,9 +239,10 @@ export function openStore(path: string = defaultDbPath()) {
     return row && plain<FileRow>(row);
   }
 
-  /** Runs synchronous `fn` in one transaction. Not reentrant, and `fn` must not await. */
+  /** Runs synchronous `fn` in one transaction. Not reentrant, and `fn` must not await. IMMEDIATE: a transaction that
+   * reads first and writes later fails at once, without waiting, when another scan has written in between. */
   function transaction<T>(fn: () => T): T {
-    db.exec("BEGIN");
+    db.exec("BEGIN IMMEDIATE");
     chain.reset();
     try {
       const result = fn();
