@@ -43,10 +43,14 @@ export function shellFields(argv: string[], cwd?: string): Fields {
 export const argvOf = (c: unknown): string[] =>
   Array.isArray(c) ? c.filter((a): a is string => typeof a === "string") : typeof c === "string" ? [c] : [];
 
+/** An approval that was refused: the call never ran. The record does not say who refused, the user or a reviewer. */
+const refused = (item: Line): Fields => (item.status === "declined" ? { outcome: "blocked", denial_kind: "declined" } : {});
+
 function commandFields(item: Line): Fields {
   const ev = shellFields(argvOf(item.command), cwdOf(item.cwd));
   const ok = item.status === "completed" && item.exit_code === 0;
   ev.outcome = ok ? "success" : item.status === "failed" || (typeof item.exit_code === "number" && item.exit_code !== 0) ? "error" : "unknown";
+  Object.assign(ev, refused(item));
   withOutput(ev, str(item.aggregated_output));
   const cwd = cwdOf(item.cwd);
   return cwd ? { ...ev, project_path: cwd } : ev;
@@ -89,7 +93,7 @@ function fileFields(item: Line, cwd?: string): Fields[] {
   const outcome = item.status === "completed" ? "success" : item.status === "failed" ? "error" : "unknown";
   return changes.filter(([path]) => path).map(([path, c]) => {
     const change: Line = c && typeof c === "object" ? c : {};
-    const ev: Fields = { ...mapToolUse("Write", { ...change, path, file_path: str(change.move_path) ?? path }, cwd), tool_name: "apply_patch", outcome };
+    const ev: Fields = { ...mapToolUse("Write", { ...change, path, file_path: str(change.move_path) ?? path }, cwd), tool_name: "apply_patch", outcome, ...refused(item) };
     if (change.type === "update") {
       const lines = String(change.unified_diff ?? "").split("\n");
       const hunk = lines.findIndex((l) => l.startsWith("@@")); // `---`/`+++` headers, when present, precede the first hunk

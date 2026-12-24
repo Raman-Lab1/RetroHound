@@ -84,11 +84,10 @@ Seen 2026-12-22, no event of their own:
 
 ## What is not in the rollout
 
-- **Approvals and denials.** 0 approval records in 278 lines. The TUI's "You approved codex to run …" lines and the
-  approval mode chosen per command are not persisted. The model's request for escalation is visible
-  only inside the `exec` script text (`sandbox_permissions: "require_escalated"`). A denied command that never ran
-  leaves no trace. (Checked again 2026-12-22: every `Script failed` "denied" text was Windows refusing to start the
-  sandboxed process, `exit_code: -1`, not a user's refusal.) `outcome: blocked` for Codex needs the hook (R2), not the transcript.
+- **Approvals.** The TUI's "You approved codex to run …" lines and the approval mode chosen per command are not persisted.
+  The model's request for escalation is visible only inside the `exec` script text
+  (`sandbox_permissions: "require_escalated"`). A refusal is recorded, see "Declined approvals" below; earlier runs had none.
+  A `Script failed` "denied" text with `exit_code: -1` is Windows refusing to start the sandboxed process, not a refusal.
 - **File writes as structured items (first run).** That run wrote files through shell commands (`Set-Content`,
   `New-Item`) and had no file-change item. The later look found 15 `FileChange` items (the `apply_patch` tool): 26
   paths, 10 `add` and 16 `update`. Shell writes stay shell commands.
@@ -129,7 +128,6 @@ Code (ADR 0006, 0007).
 ## Open questions (need more runs)
 
 - `FileChange` `status` other than `completed`, a `delete` change and a set `move_path`; `.jsonl.zst` files (after 7 days).
-- Whether a denied escalation writes anything when the user picks "No" in the approval prompt (this run had none).
 - The Codex Desktop "legacy" imports of Claude Code sessions must be skipped to avoid double counting.
 
 ## Collector mapping (`codex/v9`, src/collectors/codex)
@@ -216,11 +214,20 @@ from any string in `tool_input` and hands them to the rollout's FileChange mappi
 Hooks, skills and plugins: checked, not recorded in rollouts (see "What is not in the rollout"), so the collector fills
 no `attribution` or `hook:` event for Codex and the page says their use is not recorded.
 
+### Declined approvals (codex-cli 0.180.0, 2026-12-24)
+
+Recorded on purpose through `codex app-server`: two harmless escalation requests, one answered `decline`, one `cancel`.
+
+- Both left a `CommandExecution` item with `status: "declined"`, the usual `command`, `cwd`, `parsed_cmd` and `source`, and no
+  `exit_code`, `aggregated_output` or `duration`. The command did not run. After `cancel` a `turn_aborted`
+  (`reason: "interrupted"`) follows.
+- The item does not say who refused. Only the free text of the `exec` output does (`rejected by user`, `aborted by user`).
+  Codex can also send approvals to an automatic reviewer. So: `outcome: blocked`, `denial_kind: declined`.
+- `FileChange` has the same `declined` value in Codex's generated protocol types and is mapped the same way; it has not been
+  seen in a rollout. `McpToolCall` has no such status.
+
 ### Local format check (2026-12-24)
 
-Local JSONL rollouts, including copied fork history, held 222 `CommandExecution` items with status `completed` (193) or
-`failed` (29). None had status `declined`. One `ImageView` item was recorded on purpose and is mapped (see the table);
-a view that failed has not been seen. The sample contained no compressed or archived rollouts.
-
-The shape of a declined command remains unverified on this machine: the command run to test it was approved
-automatically. A failed command alone does not establish that approval was declined.
+Before that recording, the local JSONL rollouts, including copied fork history, held 222 `CommandExecution` items with status
+`completed` (193) or `failed` (29). One `ImageView` item was recorded on purpose and is mapped (see the table); a view that
+failed has not been seen. The sample contained no compressed or archived rollouts.

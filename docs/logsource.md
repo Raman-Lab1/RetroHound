@@ -54,7 +54,7 @@ absent, not `[]`, when empty, so `|exists` is true only when something was found
 | `url`, `domain` | Request URL and its host. A shell command gets one: the first non-loopback URL with a scheme, else the first scheme-less host operand of `curl`, `wget`, `http`, `nc`, `scp`, `rsync` or `ssh` (the `url` then reads `tcp://host`). Known limit: a command with several hosts reports one, so a known domain listed first can hide a later new one. |
 | `mcp_server`, `mcp_tool` | MCP call parts. |
 | `outcome` | `success`, `error`, `blocked`, `unknown` (no result in the file). `blocked` includes user-rejected and interrupted. |
-| `denial_kind` | `automode-blocked`, `permission-rule` (Claude Code blocked it), `user-rejected`, `interrupted`. |
+| `denial_kind` | `automode-blocked`, `permission-rule` (Claude Code blocked it), `user-rejected`, `interrupted`, `declined` (Codex: an approval was refused, by the user or a reviewer). |
 | `denial_category` | Claude Code's classifier category, when it gave one (for example `credential_materialization`). |
 | `permission_mode`, `prompt_source`, `entrypoint` | Carried-forward mode; `typed`/`sdk`/`system`; `cli`/`claude-desktop`. |
 | `attribution` | `skill:<x>`, `mcp:<server>` or `plugin:<x>`. |

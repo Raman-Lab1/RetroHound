@@ -177,6 +177,16 @@ describe("FileChange (apply_patch)", () => {
   });
 });
 
+describe("a declined approval", () => {
+  test("the command or patch did not run: blocked, whoever declined it", async () => {
+    const change = { type: "FileChange", id: "p1", changes: { "C:/w/a.txt": { type: "add", content: "hi" } }, status: "declined" };
+    const p = write("declined.jsonl", [...rootThread().slice(0, 3), cmd(["pwsh.exe", "-Command", "Set-Content a.txt hi"], { status: "declined", exit_code: undefined, aggregated_output: undefined }), item(change)]);
+    const blocked = (await parseFile(p)).events.filter((e) => e.outcome === "blocked");
+    expect(blocked.map((e) => [e.category, e.denial_kind, e.command_line ?? e.target_path])).toEqual([
+      ["process_creation", "declined", "Set-Content a.txt hi"], ["file_event", "declined", "C:/w/a.txt"]]);
+  });
+});
+
 describe("ImageView (view_image)", () => {
   test("is a file_access of the decoded path; the record has no status, so the outcome is unknown", async () => {
     const view = (path?: unknown) => item({ type: "ImageView", id: "i1", path });

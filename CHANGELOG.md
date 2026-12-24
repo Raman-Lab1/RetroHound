@@ -21,6 +21,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ### Added
 - Contributors can run `bun run evals`: 600 synthetic sessions through all three collectors, with misses and false alarms per
   agent, lane and rule, and ten harmless phrasings scored apart.
+- Codex: a command or patch whose approval was declined is `blocked` (it was `unknown`).
 - Codex: an image the agent opened (`view_image`) is indexed as a file read with its path, so the file rules see it.
 - Two computed fields for rules, `command_line_code` and `local_variable_request` (`docs/logsource.md`).
 - Contributors can run `bun run rule-map` to list reporting rules, fixture folders, lanes and OWASP ASI tags as JSON.
