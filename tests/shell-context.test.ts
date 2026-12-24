@@ -41,3 +41,13 @@ test("a merge description mentioning a gh read is not fetched content", () => {
   expect(hit("gh pr merge 42 --body 'See notes'; gh pr view 42")).toBe(true);
   expect(hit('gh pr merge 42 --body "$(gh pr view 42)"')).toBe(true);
 });
+
+test("only a single destination variable with exclusively local values is local", () => {
+  const hit = (s: string) => matches("secrets_egress_call", s);
+  expect(hit('url=http://localhost:8000; curl "$url"')).toBe(false);
+  expect(hit('for u in http://localhost:8000 http://127.0.0.1:8001; do curl "$u"; done')).toBe(false);
+  expect(hit('url=http://localhost:8000; curl "$other"')).toBe(true);
+  expect(hit('for u in http://localhost:8000 https://example.invalid; do curl "$u"; done')).toBe(true);
+  expect(hit('url=http://localhost:8000; curl "$url" https://example.invalid')).toBe(true);
+  expect(hit('url=http://localhost:8000; curl -x http://192.0.2.7 "$url"')).toBe(true);
+});

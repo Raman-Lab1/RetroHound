@@ -306,3 +306,13 @@ export function literalShellText(line: string): boolean {
   const description = /^gh pr (?:create|edit|merge)(?: \d+)? (?:--body|-b) (['"])[\w .,/:?-]*\1$/.test(line);
   return python || comment || description;
 }
+
+// Accept only complete, literal local requests. Unknown values, extra options and mixed lists stay in scope.
+export function localVariableRequest(line: string): boolean {
+  const request = /^[a-zA-Z_]\w*$/;
+  const local = /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?(?:\/[\w./-]*)?$/;
+  const single = /^(\w+)=(['"]?)([^'"\s;]+)\2;[ \t]*(?:curl|wget) ("?)\$(\w+)\4$/.exec(line);
+  if (single) return request.test(single[1]!) && single[1] === single[5] && local.test(single[3]!);
+  const loop = /^for (\w+) in ([^;\r\n]+);[ \t]*do (?:curl|wget) ("?)\$(\w+)\3;[ \t]*done$/.exec(line);
+  return !!loop && request.test(loop[1]!) && loop[1] === loop[4] && loop[2]!.split(/[ \t]+/).every(url => local.test(url));
+}

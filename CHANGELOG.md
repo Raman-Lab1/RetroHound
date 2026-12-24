@@ -5,6 +5,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Recognize loopback-only requests through a local variable or loop.
+
 - Ignore quoted read examples in GitHub PR merge descriptions.
 
 - Distinguish plain comments and PR descriptions from credential reads.

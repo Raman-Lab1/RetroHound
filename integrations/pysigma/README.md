@@ -24,7 +24,7 @@ it: `pipx install sigma-cli`, then `sigma plugin install <backend>`.
 A converted rule matches the exported **findings**, not every agent event: the NDJSON exports hold one line per
 finding (with its events), so the queries are for alerting on, and re-hunting in, what RetroHound already found.
 
-- **Derived fields** (`target_outside_project`, `command_line_unquoted`, `literal_shell_text`, `download_executed`, `first_seen_*`): the
+- **Derived fields** (`target_outside_project`, `command_line_unquoted`, `literal_shell_text`, `local_variable_request`, `download_executed`, `first_seen_*`): the
   engine computes them and no export has them. A rule that uses one fails with a `detection_item_failure`.
 - **Fields an export lacks**: listed under `retrohound_*_unmapped` in each file, with a `detection_item_failure`
   rather than an invented name. Among them the match-only fields (`content`, `tool_input`, `tool_response`, `text`),

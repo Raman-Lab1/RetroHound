@@ -102,6 +102,8 @@ no `target_path`, so it is false for them.
 
 `literal_shell_text` (boolean) recognizes a complete quoted Python heredoc that only prints a plain literal, simple comments and literal PR descriptions. The original command remains available.
 
+`local_variable_request` (boolean) matches a single curl or wget variable request or simple loop whose literal destinations are all loopback.
+
 `command_line_unquoted` (string, every modifier `command_line` takes): `command_line` with shell quoting removed: `'`
 and `"` dropped, and a backslash before a word character dropped. `c"u"rl`, `'cu'rl` and `c\url` all read `curl`.
 Bash ANSI-C strings are decoded (`$'\x63url'`, `$'\143url'`, `$'curl'` read `curl`; `\xHH`, octal, `\uHHHH`,
