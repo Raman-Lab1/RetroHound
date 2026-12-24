@@ -78,3 +78,20 @@ export function groupFindings(findings: Input[]): FindingGroup[] {
   return [...buckets.values()].map((fs) => toGroup(fs, outcomeOf)).sort((a, b) =>
     rank(b.level) - rank(a.level) || time(b.last_ts) - time(a.last_ts) || asc(a.id, b.id) || asc(a.finding_ids[0]!, b.finding_ids[0]!));
 }
+
+export type Outcomes = FindingGroup["outcomes"];
+/** What happened, in plain words. "blocked" only when every step was: one step that got through must never hide. */
+export type Result = "ran" | "failed" | "blocked" | "partly blocked" | "partly failed" | "unknown";
+
+export function outcomesOf(events: Pick<AgentEvent, "outcome">[]): Outcomes {
+  const out: Outcomes = {};
+  for (const { outcome = "unknown" } of events) out[outcome] = (out[outcome] ?? 0) + 1;
+  return out;
+}
+
+export function resultOf(o: Outcomes): Result {
+  const { success = 0, error = 0, blocked = 0, unknown = 0 } = o;
+  if (blocked) return success || error || unknown ? "partly blocked" : "blocked";
+  if (unknown || !(success || error)) return "unknown"; // a step without a result: do not claim it ran or failed
+  return success && error ? "partly failed" : success ? "ran" : "failed";
+}

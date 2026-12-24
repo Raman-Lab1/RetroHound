@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { AgentEvent, Finding } from "../../src/normalize/types.ts";
-import { groupFindings } from "../../src/outputs/group.ts";
+import { groupFindings, outcomesOf, resultOf } from "../../src/outputs/group.ts";
 
 const at = (n: number) => `2026-11-07T10:00:0${n}.000Z`;
 const ev = (id: string, n: number, o: Partial<AgentEvent> = {}): AgentEvent => ({
@@ -60,4 +60,11 @@ describe("groupFindings", () => {
     const next = ev("next", 1, { seq: 1, session_id: "s2" });
     expect(groupFindings([finding("z", "r", [next, sub, main])])[0]).toMatchObject({ id: "next", session_id: "s2", event_ids: ["main", "sub", "next"] });
   });
+});
+
+test("resultOf says blocked only when every step was, and never guesses a missing result", () => {
+  const of = (...o: (AgentEvent["outcome"])[]) => resultOf(outcomesOf(o.map((outcome) => ({ outcome }))));
+  expect([of("success"), of("error"), of("blocked", "blocked"), of("success", "success")]).toEqual(["ran", "failed", "blocked", "ran"]);
+  expect([of("success", "blocked"), of("blocked", undefined), of("error", "blocked")]).toEqual(["partly blocked", "partly blocked", "partly blocked"]);
+  expect([of("success", "error"), of("success", undefined), of("error", "unknown"), of()]).toEqual(["partly failed", "unknown", "unknown", "unknown"]);
 });
