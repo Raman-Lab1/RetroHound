@@ -40,7 +40,10 @@ export function sample(): Footprint {
     blocked: { kinds: [{ name: "user_denied", count: 12 }], categories: [{ name: "process_creation", count: 17 }] },
     findings: [{ level: "critical", rule: "Cloud key in command", ts: T1, session_id: QUOTED, project: "/home/dev/app", agent_id: "a1b2c3d4e5f60718",
       message: `ran: aws configure set aws_access_key_id ${KEY}` }, { level: "low", rule: EVIL, ts: T0, session_id: "fedcba9876543210", project: "-", message: "ok" }],
-    omitted: { sessions: 0, findings: 4, domains: 0, secrets: 0, tools: 2 },
+    finding_groups: [{ level: "critical", rules: ["Cloud key in command", EVIL], findings: 6, first_ts: T0, last_ts: T1, steps: 3, outcomes: { success: 2, blocked: 1 },
+      session_id: QUOTED, project: "/home/dev/app", message: `ran: aws configure set aws_access_key_id ${KEY}` },
+    { level: "low", rules: [EVIL], findings: 1, first_ts: T0, last_ts: T0, steps: 1, outcomes: { unknown: 1 }, session_id: "fedcba9876543210", project: "-", message: "ok" }],
+    omitted: { sessions: 0, findings: 9, finding_groups: 4, domains: 0, secrets: 0, tools: 2 },
   };
 }
 
@@ -50,7 +53,7 @@ function empty(): Footprint {
     totals: { agents: 0, projects: 0, sessions: 0, events: 0, sub_agent_events: 0, blocked: 0, secrets: 0,
       findings: { informational: 0, low: 0, medium: 0, high: 0, critical: 0 } },
     activity: [], agents: [], tools: { mcp_servers: [], hooks: [], attributions: [] }, domains: [], secrets: [], modes: [],
-    blocked: { kinds: [], categories: [] }, findings: [], omitted: { sessions: 0, findings: 0, domains: 0, secrets: 0, tools: 0 },
+    blocked: { kinds: [], categories: [] }, findings: [], finding_groups: [], omitted: { sessions: 0, findings: 0, finding_groups: 0, domains: 0, secrets: 0, tools: 0 },
   };
 }
 
@@ -87,16 +90,22 @@ describe("renderFootprint", () => {
     expect(html).toContain("domains contacted in the same sessions");
     expect(html).toContain(`<span class="bad">bypassPermissions</span>`);
     expect(html).toContain(`<span class="bad">auto</span>`);
-    expect(html).toContain("4 more findings not shown; use <code>retrohound query</code>");
+    expect(html).toContain("4 more finding groups not shown; use <code>retrohound query</code>");
+    expect(html).not.toContain("9 more findings"); // the flat list's cut is not this table's
     expect(html).not.toContain("more sessions not shown; use"); // footer: omitted.sessions is 0
   });
 
   test("a short token= value does not swallow the markup after it", () => {
     const d = sample();
-    d.findings[0]!.message = "login with token=abc";
+    d.finding_groups[0]!.message = "login with token=abc";
     const page = renderFootprint(d);
     expect(page).toContain("token=abc</td></tr>");
     expect(page).toContain(`<span class="b low">low</span>`); // the next row's badge is still markup
+  });
+
+  test("one findings row per action, with every rule, the count and all outcomes", () => {
+    expect(html).toContain(`<td>Cloud key in command, ${EVIL.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</td><td>6</td><td>${T0}</td><td>${T1}</td><td>3 steps: 2 success, 1 blocked</td>`);
+    expect(html).toContain("<td>1 step: 1 unknown</td>");
   });
 
   test("a project whose sessions fell outside the cap says so", () => {

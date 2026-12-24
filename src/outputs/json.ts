@@ -1,6 +1,7 @@
 // `retrohound.scan/0.1` document (ADR 0014). Final mask pass over every string, deep (ADR 0007), and match-only fields
 // (ADR 0006) are stripped from events even if a caller left them on the object.
 import { mask } from "../normalize/mask.ts";
+import { groupFindings } from "./group.ts";
 import type { ScanReport } from "./report.ts";
 
 const MATCH_ONLY = new Set(["content", "tool_input", "tool_response", "text"]);
@@ -18,5 +19,5 @@ export function maskDeep(v: unknown, strip = false): unknown {
 
 export function toJson(report: ScanReport): string {
   const findings = report.findings.map((f) => ({ ...f, events: f.events.map((e) => maskDeep(e, true)) }));
-  return JSON.stringify(maskDeep({ ...report, findings }), null, 2);
+  return JSON.stringify(maskDeep({ ...report, findings, groups: groupFindings(report.findings) }), null, 2);
 }

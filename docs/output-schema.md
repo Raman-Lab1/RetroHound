@@ -32,6 +32,7 @@ type ScanReport = {
   };
   rules: ReportRule[];                             // only rules that fired
   findings: Finding[];
+  groups: FindingGroup[];                          // the findings by agent action (added to 0.1, additive)
 };
 
 type ReportRule = {
@@ -45,6 +46,20 @@ type Finding = {
   rule_id: string; level: Level; ts: string; session_id: string;
   message: string;       // masked, one line
   events: AgentEvent[];  // events[0] is the primary event, the rest are related events of a correlation
+};
+
+// One agent action and every rule that fired on it. A finding's action is its latest event by time (the step that
+// completed it), so a correlation groups with the other findings on its last step. Highest level first, then newest.
+type FindingGroup = {
+  id: string;            // the action's event id; the finding's id when it has no events
+  level: Level;          // the highest of its findings
+  rule_ids: string[];    // distinct, highest level first
+  outcomes: { success?: number; error?: number; blocked?: number; unknown?: number };  // one count per event in event_ids
+  first_ts: string;      // the first event's time
+  last_ts: string;       // the action's time
+  session_id: string;    // the action's session
+  event_ids: string[];   // every distinct event of its findings, in time order; the last is the action; [] without events
+  finding_ids: string[]; // findings[].id, oldest first; every finding is in exactly one group
 };
 
 type AgentEvent = {
@@ -72,8 +87,14 @@ type AgentEvent = {
 - The match-only fields `content`, `tool_input`, `tool_response` and `text` never appear (ADR 0006), even if a caller
   left them on an event object.
 - Event list fields (`secret_kinds`, `result_secret_kinds`, `secret_fps`) are absent, not `[]`, when empty. Document
-  lists (`scan.archived_sessions`, `rules`, `findings`) are always present and can be `[]`.
+  lists (`scan.archived_sessions`, `rules`, `findings`, `groups`) are always present and can be `[]`.
 - The scan makes no network calls.
+
+## Known limit of `groups`
+
+For an unordered correlation rule (`type: temporal`) the latest event may not be the harmful one: a blocked call can come
+after the send that succeeded. Two findings that end on the same later event then share a group. Nothing is hidden: the
+group lists all its rules, events and outcomes. Read `outcomes` for the whole group, never as the result of its last event.
 
 ## Stability
 

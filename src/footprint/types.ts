@@ -5,6 +5,7 @@
 import { createHash } from "node:crypto";
 import { mask } from "../normalize/mask.ts";
 import type { Level } from "../normalize/types.ts";
+import type { FindingGroup } from "../outputs/group.ts";
 
 /** One thing the agents used or reached: an MCP server, a hook command, a skill/plugin, a web domain. */
 export type Seen = {
@@ -64,6 +65,15 @@ export type FindingRow = {
   project: string;
   agent_id?: string; // the primary event's sub-agent
   message: string;
+};
+
+/** One agent action and every rule that fired on it (src/outputs/group.ts). */
+export type FindingGroupRow = Pick<FindingGroup, "level" | "outcomes" | "first_ts" | "last_ts" | "session_id"> & {
+  rules: string[]; // names, as in FindingRow, highest level first
+  findings: number;
+  steps: number; // distinct events; `outcomes` counts them
+  project: string; // of the action's session
+  message: string; // of the first finding with the highest level
 };
 
 /** One thing an agent's config files set up, read when the report is built (src/footprint/config-*.ts), never stored. */
@@ -161,7 +171,8 @@ export type Footprint = {
   modes: { mode: string; events: number; sessions: number; sub_agent: number }[]; // permission_mode, "-" when unset
   blocked: { kinds: { name: string; count: number }[]; categories: { name: string; count: number }[] };
   findings: FindingRow[]; // highest level first, then newest
+  finding_groups: FindingGroupRow[]; // the same findings, one row per agent action; grouped before the cap
   configured?: ConfigFootprint; // absent when the caller read no config
   config_changes?: ConfigSnapshotDiff; // absent on an index from before config snapshots (opened read-only, never upgraded)
-  omitted: { sessions: number; findings: number; domains: number; secrets: number; tools: number };
+  omitted: { sessions: number; findings: number; finding_groups: number; domains: number; secrets: number; tools: number };
 };

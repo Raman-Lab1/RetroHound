@@ -34,6 +34,13 @@ describe("toJson", () => {
     expect(out).toContain("ghp_…[masked]");
     expect(JSON.parse(out).schema).toBe("retrohound.scan/0.1");
   });
+  test("groups list each action once and are masked; findings stay as they are", () => {
+    const out = JSON.parse(toJson(report({}, [finding({ session_id: TOKEN }), finding({ id: "f2", rule_id: `r-${TOKEN}`, level: "low" })])));
+    expect(out.findings.map((f: Finding) => f.id)).toEqual(["f1", "f2"]);
+    expect(out.groups).toEqual([{ id: "e1", level: "high", rule_ids: ["r1", "r-ghp_…[masked]"], outcomes: { unknown: 1 },
+      first_ts: "2026-09-14T10:00:00Z", last_ts: "2026-09-14T10:00:00Z", session_id: "aaaaaaaa-1111", event_ids: ["e1"], finding_ids: ["f1", "f2"] }]);
+    expect(JSON.parse(toJson(report({}, []))).groups).toEqual([]);
+  });
   test("strips match-only fields from events", () => {
     const e = { ...ev(), content: "C0NTENT", tool_input: "T1NPUT", tool_response: "T2ESP", text: "TEXT0" };
     const out = toJson(report({}, [finding({ events: [e as AgentEvent] })]));
@@ -67,6 +74,12 @@ describe("toTable", () => {
     const out = toTable(report({}, fs), { color: false });
     expect(out).toMatch(/HIGH\s+3×\s+secret_read_then_egress/);
     expect(out).toContain("3 high");
+  });
+  test("one line says how many actions the findings are on, only when that is fewer", () => {
+    const two = [finding(), finding({ id: "f2", rule_id: "r2" })];
+    expect(toTable(report({}, two), { color: false })).toContain("\n  2 findings on 1 action\n");
+    expect(toTable(report({}, [...two, finding({ id: "f3", events: [ev({ id: "e2" })] })]), { color: false })).toContain("\n  3 findings on 2 actions\n");
+    expect(toTable(report(), { color: false })).not.toContain("findings on");
   });
   test("a kind/fp pair names its own kind, not every kind on the event", () => {
     const f = finding({ events: [ev({ secret_fps: [`jwt/${FP}`], secret_kinds: ["jwt", "github_token"] })] });

@@ -103,7 +103,28 @@ describe("collectFootprint", () => {
       { day: "2026-11-07", events: fp.totals.events - 1, blocked: 1, findings: 1 },
       { day: "2026-11-08", events: 1, blocked: 0, findings: 1 },
     ]);
-    expect(fp.omitted).toEqual({ sessions: 0, findings: 0, domains: 0, secrets: 0, tools: 0 });
+    expect(fp.omitted).toEqual({ sessions: 0, findings: 0, finding_groups: 0, domains: 0, secrets: 0, tools: 0 });
+  });
+
+  test("one row per action, grouped before the cap, so the omitted count is of actions", () => {
+    const path = join(base, "groups.db");
+    const index = open(path);
+    try {
+      migrate(index);
+      const add = index.prepare("INSERT INTO findings (id, rule_id, level, ts, session_id, message, events) VALUES (?, ?, ?, ?, ?, ?, ?)");
+      const event = (id: string, n: number) => ({ id, ts: ts(n), seq: n, session_id: A, outcome: "success" });
+      for (let i = 0; i < 501; i++) for (const [rule, level] of [["r-low", "low"], ["r-high", "high"]] as const) {
+        add.run(`${rule}-${i}`, rule, level, ts(1), A, rule, JSON.stringify([event(`send-${i}`, 2), event("read", 1)]));
+      }
+      const fp = collectFootprint(index, { rules: [], now });
+      expect(fp.finding_groups).toHaveLength(500);
+      expect(fp.finding_groups[0]).toEqual({ level: "high", rules: ["r-high", "r-low"], findings: 2, first_ts: ts(1), last_ts: ts(2),
+        steps: 2, outcomes: { success: 2 }, session_id: A, project: "-", message: "r-high" });
+      expect(fp.omitted).toMatchObject({ findings: 502, finding_groups: 1 });
+      expect(fp.findings[0]).not.toHaveProperty("events");
+    } finally {
+      index.close();
+    }
   });
 
   test("a secret is reported by fingerprint, never by value", () => {

@@ -4,7 +4,7 @@
 // swallow tags (`token=abc</td></tr>...`), and every value is already masked. Interactivity is <details> and CSS only.
 import { CREDIT, h } from "../incident/html.ts";
 import { LEVELS, type Level } from "../normalize/types.ts";
-import type { Footprint, Seen, SessionNode } from "./types.ts";
+import type { FindingGroupRow, Footprint, Seen, SessionNode } from "./types.ts";
 
 class Html { constructor(readonly s: string) {} } // a table cell already built from h()-escaped parts
 const raw = (s: string) => new Html(s);
@@ -119,6 +119,11 @@ function changes(c: NonNullable<Footprint["config_changes"]>): string {
     + list("New since last scan", c.new) + list("Changed since last scan", c.changed) + list("Removed since last scan", c.removed);
 }
 
+const steps = (g: FindingGroupRow) => (g.steps
+  ? `${g.steps} step${g.steps === 1 ? "" : "s"}: ${Object.entries(g.outcomes).map(([o, n]) => `${n} ${o}`).join(", ")}` : "-");
+const findingRow = (g: FindingGroupRow) => [raw(badge(g.level)), g.rules.join(", "), g.findings, g.first_ts, g.last_ts, steps(g),
+  raw(id8(g.session_id)), g.project, g.message];
+
 export function renderFootprint(d: Footprint): string {
   const T = d.totals;
   const tile = (label: string, v: unknown, hot = false) => `<div class="t${hot ? " hot" : ""}"><b>${h(v)}</b>${h(label)}</div>`;
@@ -126,8 +131,9 @@ export function renderFootprint(d: Footprint): string {
     tile("from sub-agents", pct(T.sub_agent_events, T.events)), tile("blocked", T.blocked), tile("distinct secrets", T.secrets),
     ...[...LEVELS].reverse().map((l) => tile(`${l} findings`, T.findings[l], rank(l) >= rank("high") && T.findings[l] > 0))];
   const dmax = Math.max(1, ...d.domains.map((x) => x.events));
-  const more = Object.entries(d.omitted).filter(([, n]) => n > 0)
-    .map(([k, n]) => `<li>${h(n)} more ${h(k)} not shown; use <code>retrohound query</code></li>`).join("");
+  // `findings` counts the cut rows of the data's flat list, which this page does not show
+  const more = Object.entries(d.omitted).filter(([k, n]) => n > 0 && k !== "findings")
+    .map(([k, n]) => `<li>${h(n)} more ${h(k.replace("_", " "))} not shown; use <code>retrohound query</code></li>`).join("");
   const body = [
     `<header><h1>RetroHound footprint</h1><p class="mu">generated ${h(d.generated_at)} · retrohound ${h(d.tool_version)}</p></header>`,
     section("Can I trust this data?", trust(d.trust)),
@@ -149,8 +155,8 @@ export function renderFootprint(d: Footprint): string {
       d.modes.map((m) => [risky(m.mode) ? raw(`<span class="bad">${h(m.mode)}</span>`) : m.mode, m.events, m.sessions, m.sub_agent]))),
     section("What did they try?", `<h3>Blocked by kind</h3>${table(["kind", "count"], d.blocked.kinds.map((k) => [k.name, k.count]))}`
       + `<h3>Blocked by category</h3>${table(["category", "count"], d.blocked.categories.map((k) => [k.name, k.count]))}`),
-    section("Findings", table(["level", "rule", "time", "session", "project", "agent", "message"], d.findings.map((f) =>
-      [raw(badge(f.level)), f.rule, f.ts, raw(id8(f.session_id)), f.project, f.agent_id ? raw(`sub-agent ${id8(f.agent_id)}`) : "main", f.message]))),
+    section("Findings", `<p class="mu">One row per agent action, with every rule that fired on it.</p>`
+      + table(["level", "rules", "findings", "first seen", "last seen", "steps and outcomes", "session", "project", "message"], d.finding_groups.map(findingRow))),
     `<footer>${more ? `<ul>${more}</ul>` : ""}<p>Built offline from the local index. Nothing on this page was fetched or sent.</p>${CREDIT}</footer>`,
   ].join("\n");
   const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">`;

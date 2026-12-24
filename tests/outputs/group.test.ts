@@ -1,0 +1,52 @@
+import { describe, expect, test } from "bun:test";
+import type { AgentEvent, Finding } from "../../src/normalize/types.ts";
+import { groupFindings } from "../../src/outputs/group.ts";
+
+const at = (n: number) => `2026-11-07T10:00:0${n}.000Z`;
+const ev = (id: string, n: number, o: Partial<AgentEvent> = {}): AgentEvent => ({
+  id, schema_version: "0.1", agent: "claude_code", session_id: "s1", ts: at(n), seq: n, category: "process_creation",
+  raw_ref: { file: "x.jsonl", line: n }, ...o,
+});
+const finding = (id: string, rule_id: string, events: AgentEvent[], o: Partial<Finding> = {}): Finding =>
+  ({ id, rule_id, level: "medium", ts: events[0]?.ts ?? at(9), session_id: "s1", message: rule_id, events, ...o });
+
+describe("groupFindings", () => {
+  const read = ev("read", 1), send = ev("send", 3, { outcome: "success" }), other = ev("other", 5, { outcome: "blocked" });
+  const findings = [
+    finding("f1", "egress", [send], { level: "low" }),
+    finding("f2", "read_then_egress", [read, send], { level: "high" }),
+    finding("f3", "read_then_egress", [other, read], { level: "high" }), // contract order, not time order
+    finding("f4", "no_events", []),
+  ];
+
+  test("one group per completing action, with every rule that fired on it", () => {
+    expect(groupFindings(findings)).toEqual([
+      { id: "other", level: "high", rule_ids: ["read_then_egress"], outcomes: { unknown: 1, blocked: 1 }, first_ts: at(1), last_ts: at(5), session_id: "s1", event_ids: ["read", "other"], finding_ids: ["f3"] },
+      { id: "send", level: "high", rule_ids: ["read_then_egress", "egress"], outcomes: { unknown: 1, success: 1 }, first_ts: at(1), last_ts: at(3), session_id: "s1", event_ids: ["read", "send"], finding_ids: ["f2", "f1"] },
+      { id: "f4", level: "medium", rule_ids: ["no_events"], outcomes: {}, first_ts: at(9), last_ts: at(9), session_id: "s1", event_ids: [], finding_ids: ["f4"] },
+    ]);
+  });
+
+  test("input order and the order inside events[] change nothing", () => {
+    const turned = [...findings].reverse().map((f) => ({ ...f, events: [...f.events].reverse() }));
+    expect(groupFindings(turned)).toEqual(groupFindings(findings));
+  });
+
+  test("copies that disagree keep the outcome that went through", () => {
+    const [g] = groupFindings([finding("a", "r1", [send]), finding("b", "r2", [{ ...send, outcome: "blocked" }]), finding("c", "r3", [{ ...send, outcome: undefined }])]);
+    expect([g!.outcomes, g!.finding_ids]).toEqual([{ success: 1 }, ["a", "b", "c"]]);
+  });
+
+  test("a finding without events never joins an event with its id; times compare as time", () => {
+    expect(groupFindings([finding("send", "r", []), finding("x", "r", [send])]).map((g) => g.event_ids)).toEqual([[], ["send"]]);
+    const offset = ev("later", 1, { ts: "2026-11-07T09:30:00.000-01:00" }); // 10:30 UTC, before `send` as text
+    expect(groupFindings([finding("y", "r", [offset, send, ev("bad", 9, { ts: "not a time" })])])[0]!.id).toBe("later");
+  });
+
+  test("equal times are ordered by session, agent (main first), then seq, as the engine does", () => {
+    const main = ev("main", 1, { seq: 9 }), sub = ev("sub", 1, { seq: 2, agent_id: "a1" });
+    expect(groupFindings([finding("z", "r", [sub, main])])[0]!.event_ids).toEqual(["main", "sub"]);
+    const next = ev("next", 1, { seq: 1, session_id: "s2" });
+    expect(groupFindings([finding("z", "r", [next, sub, main])])[0]).toMatchObject({ id: "next", session_id: "s2", event_ids: ["main", "sub", "next"] });
+  });
+});

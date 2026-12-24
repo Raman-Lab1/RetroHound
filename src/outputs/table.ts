@@ -2,6 +2,7 @@
 import pc from "picocolors";
 import { LEVELS, type AgentEvent, type Finding, type Level } from "../normalize/types.ts";
 import { fpKinds, mask } from "../normalize/mask.ts";
+import { groupFindings } from "./group.ts";
 import type { ScanReport } from "./report.ts";
 
 type Colors = ReturnType<typeof pc.createColors>;
@@ -98,6 +99,7 @@ export function toTable(report: ScanReport, opts: { color: boolean; agent?: stri
     .map(([l, k]) => paint(c, l, `${k} ${l}`));
   const first = report.findings[0];
   const high = report.findings.find((f) => LEVELS.indexOf(f.level) >= LEVELS.indexOf("high")); // the hint opens straight on these
+  const actions = groupFindings(report.findings).length;
   const db = opts.db ? ` --db ${arg(term(opts.db))}` : "";
   const firstRule = first && term(report.rules.find((r) => r.id === first.rule_id)?.name ?? first.rule_id);
   const lines = [
@@ -111,6 +113,7 @@ export function toTable(report: ScanReport, opts: { color: boolean; agent?: stri
     ...rotateLines(report),
     "  " + "─".repeat(45),
     `  ${counts.join(" · ") || "no findings"}${first ? `   →  retrohound show ${short((high ?? first).session_id)}${db}${high ? " --findings --level high" : ""}` : ""}`,
+    ...(actions < report.findings.length ? [`  ${n(report.findings.length)} findings on ${n(actions)} action${actions === 1 ? "" : "s"}`] : []),
     ...(firstRule ? [`  What a finding means: retrohound rules show ${arg(firstRule)}`] : []),
   ];
   return mask(lines.join("\n") + "\n");
