@@ -48,8 +48,10 @@ const category = (r: Rule) => (r.kind === "correlation" ? "correlation" : (r.cat
 export function listRules(dir: string, io: IO, extras: string[] = []): number {
   const { rules, rejected } = loadRuleDir(dir, extras);
   const rows = rules.map((r) => `  ${(r.name ?? r.id).padEnd(44)} ${r.level.padEnd(13)} ${r.lane.padEnd(8)} ${category(r)}`);
+  const reporting = rules.filter((r) => !r.silenced);
+  const about = `  ${reporting.length} rules report findings; ${reporting.filter((r) => r.lane === "enforce").length} of them also run in the live hook (LANE enforce). The other ${rules.length - reporting.length} (marked silenced) are parts of other rules and never report alone.`;
   const header = `  ${"NAME".padEnd(44)} ${"LEVEL".padEnd(13)} ${"LANE".padEnd(8)} CATEGORY`;
-  io.out(mask([`  ${rules.length} rules, ${rejected.length} rejected`, header, ...rows].join("\n") + "\n"));
+  io.out(mask([`  ${rules.length} rules, ${rejected.length} rejected`, about, header, ...rows].join("\n") + "\n"));
   if (rejected.length) {
     io.out(mask(["", "  Rejected:", ...rejected.map((x) => `  ${x.path} #${x.doc} ${x.title ?? ""}: ${x.reason}: ${x.message}`)].join("\n") + "\n"));
   }
@@ -57,10 +59,18 @@ export function listRules(dir: string, io: IO, extras: string[] = []): number {
 }
 
 export function showRule(dir: string, key: string, io: IO, extras: string[] = []): number {
-  const rule = loadRuleDir(dir, extras).rules.find((r) => r.name === key || r.id === key);
-  if (!rule) throw new UsageError(`no rule named '${key}' (see \`retrohound rules list\`)`);
+  const { rules } = loadRuleDir(dir, extras);
+  const rule = rules.find((r) => r.name === key || r.id === key);
+  if (!rule) {
+    const near = rules.flatMap((r) => (key && r.name?.includes(key) ? [r.name] : [])).slice(0, 5);
+    throw new UsageError(`no rule named '${key}'. ${near.length ? `Did you mean: ${near.join(", ")}?` : "See all names: retrohound rules list"}`);
+  }
   const yaml = parseAllDocuments(readFileSync(rule.path, "utf8"))[rule.doc]?.toString() ?? "";
-  const meta = `${rule.title}\nid: ${rule.id}  level: ${rule.level}  lane: ${rule.lane}  category: ${category(rule)}\nfile: ${rule.path}\n`;
+  const flat = (t: string) => t.replace(/\s+/g, " ").trim();
+  const meta = [rule.title, "", ...(rule.description ? [flat(rule.description), ""] : []),
+    ...(rule.falsepositives.length ? ["Harmless causes:", ...rule.falsepositives.map((x) => `  - ${flat(x)}`), ""] : []),
+    `Level: ${rule.level}. Live hook: ${rule.lane === "enforce" ? "yes, once installed (retrohound hook install)" : "no, scan only"}.`,
+    `id: ${rule.id}  lane: ${rule.lane}  category: ${category(rule)}`, `file: ${rule.path}`, "", "The rule itself:", ""].join("\n");
   io.out(mask(`${meta}\n${yaml}`));
   return 0;
 }

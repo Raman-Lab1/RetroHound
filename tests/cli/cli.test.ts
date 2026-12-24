@@ -186,6 +186,9 @@ describe("rules", () => {
     expect(await run("rules", "show", "hit", "--rules", join(dir, "rules"))).toBe(0);
     expect(out).toContain("command_line|contains: hitcmd");
     expect(await run("rules", "show", "nope", "--rules", join(dir, "rules"))).toBe(2);
+    expect(err).toContain("retrohound rules list");
+    expect(await run("rules", "show", "hi", "--rules", join(dir, "rules"))).toBe(2);
+    expect(err).toContain("Did you mean: hit?");
   });
 });
 
