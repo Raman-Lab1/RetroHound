@@ -9,6 +9,7 @@ brew install oven-sh/bun/bun   # or see https://bun.sh; Node >= 22.13 is needed 
 bun install
 bun run check                  # tsc --noEmit + bun test; expect 0 fail
 bun run build                  # dist/cli.mjs
+bun run evals                  # synthetic collector regression suite (docs/evals.md)
 bun run rule-map               # JSON inventory of reporting rules, fixtures, lanes and OWASP ASI tags
 ```
 

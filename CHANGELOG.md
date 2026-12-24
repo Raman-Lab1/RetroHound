@@ -5,6 +5,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Run bun run evals for 600 synthetic collector regression cases and per-rule results.
+
 - Distinguish printing JSON settings from writing them.
 
 - Recognize loopback-only requests through a local variable or loop.

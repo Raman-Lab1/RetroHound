@@ -44,6 +44,7 @@
     "test": "bun test",
     "typecheck": "tsc --noEmit",
     "check": "tsc --noEmit && bun test --timeout 20000",
+    "evals": "bun scripts/evals.ts",
     "rule-map": "bun scripts/rule-map.ts"
   },
   "devDependencies": {
