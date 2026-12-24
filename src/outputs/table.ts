@@ -141,12 +141,25 @@ function nextLines(report: ScanReport, opts: TableOptions): string[] {
  * `level`: the --level value; `filter`: the options that chose sessions, for the empty state; `notes`: lines printed above the result. */
 type TableOptions = { color: boolean; agent?: string; db?: string; level?: Level; filter?: string; notes?: string[]; reportUrl?: string };
 
+/** A scan that could not read some files must not look clean. Undefined when all were read. */
+export function unreadWarning(scan: ScanReport["scan"]): string | undefined {
+  const { indexed, skipped, failed, first_error } = scan.files as ScanReport["scan"]["files"] & { first_error?: string };
+  if (!failed) return undefined;
+  return mask(`Warning: ${n(failed)} of ${plural(indexed + skipped + failed, "transcript")} could not be read, so findings may be missing.${first_error ? ` First reason: ${term(first_error)}` : ""}`);
+}
+
 function emptyState({ scan }: ScanReport, opts: TableOptions): string {
-  if (opts.filter) return mask(`No sessions match ${term(opts.filter)} (looked in ${term(scan.root)})\n`);
+  const warning = unreadWarning(scan);
+  const head = warning ? `${warning}\n` : "";
+  if (opts.filter) return head + mask(`No sessions match ${term(opts.filter)} (looked in ${term(scan.root)})\n`);
   const agent = opts.agent ?? "claude_code";
+  const found = scan.files.indexed + scan.files.skipped;
+  if (found) return head + mask([`Found ${plural(found, "transcript file")} at ${term(scan.root)}, but no session in them that RetroHound understands.`,
+    ...skippedLines(scan.lines), "A newer version may read them: npm install -g retrohound@latest", ""].join("\n"));
+  const elsewhere = agent === "claude_code" && !scan.agents ? "If they are in another folder: retrohound scan --root <the .claude folder>\n" : "";
   const other = !scan.agents && agent === "claude_code"
     ? "Other agents: retrohound scan --agent all   (claude_code | codex | antigravity | all)\n" : "";
-  return mask(`No ${scan.agents ? "agent" : AGENT_LABEL[agent]} sessions found at ${term(scan.root)}\n${other}`);
+  return head + mask(`No ${scan.agents ? "agent" : AGENT_LABEL[agent]} sessions found at ${term(scan.root)}\n${elsewhere}${other}`);
 }
 
 export function toTable(report: ScanReport, opts: TableOptions): string {
@@ -157,8 +170,10 @@ export function toTable(report: ScanReport, opts: TableOptions): string {
   const pct = scan.events ? Math.round((scan.subagent_events / scan.events) * 100) : 0;
   const archived = scan.archived_sessions.length;
   const read = scan.files.indexed + scan.files.skipped + scan.files.failed;
+  const warning = unreadWarning(scan);
   const lines = [
-    `  ${read ? "Scanned" : "Showing"} ${plural(scan.sessions, "session")}, ${plural(scan.events, "event")} in ${secs}s (${pct}% of events from sub-agents)`,
+    `  Checked ${plural(scan.sessions, "session")}${scan.new ? " (earlier scans included)" : ""}, ${plural(scan.events, "event")} in ${secs}s (${pct}% of events from sub-agents)`,
+    ...(warning ? [`  ${c.bold(c.yellow(warning))}`] : []),
     ...(read ? [] : [`  No transcripts at ${term(scan.root)}: these results come from earlier scans, kept in the index`]),
     ...Object.entries(scan.agents ?? {}).map(([a, k]) => `    ${a.padEnd(12)} ${n(k.sessions)} sessions · ${n(k.events)} events · ${n(k.findings)} findings`),
     ...(archived ? [`  ${plural(archived, "session")} kept by RetroHound after the agent deleted the transcript`] : []),

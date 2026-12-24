@@ -82,6 +82,11 @@ describe("scan", () => {
     expect(err.length).toBeGreaterThan(0);
   });
 
+  test("--level above --fail-on is warned about, and the exit code stays", async () => {
+    expect(await run("scan", ...common(), "--level", "critical", "--fail-on", "high")).toBe(0);
+    expect(err).toContain("--fail-on high cannot see them");
+  });
+
   test("--since 30d keeps today's session and a far-future date drops it", async () => {
     expect(await run("scan", ...common(), "--format", "json", "--since", "2027-01-01")).toBe(0);
     expect(JSON.parse(out).scan.sessions).toBe(0);

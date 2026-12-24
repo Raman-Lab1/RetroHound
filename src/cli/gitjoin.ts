@@ -23,7 +23,7 @@ async function gitSecrets(f: { project?: string; db: string; format: string }, i
 }
 
 export const registerGitSecrets: Registrar = (program, run, io) => {
-  program.command("git-secrets").description("Find secrets the agent saw that were then committed to git")
+  program.command("git-secrets").description("Find secrets the agent saw that were then committed to git; exits 1 when there are any")
     .option("--project <substr>", "only sessions whose project path contains this")
     .option("--db <path>", "index database", defaultDbPath())
     .option("--format <format>", "table or json", "table")

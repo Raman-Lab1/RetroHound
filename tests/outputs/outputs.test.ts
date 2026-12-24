@@ -52,7 +52,7 @@ describe("toTable", () => {
   test("header, summary, finding line, footer, rotate list", () => {
     const f = finding({ events: [ev({ secret_fps: [FP], secret_kinds: ["github_token"] })] });
     const out = toTable(report({}, [f]), { color: false });
-    expect(out).toContain("Scanned 1,284 sessions, 1,000 events in 3.0s (25% of events from sub-agents)");
+    expect(out).toContain("Checked 1,284 sessions, 1,000 events in 3.0s (25% of events from sub-agents)");
     expect(out).toContain("1 session kept by RetroHound after the agent deleted the transcript");
     expect(out).toContain("3 steps blocked or interrupted");
     expect(out).toMatch(/HIGH +1x  T\n +What happened: 1 with no recorded result\n +In session aaaaaaaa, 2026-09-14, \/work\/acme\/api\n +Rule: secret_read_then_egress\n/);
@@ -133,10 +133,24 @@ describe("toTable", () => {
     expect(toTable(report(), { color: false })).not.toContain("No transcripts");
   });
   test("empty state", () => {
-    const out = toTable(report({ scan: { ...report().scan, sessions: 0 } }, []), { color: false });
-    expect(out).toBe("No Claude Code sessions found at /home/u/.claude/projects\nOther agents: retrohound scan --agent all   (claude_code | codex | antigravity | all)\n");
-    const codex = toTable(report({ scan: { ...report().scan, sessions: 0 } }, []), { color: false, agent: "codex" });
+    const files = { indexed: 0, skipped: 0, gone: 0, failed: 0 };
+    const out = toTable(report({ scan: { ...report().scan, sessions: 0, files } }, []), { color: false });
+    expect(out).toBe("No Claude Code sessions found at /home/u/.claude/projects\nIf they are in another folder: retrohound scan --root <the .claude folder>\nOther agents: retrohound scan --agent all   (claude_code | codex | antigravity | all)\n");
+    const codex = toTable(report({ scan: { ...report().scan, sessions: 0, files } }, []), { color: false, agent: "codex" });
     expect(codex).toBe("No Codex CLI sessions found at /home/u/.claude/projects\n");
+  });
+  test("transcripts that could not be read or understood never look clean", () => {
+    const files = { indexed: 3, skipped: 1, gone: 0, failed: 8 };
+    const table = (scan: object) => toTable(report({ scan: { ...report().scan, ...scan } }, []), { color: false });
+    expect(table({ files })).toContain("  Warning: 8 of 12 transcripts could not be read, so findings may be missing.\n");
+    const told = table({ files: { ...files, first_error: `EPERM \x1b[2J ${TOKEN}` }, sessions: 0 });
+    expect(told).toContain("First reason: EPERM \\x1b[2J ghp_…[masked]\nFound 4 transcript files at ");
+    const lines = { malformed: 2, unknown_types: { "future-type": 3 } };
+    const none = table({ sessions: 0, lines });
+    expect(none).toContain("Found 1 transcript file at /home/u/.claude/projects, but no session in them");
+    expect(none).toContain("skipped lines: 2 malformed · 3 of unknown type (future-type 3)");
+    expect(none).toContain("npm install -g retrohound@latest");
+    expect(table({})).not.toContain("Warning");
   });
   test("skipped lines: one summary line when any, none when zero", () => {
     const lines = { malformed: 2, unknown_types: { "future-type": 3, other: 1 } };

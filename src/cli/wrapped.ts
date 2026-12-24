@@ -1,8 +1,8 @@
 // `retrohound wrapped`: the shareable card, built from the index only (no transcript re-read).
 import { createHmac, randomBytes } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
+import { basename, dirname, resolve } from "node:path";
 import { homedir, userInfo } from "node:os";
-import { basename } from "node:path";
 import type { AgentEvent, Finding, Level } from "../normalize/types.ts";
 import { LEVELS } from "../normalize/types.ts";
 import { renderWrapped, renderWrappedSvg, type WrappedData } from "../outputs/wrapped.ts";
@@ -143,8 +143,10 @@ function wrapped(f: Flags, io: IO): number {
   }
   requireIndex(f.db); // openStore would create it
   const data = collect(f.db, f.rules, parseSince(f.since), Boolean(f.anonymize), f.extraRules);
+  if (!existsSync(dirname(resolve(f.out)))) throw new UsageError(`--out: the folder ${dirname(resolve(f.out))} does not exist. Create it first`);
   writeFileSync(f.out, f.out.toLowerCase().endsWith(".svg") ? renderWrappedSvg(data) : renderWrapped(data));
   io.out(`wrote ${f.out}\n`);
+  if (!f.anonymize) io.err("Before you share it: this page shows project paths, which can hold your user name, and a command. Use --anonymize to hide names.\n");
   return 0;
 }
 

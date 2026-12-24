@@ -10,7 +10,7 @@ import { toAttackLayer } from "../outputs/attack.ts";
 import { toJson } from "../outputs/json.ts";
 import { toNdjson } from "../outputs/ndjson.ts";
 import { toSarif } from "../outputs/sarif.ts";
-import { AGENT_LABEL, toTable } from "../outputs/table.ts";
+import { AGENT_LABEL, toTable, unreadWarning } from "../outputs/table.ts";
 import { defaultDbPath, looksLikeIndex } from "../store/index.ts";
 import { defaultLogPath } from "../hooks/run.ts";
 import { oneOf, parseSince, processIO, UsageError, useColor, type IO } from "./io.ts";
@@ -48,6 +48,8 @@ async function scanCommand(f: ScanFlags, io: IO): Promise<number> {
   const format = oneOf("format", f.format, FORMATS);
   const level = f.level ? oneOf<Level>("level", f.level, LEVELS) : undefined;
   const failOn = f.failOn ? oneOf<Level>("level", f.failOn, LEVELS) : undefined;
+  if (level && failOn && LEVELS.indexOf(level) > LEVELS.indexOf(failOn))
+    io.err(`--level ${level} hides findings below ${level}, so --fail-on ${failOn} cannot see them. Leave --level out to fail on them.\n`);
   if (typeof f.report === "string") {
     if (!f.index || format !== "table") throw new UsageError("--report needs the index and the table format: it is built from the index after the scan");
     const db = resolve(f.db ?? defaultDbPath());
@@ -60,6 +62,8 @@ async function scanCommand(f: ScanFlags, io: IO): Promise<number> {
   let rejected = 0;
   const report = await runScan({ ...opts, onRejected: (r) => (rejected = r.length) });
   if (rejected) io.err(`${rejected} rules rejected, see \`retrohound rules list\`\n`);
+  const warning = format === "table" ? undefined : unreadWarning(report.scan); // the table shows it itself
+  if (warning) io.err(`${warning}\n`);
   if (format === "json") io.out(toJson(report) + "\n");
   else if (format === "sarif") io.out(toSarif(report) + "\n");
   else if (format === "ndjson-ecs") io.out(toNdjson(report, "ecs")); // ends with its own newline
@@ -161,6 +165,11 @@ Start here:
     .option("--root <dir>", "the agent's data dir: Claude config dir or its projects dir (default $CLAUDE_CONFIG_DIR or ~/.claude), $CODEX_HOME or ~/.codex, ~/.gemini/antigravity-cli")
     .option("--ignore <file>", "ignore file (default ~/.retrohound/ignore.yml; a repo's own file is only read when passed here)")
     .option("--mask-entropy", "also mask and flag (secret kind high_entropy) unnamed random-looking strings; noisy, off by default")
+    .showHelpAfterError("To scan another folder use --root <dir>. All options: retrohound scan --help")
+    .addHelpText("after", `
+Examples:
+  retrohound scan --since 7d --level high   recent serious findings only
+  retrohound scan --agent all               every supported agent, not only Claude Code`)
     .action((f: ScanFlags) => run(() => scanCommand(f, io)));
 
   registerShow(program, run, io);
@@ -181,12 +190,6 @@ Start here:
     .action((dir: string | undefined, f: { tests?: string; extraRules?: string[] }) => run(() => testRules(dir ?? DEFAULT_RULES_DIR, f.tests, io, f.extraRules)));
   registerConvert(rules, run, io);
 
-  program.command("purge").description("Delete RetroHound's stored data (it may be the only copy of deleted sessions)")
-    .option("--db <path>", "index database", defaultDbPath())
-    .option("--yes", "actually delete; without it purge only says what it would delete")
-    .option("--all", "also delete the hook log, rules caches and fingerprint key (fp.key) in ~/.retrohound; secret fingerprints differ afterwards")
-    .action((f: { db?: string; yes?: boolean; all?: boolean }) => run(() => purgeCommand(f, io)));
-
   registerIncident(program, run, io);
   registerVerify(program, run, io);
   registerWrapped(program, run, io);
@@ -195,6 +198,11 @@ Start here:
   registerHook(program, run, io);
   registerGitSecrets(program, run, io);
   registerQuery(program, run, io);
+  program.command("purge").description("Delete RetroHound's stored data (it may be the only copy of deleted sessions)")
+    .option("--db <path>", "index database", defaultDbPath())
+    .option("--yes", "actually delete; without it purge only says what it would delete, and exits 1")
+    .option("--all", "also delete the hook log, rules caches and fingerprint key (fp.key) in ~/.retrohound; secret fingerprints differ afterwards")
+    .action((f: { db?: string; yes?: boolean; all?: boolean }) => run(() => purgeCommand(f, io)));
   shortDefaults(program);
   return program;
 }

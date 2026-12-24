@@ -81,6 +81,13 @@ describe("wrapped command", () => {
     expect(svg.toLowerCase()).not.toContain("zelda");
     expect(svg).toContain("50%");
   });
+  test("a page with names in it says so before you share it; --out into a missing folder exits 2", async () => {
+    const { dir, db } = await setup();
+    const file = join(dir, "s.html");
+    expect((await wrapped(["--db", db, "--out", file])).err).toContain("--anonymize");
+    expect((await wrapped(["--db", db, "--out", file, "--anonymize"])).err).toBe("");
+    await expect(wrapped(["--db", db, "--out", join(dir, "none", "s.html")])).rejects.toThrow(/does not exist/);
+  });
   test(".png exits 2 with a note", async () => {
     const { db } = await setup();
     const r = await wrapped(["--db", db, "--out", "x.png"]);

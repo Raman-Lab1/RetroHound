@@ -57,12 +57,16 @@ scan on, findings you have not seen before are marked `NEW`:
 The scan ends with a short result and the next commands to copy. Start with the high entries, then dig in:
 
 ```sh
-retrohound show 7f3c --findings 3       # the flagged steps of a session, three steps of context each
+retrohound show <session> --findings 3  # the flagged steps of a session, three steps of context each
 retrohound rules show <rule>            # what a finding means, and harmless causes
 ```
 
+If `rules show` lists your case under harmless causes, you can [ignore it](#your-own-rules-and-ignores). If the scan
+lists a secret under "Rotate these secrets", create a new key and revoke the old one.
+
 `scan` keeps a masked index in `~/.retrohound/index.db` and writes `~/.retrohound/index.footprint.html`, an offline
 page with everything the index knows about the agents on this machine. Add `--no-index` to write nothing.
+On Windows `~` is your user folder, `C:\Users\<you>`.
 
 ## What it catches
 

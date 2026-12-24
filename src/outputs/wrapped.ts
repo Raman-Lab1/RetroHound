@@ -42,7 +42,7 @@ const t = (x: number, y: number, size: number, fill: string, s: string | number,
 export function renderWrappedSvg(d: WrappedData): string {
   const stats: [string, string | number][] = [
     ["sessions", d.sessions], ["hours with agents", d.hours], ["commands run", d.commands], ["files touched", d.files],
-    ["secrets touched", d.secretsTouched], ["blocked attempts", d.blocked], ["from sub-agents", `${d.subagentPct}%`],
+    ["secret values seen", d.secretsTouched], ["blocked attempts", d.blocked], ["from sub-agents", `${d.subagentPct}%`],
   ];
   const cells = stats.map(([l, v], i) => t(60 + (i % 4) * 280, 170 + Math.floor(i / 4) * 110, 52, "#e8e8ea", v, 260) + t(60 + (i % 4) * 280, 200 + Math.floor(i / 4) * 110, 20, "#8b93a7", l, 260));
   const rules = d.rules.slice(0, 5).map((r, i) => t(60, 430 + i * 32, 22, "#e8e8ea", `${r.name} [${r.level}] x${r.count}`, 1080));
@@ -62,7 +62,7 @@ export function renderWrapped(d: WrappedData): string {
     `<h1>RetroHound Wrapped</h1><p>${h(d.period)}${d.anonymized ? " (anonymized)" : ""}</p>`,
     `<div class="g">${[
       stat("sessions", d.sessions), stat("hours with agents", d.hours), stat("commands run", d.commands),
-      stat("files touched", d.files), stat("secrets touched", d.secretsTouched), stat("blocked attempts", d.blocked),
+      stat("files touched", d.files), stat("secret values seen", d.secretsTouched), stat("blocked attempts", d.blocked),
       stat("events from sub-agents", `${d.subagentPct}%`),
     ].join("")}</div>`,
     list("Top domains", d.domains.map((x) => `${h(x.name)} (${h(x.count)})`)),
@@ -70,6 +70,6 @@ export function renderWrapped(d: WrappedData): string {
     `<section><h2>Riskiest session</h2><p>${r ? `${h(r.session)} in ${h(r.project)}: ${h(r.findings)} findings, worst ${h(r.level)}` : "none"}</p></section>`,
     `<section><h2>Spiciest command</h2>${sp ? `<code>${h(sp.command)}</code><p>${h(sp.rule)} [${h(sp.level)}]</p>` : "<p>none</p>"}</section>`,
   ].join("");
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>RetroHound Wrapped</title><style>${CSS}</style></head><body><div class="card">${body}${CREDIT}</div></body></html>\n`;
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>RetroHound Wrapped</title><style>${CSS}</style></head><body><div class="card">${body}${CREDIT}</div></body></html>\n`;
   return html;
 }

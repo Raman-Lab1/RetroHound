@@ -49,7 +49,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 - `scan` no longer reads as clean when it is not: `--level` says that it hides findings, `--project` or `--since` that match
-  nothing say so, and an empty `--root` says that the results come from earlier scans.
+  nothing say so, and an empty `--root` says that the results come from earlier scans. It warns when transcripts could not be
+  read or understood, and when `--level` hides what `--fail-on` should catch.
+- `wrapped` warns that the page holds project paths and a command unless `--anonymize` is used.
 - The commands `scan` prints work in cmd.exe when the `--db` path has a space, and explain the rule of the top finding.
 - Missing index, unknown session id and unreadable `--db` errors name the path and say what to type next.
 - The secret-read rules no longer fire on text the shell does not run: a `#` comment, the quoted message of `git commit -m` or
