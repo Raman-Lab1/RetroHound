@@ -69,12 +69,14 @@ export async function parseFileWith(path: string, zstd: Zstd | null): Promise<Pa
     cwd: undefined as string | undefined, ts: "", start: 0, guardian: false, legacy: false, sub: false, parentTurn: undefined as string | undefined,
     turn: undefined as string | undefined };
   let seenMeta = false;
+  let project: string | undefined;
 
   const emit = (o: Line, lineNo: number, n: number, fields: Fields): RawEvent => {
     const id = createHash("sha256").update(`${canonical}\0${o.ordinal ?? lineNo}\0${n}`).digest("hex").slice(0, 32);
     const ev: Record<string, unknown> = {
       id, schema_version: "0.1", agent: "codex", session_id: st.session, agent_id: st.agent, agent_version: st.version,
-      project_path: st.cwd, ts: st.ts, seq: events.length, raw_ref: { file, line: lineNo }, category: "tool_call", ...fields,
+      ts: st.ts, seq: events.length, raw_ref: { file, line: lineNo }, category: "tool_call", ...fields,
+      project_path: project ?? fields.project_path,
     };
     for (const k of Object.keys(ev)) if (ev[k] === undefined) delete ev[k];
     events.push(ev as RawEvent);
@@ -117,6 +119,7 @@ export async function parseFileWith(path: string, zstd: Zstd | null): Promise<Pa
     st.session = rootOf(p) ?? st.session;
     st.version = str(p.cli_version);
     st.cwd = cwdOf(p.cwd);
+    project ??= st.cwd;
     st.guardian = isGuardian(p);
     st.legacy = p.history_mode !== "paginated";
     st.sub = !!p.parent_thread_id && !st.guardian;
@@ -140,6 +143,7 @@ export async function parseFileWith(path: string, zstd: Zstd | null): Promise<Pa
   const handle = (o: Line, lineNo: number) => {
     const p: Line = o.payload && typeof o.payload === "object" ? o.payload : {};
     if (o.type === "turn_context") st.cwd = cwdOf(p.cwd) ?? st.cwd;
+    project ??= st.cwd;
     if (o.type === "turn_context" || p.type === "task_started") st.turn = str(p.turn_id) ?? st.turn;
     if (st.guardian) return o.type === "event_msg" ? guardian(o, lineNo, p) : undefined;
     if (o.type === "event_msg" && p.type === "item_completed" && p.item) {

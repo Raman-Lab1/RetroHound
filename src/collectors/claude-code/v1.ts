@@ -41,7 +41,9 @@ const HEREDOC = /(?<!<)<<-?\s*(['"]?)(\w+)(?!\w)\1([^\n]*)\n(?:([\s\S]*?)\n)??[ 
 const DATA_READER = /^(?:\/(?:usr\/)?bin\/)?(?:cat|tee)(?=[\s<>]|$)|^(?:git\s+(?:commit|tag)|gh\s+(?:pr|issue|release))\b(?!.*\s(?:-[a-zA-Z]*e|--edit))/;
 // Statements allowed before a stored heredoc. An allow-list: a function, alias, eval, PATH change, `hash`, zsh's
 // `functions[cat]=` ... may each make the reader something else, and only these cannot. Anything else keeps the body.
-const SAFE_BEFORE = /^(?:cd|git|gh)(?=\s|$)/;
+const SAFE_BEFORE = /^(?:cd|git|gh|mkdir)(?=\s|$)/;
+// A statement that only sets a variable to plain text (`D="$TMP/x"`), unless the name steers a shell, loader, git or editor.
+const PLAIN_ASSIGNMENT = /^(?!\w*(?:path|editor|visual|pager|cmd|command)\w*=|(?:ld|dyld|git|gh|bash|zsh|xdg)_|(?:env|home|ifs|shell|ps\d)=)[a-z_]\w*=(?:"(?:[\w .\/:~,@%+-]|\$\w|\$\{\w+\})*"|(?:[\w.\/:~,@%+-]|\$\w|\$\{\w+\})*)\s*$/i;
 // `X=1 tee` is still tee; `PATH=/tmp/x cat`, a preload or an editor may not be, so those are kept and fail DATA_READER.
 const ASSIGNMENTS = /^\s*(?:(?!(?:\w*PATH|LD_\w*|DYLD_\w*|GIT_\w*|\w*EDITOR|VISUAL)=)\w+=\S*\s+)*/;
 const PIPED_ON = /(?<!\|)\|(?!\|)|[<>]\(/; // `cat <<E | sh`, `cat <<E > >(sh)`
@@ -67,7 +69,8 @@ function isData(before: string, after: string): boolean {
   const statements = before.split(/\|\||&&|[;&|\n]/);
   const pieces = (s: string) => s.split(/\$\(|[(`]/).map((cmd) => cmd.replace(ASSIGNMENTS, ""));
   return pieces(statements.pop()!).every((cmd) => DATA_READER.test(cmd)) &&
-    statements.every((s) => pieces(s).every((cmd) => (cmd = cmd.replace(/^[\s)"]+/, "")) === "" || DATA_READER.test(cmd) || SAFE_BEFORE.test(cmd)));
+    statements.every((s) => PLAIN_ASSIGNMENT.test(s.trimStart()) ||
+      pieces(s).every((cmd) => (cmd = cmd.replace(/^[\s)"]+/, "")) === "" || DATA_READER.test(cmd) || SAFE_BEFORE.test(cmd)));
 }
 
 /** Heredoc bodies that are stored as data move to content; a body anything may execute stays in the command line. */
@@ -362,7 +365,7 @@ export async function parseFile(path: string): Promise<ParsedFile & { sha256?: s
   const handle = (o: Line, lineNo: number, line: string) => {
     let sub = 0;
     let identity = str(o.uuid);
-    const cwd = carry.project_path;
+    const cwd = carry.cwd;
     const emit = (fields: Partial<RawEvent>): RawEvent => {
       identity ??= textIdentity(line);
       // Survives a trimmed rewrite and a set-aside copy (0008). sub keeps multi-event lines apart.
@@ -437,7 +440,10 @@ export async function parseFile(path: string): Promise<ParsedFile & { sha256?: s
       carry.ts = str(l.timestamp) ?? carry.ts;
       firstTs ??= carry.ts;
       carry.session_id = str(l.sessionId) ?? carry.session_id;
-      carry.project_path = str(l.cwd) ? normalizeSlashes(l.cwd) : carry.project_path;
+      if (str(l.cwd)) {
+        carry.cwd = normalizeSlashes(l.cwd);
+        carry.project_path ??= carry.cwd;
+      }
       carry.agent_version = str(l.version) ?? carry.agent_version;
       carry.entrypoint = str(l.entrypoint) ?? carry.entrypoint;
       carry.permission_mode = str(l.permissionMode) ?? carry.permission_mode;

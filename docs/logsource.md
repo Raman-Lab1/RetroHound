@@ -100,6 +100,17 @@ they work the same for `scan`, DB rows and the live hook. None can be a correlat
 are both set and the target is provably not under the project root (`/proj-evil` is outside `/proj`). Shell events have
 no `target_path`, so it is false for them.
 
+`command_line_code` (string, every modifier `command_line` takes): `command_line` without text no shell runs: `#` comments,
+the quoted message of `git commit|tag -m` and of `gh pr|issue|release` `--body`, `--title`, `--subject` or `--notes`, and
+the body of a quoted Python heredoc that only assigns or prints literals. When in doubt nothing is removed: the whole line
+stays for PowerShell and cmd, and when it has a substitution, subshell, function, `{`, `[[`, `$'…'` or another heredoc.
+Messages also stay when the line has any command besides `cd`, `git`, `gh`, `head` and `tail`, opens an editor or
+redirects to a file.
+
+`local_variable_request` (boolean, `true`/`false` only, no modifiers): true when a line only sets plain variables, loops over
+plain words, and calls curl or wget on URLs that are all loopback once the variables are filled in. An option outside a
+short list (a proxy, a config file, `--url`), an unknown variable or any other command makes it false.
+
 `command_line_unquoted` (string, every modifier `command_line` takes): `command_line` with shell quoting removed: `'`
 and `"` dropped, and a backslash before a word character dropped. `c"u"rl`, `'cu'rl` and `c\url` all read `curl`.
 Bash ANSI-C strings are decoded (`$'\x63url'`, `$'\143url'`, `$'curl'` read `curl`; `\xHH`, octal, `\uHHHH`,

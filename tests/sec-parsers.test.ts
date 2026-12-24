@@ -92,6 +92,22 @@ describe("heredoc readers that may not be cat", () => {
     "GIT_EDITOR=sh git commit -e -F - <<E",
     "git commit -F - --edit <<E",
     "ls && git add -A && git commit -F - <<E",
+    "PATH=/tmp/x; cat <<E",
+    'path="/tmp/x"; cat <<E',
+    "LD_PRELOAD=/tmp/x.so; tee a <<E",
+    "GIT_EDITOR=sh; git commit -F - <<E",
+    "HOME=/tmp/x; git commit -F - <<E",
+    "BASH_ENV=/tmp/x; cat <<E",
+    "aliases[cat]=sh; cat <<E",
+    "A=1 alias cat=sh; cat <<E",
+    'A="x"; cat() { sh; }; cat <<E',
+    "A=${B:=c}; cat <<E",
+    "A=$(sh x); cat <<E",
+    "A=`sh x`; cat <<E",
+    "A=(x); cat <<E",
+    "mkdir -p $(sh x); cat <<E",
+    'A="x"; cat <<E | sh',
+    'A="x"; sh <<E',
   ])("the body stays in command_line: %j", (head) => {
     const cmd = `${head}\n${CURL}\nE`;
     expect(mapToolUse("Bash", { command: cmd })).toMatchObject({ command_line: cmd, domain: "example.invalid" });

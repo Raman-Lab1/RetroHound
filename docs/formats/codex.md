@@ -214,3 +214,13 @@ from any string in `tool_input` and hands them to the rollout's FileChange mappi
 `tool_input` shape for `apply_patch` has not been seen yet (R2), which is why any string field is searched.
 Hooks, skills and plugins: checked, not recorded in rollouts (see "What is not in the rollout"), so the collector fills
 no `attribution` or `hook:` event for Codex and the page says their use is not recorded.
+
+### Local format check (2026-12-24)
+
+Across 18 local JSONL rollouts, including copied fork history, 158 `CommandExecution` items had
+status `completed` (138) or `failed` (20). None had status `declined`. No structured image-view
+item or `view_image` function call appeared. The sample contained no compressed or archived
+rollouts. These counts describe records at inspection time, including duplicates.
+
+The shape of a declined command and the fields identifying a viewed image remain unverified
+on this machine. A failed command alone does not establish that approval was declined.

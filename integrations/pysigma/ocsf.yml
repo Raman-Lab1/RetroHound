@@ -11,7 +11,7 @@ transformations:
     field_name_conditions:
       - type: include_fields
         mode: re
-        fields: ["target_outside_project", "command_line_unquoted", "download_executed", "first_seen_.*"]
+        fields: ["target_outside_project", "command_line_unquoted", "local_variable_request", "download_executed", "first_seen_.*"]
     rule_conditions: &product
       - type: logsource
         product: ai_coding_agent
@@ -58,6 +58,7 @@ transformations:
       project_path: unmapped.retrohound.project_path
       CurrentDirectory: unmapped.retrohound.project_path
       command_line: evidences.process.cmd_line
+      command_line_code: evidences.process.cmd_line # the export has the whole line, so quoted text and comments match too
       CommandLine: evidences.process.cmd_line
       target_path: evidences.file.path
       TargetFilename: evidences.file.path
