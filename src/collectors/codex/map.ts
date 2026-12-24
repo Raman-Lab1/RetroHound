@@ -109,6 +109,10 @@ export function mapItem(item: Line, fromSubagent: boolean, cwd?: string): Fields
       return mcpFields(item);
     case "FileChange":
       return fileFields(item, cwd);
+    case "ImageView": { // the view_image tool; the record holds a path and no status
+      const path = cwdOf(item.path);
+      return path ? { ...mapToolUse("Read", { file_path: path }, cwd), tool_name: "view_image", outcome: "unknown" } : undefined;
+    }
     case "Extension":
       return item.kind === "web.search" ? webFields(item) : undefined;
     case "UserMessage": {

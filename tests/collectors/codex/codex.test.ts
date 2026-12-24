@@ -177,6 +177,18 @@ describe("FileChange (apply_patch)", () => {
   });
 });
 
+describe("ImageView (view_image)", () => {
+  test("is a file_access of the decoded path; the record has no status, so the outcome is unknown", async () => {
+    const view = (path?: unknown) => item({ type: "ImageView", id: "i1", path });
+    const p = write("image.jsonl", [...rootThread().slice(0, 3), view("file:///C:/w/my%20proj/a.png"), view("shots/b.png"), view(), view("file://%")]);
+    const { events, stats } = await parseFile(p);
+    const seen = events.filter((e) => e.tool_name === "view_image");
+    expect(seen.map((e) => [e.category, e.target_path, e.outcome])).toEqual([
+      ["file_access", "C:/w/my proj/a.png", "unknown"], ["file_access", expect.stringMatching(/\/shots\/b\.png$/), "unknown"]]);
+    expect(stats.malformed).toBe(0);
+  });
+});
+
 describe("sub-agent thread", () => {
   const sub = () => {
     ord = 0;
@@ -346,7 +358,7 @@ describe("discover", () => {
   });
 
   test("collector shape", () => {
-    expect([codex.agent, codex.parserVersion]).toEqual(["codex", "codex/v10"]);
+    expect([codex.agent, codex.parserVersion]).toEqual(["codex", "codex/v11"]);
   });
 
   test("`codex archive` moving a rollout keeps its events: same ids, no duplicate rows", async () => {

@@ -63,6 +63,7 @@ text is not a stable structure. The structured record of what ran is `event_msg.
 | `FileChange` | 15 in 48 rollouts (later look, macOS) | `changes` (object: absolute native path -> `{type: add, content}` or `{type: update, unified_diff, move_path}`; `move_path` always null so far), `status` (`completed`), `stdout`, `stderr` | `file_event`, one per changed path |
 | `McpToolCall` | 11 in 48 rollouts (later look) | `server`, `tool`, `arguments` (object), `status` (`completed`, `failed`), `result {content[] {type: text, text}, isError}`, `duration {secs, nanos}` | `mcp` (or `web_request` with a URL argument) |
 | `Extension` (`kind: web.search`) | 1 | `query`, `action` (`{type: openPage, url}`, `{type: findInPage, url, pattern}`, `{type: search, query}`, `{type: search, queries[]}` or `{type: other}`), `results[] {domain, title, ref_id, snippet}`. With `queries[]`, `query` is only `<first query> ...` (3 of 3 seen) | `web_request` (`url`, `domain`), or `tool_call` `WebSearch` when there is no `url` |
+| `ImageView` (`view_image` tool) | 1, seen 2026-12-24 | `id`, `path` (a percent-encoded `file:///` URI); no status or result | `file_access`, `tool_name` `view_image`, `target_path` the decoded path, `outcome` unknown |
 | `SubAgentActivity` | 2 | `kind` (`started`, `completed`), `agent_thread_id`, `agent_path`, `model`, `reasoning_effort` | links parent and child thread |
 | `UserMessage` | 1 | `content[] {type: text, text}` | `user_prompt` (`text_excerpt` masked) |
 | `AgentMessage` | 10 | `content`, `phase` | `assistant_text` (match-only) |
@@ -217,10 +218,9 @@ no `attribution` or `hook:` event for Codex and the page says their use is not r
 
 ### Local format check (2026-12-24)
 
-Across 18 local JSONL rollouts, including copied fork history, 158 `CommandExecution` items had
-status `completed` (138) or `failed` (20). None had status `declined`. No structured image-view
-item or `view_image` function call appeared. The sample contained no compressed or archived
-rollouts. These counts describe records at inspection time, including duplicates.
+Local JSONL rollouts, including copied fork history, held 222 `CommandExecution` items with status `completed` (193) or
+`failed` (29). None had status `declined`. One `ImageView` item was recorded on purpose and is mapped (see the table);
+a view that failed has not been seen. The sample contained no compressed or archived rollouts.
 
-The shape of a declined command and the fields identifying a viewed image remain unverified
-on this machine. A failed command alone does not establish that approval was declined.
+The shape of a declined command remains unverified on this machine: the command run to test it was approved
+automatically. A failed command alone does not establish that approval was declined.
