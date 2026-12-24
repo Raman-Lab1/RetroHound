@@ -9,7 +9,7 @@ import { Command } from "commander";
 import { registerIncident } from "../../src/cli/incident.ts";
 import { UsageError, type IO } from "../../src/cli/io.ts";
 import { anonymizer } from "../../src/cli/wrapped.ts";
-import { CREDIT } from "../../src/incident/html.ts";
+import { CREDIT, renderIncidentHtml } from "../../src/incident/html.ts";
 import type { Pack } from "../../src/incident/pack.ts";
 import { runScan } from "../../src/scan.ts";
 import { verifyChain } from "../../src/store/chain.ts";
@@ -140,6 +140,14 @@ describe("incident", () => {
     expect(html).toContain("default-src 'none'");
     expect(html).toContain(`<footer>${CREDIT}</footer>`);
     expect(html.replace(CREDIT, "")).not.toMatch(/<script|<link|<img|<iframe|\b(?:src|href|action)\s*=|url\(|@import/i);
+  });
+
+  test("the page lists findings worst first, with the main step, and names a rule once per event", () => {
+    const p = readPack(first), f = p.findings[0]!;
+    const page = renderIncidentHtml({ ...p, findings: [{ ...f, level: "low", rule_name: "minor" }, f, { ...f, id: "again" }] });
+    expect(page.indexOf("<td>high</td>")).toBeLessThan(page.indexOf("<td>low</td>"));
+    expect(page).toContain("<td>hitcmd https://example.invalid/x</td><td>1</td>");
+    expect(page).toContain("<td>low minor; high hit</td>");
   });
 
   test("a finding id prefix selects its session", async () => {

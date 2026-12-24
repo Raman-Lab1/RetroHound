@@ -2,7 +2,7 @@
 // Same guarantees as src/incident/html.ts: no scripts, fonts or images, no links except the fixed project credit, a CSP that loads nothing, every value
 // masked then escaped by the same h() (attributes too). No whole-page mask pass: a secret pattern run over markup can
 // swallow tags (`token=abc</td></tr>...`), and every value is already masked. Interactivity is <details> and CSS only.
-import { CREDIT, Html, RESULT_NOTE, h, resultHtml } from "../incident/html.ts";
+import { CREDIT, Html, RESULT_NOTE, count, h, resultHtml } from "../incident/html.ts";
 import { LEVELS, type Level } from "../normalize/types.ts";
 import { resultOf } from "../outputs/group.ts";
 import type { FindingGroupRow, Footprint, Seen, SessionNode } from "./types.ts";
@@ -21,7 +21,7 @@ const rank = (l?: Level) => (l ? LEVELS.indexOf(l) : -1);
 const sum = (ns: number[]) => ns.reduce((a, b) => a + b, 0);
 const blk = (n: number) => (n ? `<span class="bad">${h(n)} blocked</span>` : "0 blocked");
 const counts = (events: number, blocked: number, findings: number, worst?: Level) =>
-  `${h(events)} events · ${blk(blocked)} · ${h(findings)} findings ${badge(worst)}`;
+  `${count(events, "event")} · ${blk(blocked)} · ${count(findings, "finding")} ${badge(worst)}`;
 const risky = (mode: string) => /bypass|danger/i.test(mode) || mode.toLowerCase() === "auto";
 
 const CSS = `:root{--bg:#fff;--fg:#1f2328;--mu:#59636e;--bd:#d1d9e0;--sf:#f6f8fa;--ac:#0969da;--bad:#cf222e;--warn:#9a6700;--ok:#1a7f37}
@@ -69,7 +69,7 @@ function activity(a: Footprint["activity"]): string {
 }
 
 const session = (s: SessionNode) => `<details><summary>${id8(s.session_id)} ${h(s.first_ts)} to ${h(s.last_ts)} · `
-  + `${counts(s.events, s.blocked, s.findings, s.worst)} ${s.archived ? badge("archived") : ""} · ${h(s.sub_agents.length)} sub-agents</summary>`
+  + `${counts(s.events, s.blocked, s.findings, s.worst)} ${s.archived ? badge("archived") : ""} · ${count(s.sub_agents.length, "sub-agent")}</summary>`
   + `<p class="mu">details: <code>retrohound show ${h(s.session_id.slice(0, 8))}</code></p>`
   + (s.sub_agents.length ? `<ul>${s.sub_agents.map((x) => `<li>sub-agent ${id8(x.agent_id)} · ${h(x.events)} events · ${blk(x.blocked)}</li>`).join("")}</ul>` : "")
   + "</details>";
@@ -78,10 +78,10 @@ function tree(agents: Footprint["agents"]): string {
   return agents.map((a) => {
     const ps = a.projects;
     const worst = ps.map((p) => p.worst).reduce<Level | undefined>((w, l) => (rank(l) > rank(w) ? l : w), undefined);
-    const projects = ps.map((p) => `<details><summary><b>${h(p.project)}</b> · ${h(p.sessions)} sessions · `
+    const projects = ps.map((p) => `<details><summary><b>${h(p.project)}</b> · ${count(p.sessions, "session")} · `
       + `${counts(p.events, p.blocked, p.findings, p.worst)}</summary>${p.list.map(session).join("")}${p.sessions > p.list.length
         ? `<p class="mu">${h(p.sessions - p.list.length)} more sessions not shown: the page lists the riskiest across the index</p>` : ""}</details>`).join("");
-    return `<details open><summary><b>${h(a.agent)}</b> · ${h(ps.length)} projects · ${h(a.sessions)} sessions · `
+    return `<details open><summary><b>${h(a.agent)}</b> · ${count(ps.length, "project")} · ${count(a.sessions, "session")} · `
       + `${counts(a.events, sum(ps.map((p) => p.blocked)), sum(ps.map((p) => p.findings)), worst)}</summary>${projects || NONE}</details>`;
   }).join("") || NONE;
 }
@@ -137,8 +137,13 @@ export function renderFootprint(d: Footprint): string {
     .map(([k, n]) => `<li>${h(n)} more ${h(k.replace("_", " "))} not shown; use <code>retrohound query</code></li>`).join("");
   const body = [
     `<header><h1>RetroHound footprint</h1><p>What AI coding agents did on this computer, read from their own transcripts.</p><p class="mu">generated ${h(d.generated_at)} · retrohound ${h(d.tool_version)}</p></header>`,
-    section("Can I trust this data?", trust(d.trust)),
     section("Overview", `<div class="g">${tiles.join("")}</div>`),
+    section("Findings", `<p class="mu">One row per agent action, with every rule that fired on it. ${RESULT_NOTE}</p>`
+      + table(["level", "rules", "findings", "first step", "action time", "result (steps and outcomes)", "session", "agent", "project", "message"], d.finding_groups.map(findingRow))),
+    section("What must I rotate?", `<p class="mu">Secrets seen in transcripts, to be replaced with new ones. Shown as fingerprints, never values. A domain listed here was contacted in the same session; that is no proof a secret was sent there.</p>`
+      + table(["fingerprint", "kinds", "sessions", "sub-agents", "projects", "domains contacted in the same sessions", "first seen", "last seen"],
+        d.secrets.map((s) => [s.fingerprint, s.kinds.join(", ") || "secret", s.sessions, s.sub_agents, s.projects.join(", ") || "-",
+          s.domains.join(", ") || "none", s.first_ts, s.last_ts]))),
     section("Activity per day", activity(d.activity)),
     section("Where did agents work?", `<p class="mu">Open a project to see its sessions. The blocked counts on this page include interrupted steps.</p>` + tree(d.agents)),
     section("What could they reach?", `<p class="mu">MCP servers, hooks, skills and plugins the transcripts show in use.</p>` + seen("MCP servers", d.tools.mcp_servers) + seen("Hooks", d.tools.hooks)
@@ -148,16 +153,11 @@ export function renderFootprint(d: Footprint): string {
     section("Who did they contact?", table(["#", "domain", "share", "events", "sessions", "blocked", "% sub-agent", "first seen", "last seen"],
       d.domains.map((x, i) => [i + 1, x.name, raw(`<div class="bw"><div class="bar" style="width:${Math.round((x.events / dmax) * 100)}%"></div></div>`),
         x.events, x.sessions, x.blocked, pct(x.sub_agent, x.events), x.first_ts, x.last_ts]))),
-    section("What must I rotate?", `<p class="mu">Secrets seen in transcripts, to be replaced with new ones. Shown as fingerprints, never values. A domain listed here was contacted in the same session; that is no proof a secret was sent there.</p>`
-      + table(["fingerprint", "kinds", "sessions", "sub-agents", "projects", "domains contacted in the same sessions", "first seen", "last seen"],
-        d.secrets.map((s) => [s.fingerprint, s.kinds.join(", ") || "secret", s.sessions, s.sub_agents, s.projects.join(", ") || "-",
-          s.domains.join(", ") || "none", s.first_ts, s.last_ts]))),
-    section("How often were guard rails off?", `<p class="mu">Events per permission mode. <span class="bad">Red</span>: the agent could act with few or no approval questions.</p>` + table(["permission mode", "events", "sessions", "sub-agent events"],
-      d.modes.map((m) => [risky(m.mode) ? raw(`<span class="bad">${h(m.mode)}</span>`) : m.mode, m.events, m.sessions, m.sub_agent]))),
+    section("Permission modes used", `<p class="mu">How many events ran in each mode. <span class="bad">Red</span>: the agent could act with few or no approval questions.</p>` + table(["permission mode", "events", "sessions", "sub-agent events"],
+      d.modes.map((m) => [risky(m.mode) ? raw(`<span class="bad">${h(m.mode)}</span>`) : m.mode === "-" ? "not recorded" : m.mode, m.events, m.sessions, m.sub_agent]))),
     section("What was blocked?", `<p class="mu">Steps stopped by a rule, a safety check or the user. Interrupted steps are counted here too, though they may have run in part.</p><h3>Blocked by kind</h3>${table(["kind", "count"], d.blocked.kinds.map((k) => [k.name, k.count]))}`
       + `<h3>Blocked by category</h3>${table(["category", "count"], d.blocked.categories.map((k) => [k.name, k.count]))}`),
-    section("Findings", `<p class="mu">One row per agent action, with every rule that fired on it. ${RESULT_NOTE}</p>`
-      + table(["level", "rules", "findings", "first step", "action time", "result (steps and outcomes)", "session", "agent", "project", "message"], d.finding_groups.map(findingRow))),
+    section("Can I trust this data?", trust(d.trust)),
     `<footer>${more ? `<ul>${more}</ul>` : ""}<p>Built offline from the local index. Nothing on this page was fetched or sent.</p>${CREDIT}</footer>`,
   ].join("\n");
   const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">`;

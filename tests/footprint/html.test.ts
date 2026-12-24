@@ -88,6 +88,9 @@ describe("renderFootprint", () => {
     expect(html).toContain(`<div class="t hot"><b>1</b>critical findings</div>`);
     expect(html).toContain("<code>retrohound show 0123abcd</code>");
     expect(html).toContain("domains contacted in the same sessions");
+    const at = ["Overview", "Findings", "What must I rotate?", "Can I trust this data?"].map((t) => html.indexOf(`<h2>${t}</h2>`));
+    expect(at).toEqual([...at].sort((a, b) => a - b)); // what to act on comes first
+    expect(at[0]).toBeGreaterThan(0);
     expect(html).toContain(`<span class="bad">bypassPermissions</span>`);
     expect(html).toContain(`<span class="bad">auto</span>`);
     expect(html).toContain("4 more finding groups not shown; use <code>retrohound query</code>");
