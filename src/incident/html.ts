@@ -15,6 +15,7 @@ export const CREDIT = '<p><a href="https://github.com/Raman-Lab1/RetroHound" rel
 export class Html { constructor(readonly s: string) {} } // a table cell already built from h()-escaped parts
 // Coloured by what got through, in class names both pages style; the words alone already say it.
 const RISK: Record<Result, string> = { ran: "bad", "partly blocked": "warn", "partly failed": "warn", unknown: "warn", failed: "mu", blocked: "ok" };
+const whole = (s: string) => new Html(`<span>${h(s)}</span>`); // a short word that a narrow column must not break
 export const resultHtml = (r: Result) => `<span class="${RISK[r]}">${h(r)}</span>`;
 export const RESULT_NOTE = "<b>Result</b>: <b>ran</b>, every step went through; <b>failed</b>, every step ended in an error; <b>blocked</b>, every step was "
   + "stopped before it ran; <b>partly blocked</b> or <b>partly failed</b>, only some steps were, so others may have gone through; <b>unknown</b>, a step "
@@ -29,7 +30,7 @@ const agent = (id?: string) => (id ? `sub:${id.slice(0, 8)}` : "main");
 const CSS = `body{margin:24px;font:14px/1.4 system-ui,sans-serif;color:#1b1f24;background:#fff}
 h2{font-size:15px;margin:22px 0 6px}table{border-collapse:collapse;width:100%}
 th,td{border:1px solid #d0d7de;padding:3px 6px;text-align:left;vertical-align:top;overflow-wrap:anywhere}th{background:#f6f8fa;white-space:nowrap}
-.mu{color:#59636e}.bad{color:#cf222e;font-weight:600}.warn{color:#9a6700}.ok{color:#1a7f37}`;
+td span{white-space:nowrap}.mu{color:#59636e}.bad{color:#cf222e;font-weight:600}.warn{color:#9a6700}.ok{color:#1a7f37}`;
 
 export function renderIncidentHtml(p: Pack): string {
   const o = p.counts.outcomes;
@@ -52,7 +53,7 @@ export function renderIncidentHtml(p: Pack): string {
     section("Sessions", table(["session", "agent", "project", "first", "last", "events", "archived"], p.sessions.map((s) =>
       [s.session_id, s.agent, s.project_path, s.first_ts, s.last_ts, s.event_count, s.archived ? "yes: transcript gone, kept by the index" : "no"]))),
     section("Findings", table(["level", "result", "rule", "time", "session", "message", "command, URL or file", "events"], worstFirst.map((f) =>
-      [f.level, new Html(resultHtml(f.result)), f.rule_name ?? f.rule_id, f.ts, f.session_id.slice(0, 8), f.message, action(f) ?? "-", f.event_ids.length])), `What the detection rules flagged, worst first, and what happened to it. The command, URL or file is that of the finding's last step, cut at 200 characters; the timeline has all steps. ${RESULT_NOTE}`),
+      [whole(f.level), new Html(resultHtml(f.result)), f.rule_name ?? f.rule_id, f.ts, whole(f.session_id.slice(0, 8)), f.message, action(f) ?? "-", f.event_ids.length])), `What the detection rules flagged, worst first, and what happened to it. The command, URL or file is that of the finding's last step, cut at 200 characters; the timeline has all steps. ${RESULT_NOTE}`),
     section("Rotate these secrets (fingerprints, not values)", table(["fingerprint", "kinds", "sessions"], p.rotate.map((r) =>
       [r.fingerprint, r.kinds.join(", ") || "secret", r.sessions])),
       "Secrets seen in these sessions. The same fingerprint means the same secret; the value itself is never shown."),

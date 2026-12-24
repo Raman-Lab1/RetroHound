@@ -106,7 +106,7 @@ describe("incident", () => {
     expect(p.timeline.find((e) => e.outcome === "blocked")?.denial_kind).toBe("permission-rule");
     expect(p.sub_agents[0]!.sub_agents.map((a) => [a.agent_id, a.parent_tool_use_id, a.events])).toEqual([["a1", "t3", 1]]);
     expect(p.findings.map((f) => [f.rule_name, f.level, f.result, f.session_id])).toEqual([["hit", "high", "blocked", A]]);
-    expect(readFileSync(join(first, "index.html"), "utf8")).toContain(`<td>high</td><td><span class="ok">blocked</span></td><td>hit</td>`);
+    expect(readFileSync(join(first, "index.html"), "utf8")).toContain(`<td><span>high</span></td><td><span class="ok">blocked</span></td><td>hit</td>`);
     expect(p.rules).toEqual([expect.objectContaining({ name: "hit", file_sha256: createHash("sha256").update(HIT).digest("hex") })]);
     expect(p.rotate.map((r) => [r.kinds, r.sessions])).toEqual([[["aws_access_key"], 1]]);
     expect(p.rotate[0]!.fingerprint).toMatch(/^[0-9a-f]{16}$/);
@@ -145,7 +145,7 @@ describe("incident", () => {
   test("the page lists findings worst first, with the main step, and names a rule once per event", () => {
     const p = readPack(first), f = p.findings[0]!;
     const page = renderIncidentHtml({ ...p, findings: [{ ...f, level: "low", rule_name: "minor" }, f, { ...f, id: "again" }] });
-    expect(page.indexOf("<td>high</td>")).toBeLessThan(page.indexOf("<td>low</td>"));
+    expect(page.indexOf("<span>high</span>")).toBeLessThan(page.indexOf("<span>low</span>"));
     expect(page).toContain("<td>hitcmd https://example.invalid/x</td><td>1</td>");
     expect(page).toContain("<td>low minor; high hit</td>");
   });
