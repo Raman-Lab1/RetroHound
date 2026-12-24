@@ -5,6 +5,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Ignore quoted read examples in GitHub PR merge descriptions.
+
 - Distinguish plain comments and PR descriptions from credential reads.
 
 - Keep literal Python heredoc examples out of shell secret reads.

@@ -33,3 +33,11 @@ test("plain comments and literal PR descriptions are not reads", () => {
   for (const line of ["cat .env # notes", "git status # docs\ncat .env",
     "gh pr create --body 'notes'; cat .env", 'gh pr create --body "$(cat .env)"']) checkRead(line, true);
 });
+
+test("a merge description mentioning a gh read is not fetched content", () => {
+  const hit = (s: string) => matches("untrusted_content_received", s);
+  expect(hit("gh pr merge 42")).toBe(false);
+  expect(hit("gh pr merge 42 --body 'See gh pr view 42'")).toBe(false);
+  expect(hit("gh pr merge 42 --body 'See notes'; gh pr view 42")).toBe(true);
+  expect(hit('gh pr merge 42 --body "$(gh pr view 42)"')).toBe(true);
+});

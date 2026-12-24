@@ -49,6 +49,7 @@ detection:
   selection_mcp:
     category: mcp
   selection_gh:
+    literal_shell_text: false
     category: process_creation
     command_line|re|i: '(?:^|[\s;&|(`])gh\s{1,5}(?:(?:issue|pr)\s{1,5}(?:view|list|diff)|(?:repo|release)\s{1,5}view|api\s{1,5}[^\s;&|]{0,200}(?:issues|pulls|comments|discussions|readme|contents))\b'
   filter_failed:
