@@ -2,6 +2,7 @@
 // no finding is changed or dropped, and every input id is in exactly one group.
 import { compareEvents } from "../engine/correlate.ts";
 import type { Row } from "../engine/modifiers.ts";
+import { mask } from "../normalize/mask.ts";
 import { LEVELS, type AgentEvent, type Finding, type Level, type Outcome } from "../normalize/types.ts";
 
 export type FindingGroup = {
@@ -87,6 +88,14 @@ export function groupFindings(findings: Input[]): FindingGroup[] {
   return [...buckets.values()].map((fs) => toGroup(fs, outcomeOf)).sort((a, b) =>
     rank(b.level) - rank(a.level) || time(b.last_ts) - time(a.last_ts) || asc(a.id, b.id) || asc(a.finding_ids[0]!, b.finding_ids[0]!));
 }
+
+/** What a step did, on one line: its command, URL or file, cut at `max`. Masked before the cut, since half a secret no
+ * longer looks like one. */
+export function actionOf(e: { command_line?: string | null; url?: string | null; target_path?: string | null }, max: number): string | undefined {
+  const s = mask((e.command_line ?? e.url ?? e.target_path ?? "").slice(0, ACTION_READ)).replace(/\s+/g, " ").trim();
+  return s.length > max ? `${s.slice(0, max).replace(/[\uD800-\uDBFF]$/, "")}...` : s || undefined; // never half an emoji
+}
+export const ACTION_READ = 2000; // characters looked at, so a huge command costs nothing
 
 export type Outcomes = FindingGroup["outcomes"];
 /** What happened, in plain words. "blocked" only when every step was: one step that got through must never hide. */

@@ -19,7 +19,7 @@ const badge = (l?: string) => (l ? `<span class="b ${h(l)}">${h(l)}</span>` : ""
 const pct = (n: number, of: number) => `${of ? Math.round((n / of) * 100) : 0}%`;
 const rank = (l?: Level) => (l ? LEVELS.indexOf(l) : -1);
 const sum = (ns: number[]) => ns.reduce((a, b) => a + b, 0);
-const blk = (n: number) => (n ? `<span class="bad">${h(n)} blocked</span>` : "0 blocked");
+const blk = (n: number) => (n ? `<span class="ok">${h(n)} blocked</span>` : "0 blocked");
 const counts = (events: number, blocked: number, findings: number, worst?: Level) =>
   `${count(events, "event")} · ${blk(blocked)} · ${count(findings, "finding")} ${badge(worst)}`;
 const risky = (mode: string) => /bypass|danger/i.test(mode) || mode.toLowerCase() === "auto";
@@ -37,7 +37,7 @@ th,td{border:1px solid var(--bd);padding:3px 6px;text-align:left;vertical-align:
 .b,td code{white-space:nowrap}.b{display:inline-block;padding:0 6px;border-radius:9px;font-size:12px;color:var(--bg);background:var(--mu)}
 .b.critical,.b.high{background:var(--bad)}.b.medium{background:var(--warn)}
 details details{margin-left:18px}summary{cursor:pointer;padding:2px 0}
-svg.a{display:block;width:100%;height:64px;background:var(--sf)}svg.a rect{fill:var(--ac)}svg.a .x{fill:var(--bad)}svg.a .f{fill:var(--warn)}
+svg.a{display:block;width:100%;height:64px;background:var(--sf)}svg.a rect{fill:var(--ac)}svg.a .x{fill:var(--ok)}svg.a .f{fill:var(--warn)}
 .bw{width:120px;background:var(--sf)}.bar{height:10px;background:var(--ac)}code{font:12px ui-monospace,monospace}footer{margin-top:32px;color:var(--mu)}`;
 
 function trust(t: Footprint["trust"]): string {
@@ -53,7 +53,7 @@ function trust(t: Footprint["trust"]): string {
     + `<li>events from ${h(t.first_ts ?? "-")} to ${h(t.last_ts ?? "-")}</li></ul>`;
 }
 
-// One bar per day with events, height scaled to the busiest day; red overlay for blocked, a top mark for findings.
+// One bar per day with events, height scaled to the busiest day; green overlay for blocked, a top mark for findings.
 // The viewBox is at least 30 days wide so a short history stays thin bars instead of one stretched block.
 function activity(a: Footprint["activity"]): string {
   if (!a.length) return NONE;
@@ -65,7 +65,7 @@ function activity(a: Footprint["activity"]): string {
     + (x.findings ? `<rect class="f" x="${i}" y="0" width=".8" height="3"/>` : "") + "</g>").join("");
   return `<svg class="a" viewBox="0 0 ${Math.max(30, a.length)} 45" preserveAspectRatio="none" role="img" aria-label="events per day">${bars}</svg>`
     + `<p class="mu">${h(a[0]!.day)} to ${h(a[a.length - 1]!.day)} · ${h(a.length)} days with events · busiest ${h(max)} events · `
-    + `<span class="bad">red</span>: blocked or interrupted · <span class="warn">top mark</span>: findings</p>`;
+    + `<span class="ok">green lower part</span>: blocked or interrupted · <span class="warn">top mark</span>: findings</p>`;
 }
 
 const session = (s: SessionNode) => `<details><summary>${id8(s.session_id)} ${h(s.first_ts)} to ${h(s.last_ts)} · `
@@ -123,7 +123,7 @@ const steps = (g: FindingGroupRow) => (g.steps
   ? `${g.steps} step${g.steps === 1 ? "" : "s"}: ${Object.entries(g.outcomes).map(([o, n]) => `${n} ${o}`).join(", ")}` : "no steps recorded");
 const happened = (g: FindingGroupRow) => raw(`${resultHtml(resultOf(g.outcomes))} (${h(steps(g))})`);
 const findingRow = (g: FindingGroupRow) => [raw(badge(g.level)), g.rules.join(", "), g.findings, g.first_ts, g.last_ts, happened(g),
-  raw(id8(g.session_id)), g.agent_id ? raw(`sub-agent ${id8(g.agent_id)}`) : "main", g.project, g.message];
+  raw(id8(g.session_id)), g.agent_id ? raw(`sub-agent ${id8(g.agent_id)}`) : "main", g.project, g.message, g.action ?? "-"];
 
 export function renderFootprint(d: Footprint): string {
   const T = d.totals;
@@ -138,8 +138,8 @@ export function renderFootprint(d: Footprint): string {
   const body = [
     `<header><h1>RetroHound footprint</h1><p>What AI coding agents did on this computer, read from their own transcripts.</p><p class="mu">generated ${h(d.generated_at)} · retrohound ${h(d.tool_version)}</p></header>`,
     section("Overview", `<div class="g">${tiles.join("")}</div>`),
-    section("Findings", `<p class="mu">One row per agent action, with every rule that fired on it. ${RESULT_NOTE}</p>`
-      + table(["level", "rules", "findings", "first step", "action time", "result (steps and outcomes)", "session", "agent", "project", "message"], d.finding_groups.map(findingRow))),
+    section("Findings", `<p class="mu">One row per agent action, with every rule that fired on it. The command, URL or file is cut at 200 characters. ${RESULT_NOTE}</p>`
+      + table(["level", "rules", "findings", "first step", "action time", "result (steps and outcomes)", "session", "agent", "project", "message", "command, URL or file"], d.finding_groups.map(findingRow))),
     section("What must I rotate?", `<p class="mu">Secrets seen in transcripts, to be replaced with new ones. Shown as fingerprints, never values. A domain listed here was contacted in the same session; that is no proof a secret was sent there.</p>`
       + table(["fingerprint", "kinds", "sessions", "sub-agents", "projects", "domains contacted in the same sessions", "first seen", "last seen"],
         d.secrets.map((s) => [s.fingerprint, s.kinds.join(", ") || "secret", s.sessions, s.sub_agents, s.projects.join(", ") || "-",

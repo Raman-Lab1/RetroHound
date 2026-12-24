@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { AgentEvent, Finding } from "../../src/normalize/types.ts";
-import { groupFindings, outcomesOf, resultOf, stepIds } from "../../src/outputs/group.ts";
+import { actionOf, groupFindings, outcomesOf, resultOf, stepIds } from "../../src/outputs/group.ts";
 import { toJson } from "../../src/outputs/json.ts";
 import type { ScanReport } from "../../src/outputs/report.ts";
 
@@ -67,6 +67,15 @@ describe("groupFindings", () => {
 test("stepIds numbers the steps by time, not by their order in events[]", () => {
   const read = ev("read", 1, { agent_id: "a1" }), send = ev("send", 3);
   expect([stepIds([send, read]), stepIds([read, send]), stepIds([send, send]), stepIds([])]).toEqual([["read", "send"], ["read", "send"], ["send"], []]);
+});
+
+test("actionOf: one line, masked before it is cut, command first; nothing to show is undefined", () => {
+  const key = "AKIA" + "ABCDEFGHIJKLMNOP"; // placeholder in the AWS key shape
+  expect(actionOf({ command_line: `echo ${key}` }, 12)).not.toContain("AKIAAB"); // the cut falls inside the key
+  expect(actionOf({ command_line: "a\n  b", url: "https://example.invalid" }, 10)).toBe("a b");
+  expect(actionOf({ command_line: null, url: null, target_path: "x".repeat(50_000) }, 10)).toBe("xxxxxxxxxx...");
+  expect(actionOf({ command_line: "abc\u{1F600}" }, 4)).toBe("abc..."); // no half emoji
+  expect(actionOf({}, 10)).toBeUndefined();
 });
 
 test("resultOf says blocked only when every step was, and never guesses a missing result", () => {

@@ -74,6 +74,7 @@ export type FindingGroupRow = Pick<FindingGroup, "level" | "outcomes" | "first_t
   steps: number; // distinct events; `outcomes` counts them
   project: string; // of the action's session
   message: string; // the distinct messages of its rules, in the order of `rules`
+  action?: string; // the action's command, URL or file, on one line and cut
 };
 
 /** One thing an agent's config files set up, read when the report is built (src/footprint/config-*.ts), never stored. */

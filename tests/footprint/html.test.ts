@@ -102,7 +102,7 @@ describe("renderFootprint", () => {
     const d = sample();
     d.finding_groups[0]!.message = "login with token=abc";
     const page = renderFootprint(d);
-    expect(page).toContain("token=abc</td></tr>");
+    expect(page).toContain("token=abc</td><td>-</td></tr>");
     expect(page).toContain(`<span class="b low">low</span>`); // the next row's badge is still markup
   });
 
@@ -120,7 +120,19 @@ describe("renderFootprint", () => {
     expect(cell({ blocked: 1 })).toContain(`<span class="ok">blocked</span> (1 step: 1 blocked)`);
     expect(cell({ error: 1 })).toContain(`<span class="mu">failed</span> (1 step: 1 error)`);
     expect(cell({}, 0)).toContain(`<span class="warn">unknown</span> (no steps recorded)`);
+    expect(html).toContain(`<span class="ok">2 blocked</span>`); // blocked has one colour on the whole page, and it is not red
+    expect(html).not.toMatch(/class="bad">[^<]*blocked/);
+    expect(html).toContain("svg.a .x{fill:var(--ok)}");
     expect(html).toContain("<b>unknown</b>, a step was interrupted or has no recorded result, so it may have run.");
+  });
+
+  test("a finding shows its command, masked and escaped, or a dash", () => {
+    const d = sample();
+    d.finding_groups[0]!.action = `echo ${KEY} ${EVIL}`;
+    const page = renderFootprint(d);
+    expect(page).toContain("…[masked] &lt;/details&gt;&lt;script&gt;alert(1)&lt;/script&gt;</td></tr>");
+    expect(page).not.toContain(KEY);
+    expect(page).toContain("<td>ok</td><td>-</td></tr>");
   });
 
   test("a project whose sessions fell outside the cap says so", () => {

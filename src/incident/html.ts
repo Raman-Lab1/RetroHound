@@ -4,7 +4,7 @@
 // can swallow tags (`token=abc</td></tr>...`), and every value is already masked.
 import { mask } from "../normalize/mask.ts";
 import { LEVELS, type Level } from "../normalize/types.ts";
-import type { Result } from "../outputs/group.ts";
+import { actionOf, type Result } from "../outputs/group.ts";
 import type { Pack } from "./pack.ts";
 
 const ESC: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -37,8 +37,9 @@ export function renderIncidentHtml(p: Pack): string {
   for (const f of p.findings) for (const id of f.event_ids) marks.set(id, [...new Set([...(marks.get(id) ?? []), `${f.level} ${f.rule_name ?? f.rule_id}`])]);
   const rank = (l: string) => LEVELS.indexOf(l as Level);
   const worstFirst = [...p.findings].sort((a, b) => rank(b.level) - rank(a.level)); // stable: time order within a level
-  const detail = (e?: Pack["timeline"][number]) => e?.command_line ?? e?.url ?? e?.target_path;
-  const step = new Map(p.timeline.map((e) => [e.id, detail(e)]));
+  const detail = (e: Pack["timeline"][number]) => e.command_line ?? e.url ?? e.target_path;
+  const at = new Map(p.timeline.map((e, i) => [e.id, i]));
+  const action = (f: Pack["findings"][number]) => actionOf(p.timeline[f.event_ids.reduce((n, id) => Math.max(n, at.get(id) ?? -1), -1)] ?? {}, 200);
   const did = (c: typeof o) => [c.blocked, c.success, c.error, c.unknown];
   const agentRows = p.sub_agents.flatMap((t) => [
     [t.session_id.slice(0, 8), "main", "", t.main.events, ...did(t.main.outcomes), t.main.first_ts, t.main.last_ts],
@@ -50,8 +51,8 @@ export function renderIncidentHtml(p: Pack): string {
     `<p>${count(p.counts.events, "event")} (${h(p.counts.sub_agent_events)} from sub-agents) · ${h(o.blocked)} blocked or interrupted · ${h(o.success)} succeeded · ${h(o.error)} failed · ${h(o.unknown)} without a result · ${count(p.counts.findings, "finding")} · ${count(p.rotate.length, "secret")} to rotate</p>`,
     section("Sessions", table(["session", "agent", "project", "first", "last", "events", "archived"], p.sessions.map((s) =>
       [s.session_id, s.agent, s.project_path, s.first_ts, s.last_ts, s.event_count, s.archived ? "yes: transcript gone, kept by the index" : "no"]))),
-    section("Findings", table(["level", "result", "rule", "time", "session", "message", "command, file or URL", "events"], worstFirst.map((f) =>
-      [f.level, new Html(resultHtml(f.result)), f.rule_name ?? f.rule_id, f.ts, f.session_id.slice(0, 8), f.message, step.get(f.event_ids[0] ?? "")?.slice(0, 200) ?? "-", f.event_ids.length])), `What the detection rules flagged, worst first, and what happened to it. The command, file or URL is the finding's main step, cut at 200 characters; the timeline has all steps. ${RESULT_NOTE}`),
+    section("Findings", table(["level", "result", "rule", "time", "session", "message", "command, URL or file", "events"], worstFirst.map((f) =>
+      [f.level, new Html(resultHtml(f.result)), f.rule_name ?? f.rule_id, f.ts, f.session_id.slice(0, 8), f.message, action(f) ?? "-", f.event_ids.length])), `What the detection rules flagged, worst first, and what happened to it. The command, URL or file is that of the finding's last step, cut at 200 characters; the timeline has all steps. ${RESULT_NOTE}`),
     section("Rotate these secrets (fingerprints, not values)", table(["fingerprint", "kinds", "sessions"], p.rotate.map((r) =>
       [r.fingerprint, r.kinds.join(", ") || "secret", r.sessions])),
       "Secrets seen in these sessions. The same fingerprint means the same secret; the value itself is never shown."),
