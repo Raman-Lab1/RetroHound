@@ -4,7 +4,7 @@
 import { createHash } from "node:crypto";
 import { basename, dirname, resolve } from "node:path";
 import { COLLECTORS, type Collector } from "./collectors/index.ts";
-import { evaluate, type Match } from "./engine/evaluate.ts";
+import { crossSession, evaluateSession, evaluateSteps, type Match, type Step } from "./engine/evaluate.ts";
 import { coldStartCutoff, FIRST_SEEN_FIELDS, firstSeenOf, setFirstSeen, type FirstSeen } from "./engine/first-seen.ts";
 import { snapshotConfig } from "./footprint/snapshot.ts";
 import { type Rejection, type Rule } from "./engine/load.ts";
@@ -14,6 +14,7 @@ import { toStored } from "./normalize/stored.ts";
 import { LEVELS, type Finding, type Level, type ParsedFile, type RawEvent } from "./normalize/types.ts";
 import type { BlockedBreakdown, ReportRule, ScanReport } from "./outputs/report.ts";
 import { findingId, openReadOnly, openStore, reportKey, type Store } from "./store/index.ts";
+import type { StepHit } from "./store/steps.ts";
 import { indexFiles } from "./store/indexer.ts";
 import { applyIgnore, loadIgnore, type Ignore } from "./suppress.ts";
 
@@ -158,8 +159,10 @@ async function scanMemory(jobs: Job[], rules: Rule[]): Promise<View> {
     for (const [id, events] of await collect([...groupPaths(c, paths).values()], parse)) all.set(id, [...events.values()]);
   }
   // Every agent is parsed before any evaluates: first-seen compares across all of them.
-  const findings = withFirstSeen(rules, () => firstSeenOf([...all.values()].flat()), () =>
-    [...all.values()].flatMap((events) => evaluate(rules, events).map(toFinding)));
+  const findings = withFirstSeen(rules, () => firstSeenOf([...all.values()].flat()), () => {
+    const done = [...all.values()].map((events) => evaluateSession(rules, events));
+    return [...done.flatMap((d) => d.matches), ...evaluateSteps(rules, done.flatMap((d) => d.steps))].map(toFinding);
+  });
   const stats = (ids: string[]) => {
     const events = ids.flatMap((id) => all.get(id) ?? []);
     return { blocked: events.filter((e) => e.outcome === "blocked").length, subagent: events.filter((e) => e.agent_id).length };
@@ -200,9 +203,9 @@ async function scanIndexed(jobs: Job[], store: Store, rules: Rule[], hash: strin
   }
   if (dirty.some((d) => d.full)) store.repairSessions();
   // Every agent is indexed before any evaluates, so the first-seen query sees all of this scan's events (ADR 0016).
-  withFirstSeen(rules, () => store.firstSeen(coldStartCutoff(store.listSessions().map((s) => s.first_ts))), () => {
-    for (const { c, sessions, full } of dirty) evaluateAgent(c, store, rules, sessions, full);
-  });
+  const projects = withFirstSeen(rules, () => store.firstSeen(coldStartCutoff(store.listSessions().map((s) => s.first_ts))), () =>
+    dirty.flatMap(({ c, sessions, full }) => evaluateAgent(c, store, rules, sessions, full)));
+  joinSessions(store, rules, [...new Set(projects)]);
   const events = store.listSessions().reduce((n, s) => n + s.event_count, 0);
   store.recordRuleRun({ rule_set_hash: hash, started_at: started, finished_at: new Date().toISOString(), events, findings: store.listFindings().length,
     scope: jobs.map(scopeOf) });
@@ -242,19 +245,36 @@ async function indexAgent(c: Collector, store: Store, paths: string[], full: boo
   return { index, sessions };
 }
 
-function evaluateAgent(c: Collector, store: Store, rules: Rule[], sessions: Sessions, full: boolean): void {
+const toHit = (s: Step<RawEvent>): StepHit => ({ rule_id: s.rule.id, at: s.at, events: s.events });
+
+/** The rules that need all sessions of a project, over the step hits of the given ones; unchanged sessions have theirs
+ * in the index. */
+function joinSessions(store: Store, rules: Rule[], projects: string[]): void {
+  const cross = rules.filter(crossSession);
+  if (!cross.length || !projects.length) return;
+  const byId = new Map(rules.map((r) => [mask(r.id), r]));
+  store.joinProjects(cross.map((r) => r.id), projects, (hits) => evaluateSteps(rules, hits.flatMap((h) => {
+    const rule = byId.get(h.rule_id);
+    return rule ? [{ rule, at: h.at, events: h.events }] : []; // a step of an older rule set, in a scope not scanned since
+  })).map((m) => toFinding(m as Match<RawEvent>)));
+}
+
+/** Evaluates each session alone and stores the result. Returns the projects whose sessions must be joined again. */
+function evaluateAgent(c: Collector, store: Store, rules: Rule[], sessions: Sessions, full: boolean): string[] {
   // A split session with a file gone: the remaining files are a partial view, so add the rows of the gone files (ids the
   // raw parse lacks), or replaceFindings would drop findings only the whole session showed (0008).
   const whole = ([id, events]: [string, Map<string, RawEvent>]): RawEvent[] =>
     [...events.values(), ...(store.goneEvents(id).filter((e) => !events.has(e.id)) as RawEvent[])];
-  const findings = [...sessions].flatMap((s) => evaluate(rules, whole(s)).map(toFinding));
-  store.replaceFindings([...sessions.keys()], findings);
+  const done = [...sessions].map((s) => evaluateSession(rules, whole(s)));
+  const projects = store.replaceFindings([...sessions.keys()], done.flatMap((d) => d.matches.map(toFinding)), done.flatMap((d) => d.steps.map(toHit)));
   if (full) {
     // Sessions whose transcripts are gone can only be re-read from masked rows (0006, 0008): keep their old evidence.
     for (const s of store.listSessions().filter((s) => s.agent === c.agent && s.archived)) {
-      store.insertFindings(evaluate(rules, store.sessionEvents(s.session_id)).map((m) => toFinding(m as Match<RawEvent>)));
+      const { matches, steps } = evaluateSession(rules, store.sessionEvents(s.session_id) as RawEvent[]);
+      projects.push(...store.insertFindings(matches.map(toFinding), steps.map(toHit)));
     }
   }
+  return projects;
 }
 
 export const reportRule = (r: Rule): ReportRule => ({

@@ -11,6 +11,7 @@ import type { AgentEvent, Finding, RawEvent } from "../normalize/types.ts";
 import { chainWriter, sessionsFromEvents } from "./chain.ts";
 import { migrate, schemaProblem } from "./schema.ts";
 import { open, type Db, type Row, type SqlValue } from "./sqlite.ts";
+import { stepHits, type StepHit } from "./steps.ts";
 
 export type FileRecord = { path: string; size: number; mtime: number; parser_version: string; sha256: string };
 export type FileRow = FileRecord & { first_seen: string; last_seen: string; gone_at: string | null };
@@ -189,6 +190,7 @@ export function openStore(path: string = defaultDbPath()) {
 
   // Every write to files_indexed, events and findings returns its rows to `chain` (ADR 0015).
   const chain = chainWriter(db);
+  const steps = stepHits(db, rowToEvent);
   const q = {
     getFile: db.prepare("SELECT * FROM files_indexed WHERE path = ?"),
     listFiles: db.prepare("SELECT * FROM files_indexed ORDER BY path"),
@@ -221,6 +223,9 @@ export function openStore(path: string = defaultDbPath()) {
       VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET level = excluded.level, message = excluded.message
       WHERE (findings.level, findings.message) IS NOT (excluded.level, excluded.message) RETURNING *`),
     deleteFindings: db.prepare("DELETE FROM findings WHERE session_id = ? RETURNING *"),
+    deleteProjectFindings: db.prepare(`DELETE FROM findings WHERE rule_id IN (SELECT value FROM json_each(?)) AND EXISTS
+      (SELECT 1 FROM json_each(findings.events) e WHERE json_extract(e.value, '$.project_path') IN (SELECT value FROM json_each(?)))
+      RETURNING *`),
     eventStats: db.prepare(`SELECT coalesce(sum(outcome = 'blocked'), 0) AS blocked,
         coalesce(sum(agent_id IS NOT NULL), 0) AS subagent FROM events
       WHERE (? IS NULL OR session_id IN (SELECT value FROM json_each(?)))`), // plain ? twice: Node 22.13 can't bind ?NNN
@@ -366,17 +371,39 @@ export function openStore(path: string = defaultDbPath()) {
 
     listSessions: (): SessionRow[] => q.listSessions.all().map(rowToSession),
 
-    /** Masks and stores findings in one transaction. Events go through toStored: a RawEvent type-checks as AgentEvent. */
-    insertFindings(findings: Finding[]): void {
-      transaction(() => writeFindings(findings));
+    /** Masks and stores findings in one transaction. Events go through toStored: a RawEvent type-checks as AgentEvent.
+     * Returns the projects `hits` are in, for joinProjects. */
+    insertFindings(findings: Finding[], hits: StepHit[] = []): string[] {
+      return transaction(() => {
+        writeFindings(findings);
+        return steps.write(hits);
+      });
     },
 
     /** Swaps the stored findings of `sessionIds` for `findings`, atomically: a re-evaluation from raw text is the
-     * authority for its sessions, so a rule that no longer fires must not linger. */
-    replaceFindings(sessionIds: string[], findings: Finding[]): void {
-      transaction(() => {
-        for (const id of sessionIds) chain.append("findings", "delete", q.deleteFindings.all(mask(id)));
+     * authority for its sessions, so a rule that no longer fires must not linger. The same for their step hits. This also
+     * drops the cross-session findings kept under these sessions: pass the returned projects, those with a hit before or
+     * now, to joinProjects. */
+    replaceFindings(sessionIds: string[], findings: Finding[], hits: StepHit[] = []): string[] {
+      return transaction(() => {
+        const before = sessionIds.flatMap((id) => {
+          chain.append("findings", "delete", q.deleteFindings.all(mask(id)));
+          return steps.remove(id);
+        });
         writeFindings(findings);
+        return [...before, ...steps.write(hits)];
+      });
+    },
+
+    /** Replaces what the cross-session rules `ruleIds` found in `projects` with what `join` makes of all their step hits,
+     * whichever session or agent they came from. One transaction, so of two scans the later one joins the hits of both. */
+    joinProjects(ruleIds: string[], projects: string[], join: (hits: StepHit[]) => Finding[]): void {
+      transaction(() => {
+        const old = q.deleteProjectFindings.all(JSON.stringify(ruleIds.map(mask)), JSON.stringify(projects));
+        chain.append("findings", "delete", old);
+        // A step may hold events of a second directory: its finding goes with either project, so both are joined again.
+        const paths = old.flatMap((r) => rowToFinding(r).events.map((e) => e.project_path ?? ""));
+        writeFindings(join(steps.read([...new Set([...projects, ...paths])])));
       });
     },
 

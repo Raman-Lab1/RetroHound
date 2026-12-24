@@ -34,6 +34,7 @@ and a pointer (`raw_ref`: file and line) back to the source. Several detections 
   holds. A session is re-evaluated when one of its files changed, or every session of a scope (agent plus root) when
   the rule-set hash differs from that scope's last run (amended 2026-11-13: per scope since schema migration 5, so a
   scan of one agent no longer marks another current); other sessions' findings are read back from the database. Memory holds one session's events.
+  Rules grouped by `project_path` are the exception: they join the step hits of all sessions of a project (0004).
 - Sessions whose files are gone (0008) are re-evaluated from masked rows only, on a rule-set change, and only add
   findings.
 
