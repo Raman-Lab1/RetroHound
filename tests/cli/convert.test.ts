@@ -22,8 +22,8 @@ const EV: Required<RawEvent> = {
   denial_category: "dc", secret_kinds: ["sk"], result_secret_kinds: ["rsk"], secret_fps: ["0123456789abcdef"], text_excerpt: "excerpt",
   raw_ref: { file: "x.jsonl", line: 3 }, content: "body", tool_input: "{}", tool_response: "resp", text: "prompt",
 };
-const DERIVED = ["target_outside_project", "command_line_unquoted", "literal_shell_text", "local_variable_request", "download_executed", "first_seen_session"];
-const ALIASES = ["CommandLine", "TargetFilename", "CurrentDirectory"];
+const DERIVED = ["target_outside_project", "command_line_unquoted", "local_variable_request", "download_executed", "first_seen_session"];
+const ALIASES = ["command_line_code", "CommandLine", "TargetFilename", "CurrentDirectory"];
 
 const report: ScanReport = {
   schema: "retrohound.scan/0.1", tool: { name: "retrohound", version: "0.0.0" },
@@ -70,7 +70,7 @@ for (const schema of ["ecs", "ocsf"] as const) {
 
     test(`mapped names carry the event's value in ndjson-${schema}`, () => {
       for (const [f, target] of Object.entries(mapping)) {
-        const want = String(EV[resolveField(f) as keyof RawEvent]);
+        const want = String(EV[(f === "command_line_code" ? "command_line" : resolveField(f)) as keyof RawEvent]);
         expect({ f, target, values: emitted.get(target) }).toEqual({ f, target, values: expect.arrayContaining([want]) });
       }
     });

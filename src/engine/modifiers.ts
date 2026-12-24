@@ -2,7 +2,7 @@
 // here, once. The returned closures run per event, so they use string methods where they can and lowercase a field
 // at most once per event, however many rules read it.
 import { isInside } from "../normalize/paths.ts";
-import { localVariableRequest, literalShellText, downloadExecuted, resetDerived, unquotedOf } from "./derived.ts";
+import { codeOf, downloadExecuted, localVariableRequest, resetDerived, unquotedOf } from "./derived.ts";
 import { firstSeen } from "./first-seen.ts";
 import { instructionNamed } from "./provenance.ts";
 import type { RawEvent } from "../normalize/types.ts";
@@ -30,11 +30,10 @@ const FIELD_TABLE = {
 } satisfies Record<keyof RawEvent, 1>;
 
 // Fields the engine computes, so they work on raw parser events and DB rows alike. They are not in the contract.
-// The booleans take only true or false; command_line_unquoted is a string that takes every string modifier.
-const UNQUOTED = "command_line_unquoted";
+// The booleans take only true or false; the STRINGS, all read from command_line, take every string modifier.
+const STRINGS = new Map([["command_line_unquoted", unquotedOf], ["command_line_code", codeOf]]);
 const BOOLEANS = new Map<string, { reads: string[]; test: (ev: Row) => boolean }>([
   ["target_outside_project", { reads: ["target_path", "project_path"], test: (ev) => outsideProject(ev) }],
-  ["literal_shell_text", { reads: ["command_line"], test: (ev) => typeof ev.command_line === "string" && literalShellText(ev.command_line) }],
   ["local_variable_request", { reads: ["command_line"], test: (ev) => typeof ev.command_line === "string" && localVariableRequest(ev.command_line) }],
   ["download_executed", { reads: ["command_line"], test: (ev) => typeof ev.command_line === "string" && downloadExecuted(ev.command_line) }],
   // From the scan's pre-pass, not the event's fields (first-seen.ts). `reads` names the field so load.ts can demand
@@ -44,7 +43,7 @@ const BOOLEANS = new Map<string, { reads: string[]; test: (ev: Row) => boolean }
   // From evaluate's per-session pre-pass (provenance.ts, ADR 0017); needs `x-retrohound.requires: [instruction_provenance]`.
   ["instruction_named_package", { reads: ["instruction_named_package"], test: (ev) => instructionNamed(ev) }],
 ]);
-const FIELDS = new Set([...Object.keys(FIELD_TABLE), ...BOOLEANS.keys(), UNQUOTED]);
+const FIELDS = new Set([...Object.keys(FIELD_TABLE), ...BOOLEANS.keys(), ...STRINGS.keys()]);
 const ALIASES = new Map([
   ["CommandLine", "command_line"],
   ["TargetFilename", "target_path"],
@@ -53,11 +52,11 @@ const ALIASES = new Map([
 const LIST_FIELDS = new Set(["secret_kinds", "result_secret_kinds", "secret_fps"]);
 const NUMERIC_FIELDS = new Set(["seq"]);
 
-export const isDerived = (field: string): boolean => field === UNQUOTED || BOOLEANS.has(field);
+export const isDerived = (field: string): boolean => STRINGS.has(field) || BOOLEANS.has(field);
 
 // How a predicate reads a field, and what `used` records for it: the stored column the value comes from.
-const reader = (field: string): ((ev: Row) => unknown) => (field === UNQUOTED ? unquotedOf : (ev) => ev[field]);
-const source = (field: string): string => (field === UNQUOTED ? "command_line" : field);
+const reader = (field: string): ((ev: Row) => unknown) => STRINGS.get(field) ?? ((ev) => ev[field]);
+const source = (field: string): string => (STRINGS.has(field) ? "command_line" : field);
 
 /** True when both paths are set and the target is provably not under the project root (`/proj-evil` is outside `/proj`). */
 function outsideProject(ev: Row): boolean {

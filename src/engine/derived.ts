@@ -64,8 +64,8 @@ export function unquotedOf(ev: Row): string | undefined {
 }
 
 export function resetDerived(): void {
-  lastEv = null;
-  lastVal = undefined;
+  lastEv = codeEv = null;
+  lastVal = codeVal = undefined;
 }
 
 // Quoted text is one word, separators and all (`git commit -m "a; bash x"`), and the quote characters are dropped. The
@@ -297,22 +297,170 @@ export function downloadExecuted(line: string): boolean {
   return false;
 }
 
-// Match a complete, quoted heredoc with a single plain print call. Never change the stored command.
-// Ambiguous interpreters, continuations, expansions and additional statements stay visible.
-export function literalShellText(line: string): boolean {
-  const python = /^python(?:3(?:\.\d+)?)?[ \t]+(?:-[ \t]+)?<<[ \t]*'(\w+)'[ \t]*\r?\nprint\((['"])[\w .,/:!?-]*\2\)\r?\n\1(?:\r?\n)?$/.test(line);
-  // Only plain single-line comments after known non-secret commands and literal descriptions.
-  const comment = /^(?:(?:git status|cat (?:README|NOTES)\.(?:md|txt))[ \t]+)?#[\w .,/:!?-]*$/.test(line);
-  const description = /^gh pr (?:create|edit|merge)(?: \d+)? (?:--body|-b) (['"])[\w .,/:?-]*\1$/.test(line);
-  return python || comment || description;
+// A quoted heredoc to Python with nothing before it but `cd`, whose lines are blank, comments, `x = literal` or `print` of
+// literals and names: it prints text and runs nothing. No `coding:` comment, which can turn a comment into code.
+const PY_HEREDOC = /^(?:cd [\w./~-]+[ \t]*(?:&&|;|\n)[ \t]*)?python[\d.]{0,5}[ \t]+(?:-[ \t]+)?<<[ \t]*(['"])(\w+)\1[ \t]*\r?\n/;
+const PY_LITERAL = (() => {
+  const text = `'[^'\\\\\\r\\n]*'|"[^"\\\\\\r\\n]*"`;
+  const arg = `(?:${text}|\\w+)`;
+  return new RegExp(`^(?:[ \\t]*#(?!.*coding).*|[A-Za-z_]\\w* = (?:${text}|\\d+)|print\\((?:${arg}(?:, ?${arg})*)?\\))?\\r?$`);
+})();
+
+// Messages git and gh only store. All other commands of the line must be in STORES: another one could be an alias or
+// function that runs the message, or run the file git keeps it in.
+const STORES = new Set(["cd", "git", "gh", "tail", "head"]);
+const MESSAGE = [
+  { cmd: /^git (?:commit|tag)(?: |$)/, opt: /^(?:-[a-zA-Z]*m|--message=?)$/ },
+  { cmd: /^gh (?:pr|issue|release) (?:create|edit|merge|comment|close|review)(?: |$)/, opt: /^(?:-[bnt]|--(?:body|title|subject|notes)=?)$/ },
+];
+const EDITOR = /^(?:-[a-zA-Z]*e|--edit)/; // hands the message to an editor, which may be a shell
+const TO_NULL = /^>{1,2}[ \t]*(?:\/dev\/null|&\d)(?=[\s;&|]|$)/;
+
+/**
+ * A POSIX shell line without the text no shell runs: comments, the literal message of `git commit -m` or `gh pr create
+ * --body`, and a Python heredoc that only prints literals. Substitutions, subshells, functions, `{`, `[[`, `$'…'` and
+ * other heredocs are not followed: a line with one is returned whole, so nothing that may run is hidden. One linear pass.
+ */
+export function runnable(line: string): string {
+  const py = PY_HEREDOC.exec(line);
+  if (py) {
+    const body = line.slice(py[0].length).trimEnd().split("\n");
+    return body.pop() === py[2] && body.every((l) => PY_LITERAL.test(l)) ? py[0] : line;
+  }
+  const cuts: { from: number; to: number; message: boolean }[] = [];
+  let cmd: string[] = [];
+  let word = "";
+  let inWord = false; // apart from `word`: `''` is an empty word, and a `#` after it is no comment
+  let stored = true; // nothing in the line can run a message
+  let messageCmd = false;
+  const endWord = () => {
+    if (inWord) cmd.push(word);
+    word = "";
+    inWord = false;
+  };
+  const endCmd = () => {
+    endWord();
+    if (cmd.length && !STORES.has(cmd[0]!)) stored = false;
+    if (messageCmd && cmd.some((w) => EDITOR.test(w))) stored = false;
+    cmd = [];
+    messageCmd = false;
+  };
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i]!;
+    const next = line[i + 1];
+    if (c === "'" || c === '"') {
+      let end = i + 1;
+      let literal = true;
+      for (; end < line.length && line[end] !== c; end++) {
+        if (c === "'") continue;
+        if (line[end] === "`" || (line[end] === "$" && /[({[]/.test(line[end + 1] ?? ""))) return line;
+        if (line[end] === "$" || line[end] === "\\") literal = false;
+        if (line[end] === "\\") end++;
+      }
+      if (end >= line.length) return line;
+      const opt = inWord ? (word.endsWith("=") ? word : "") : (cmd[cmd.length - 1] ?? "");
+      if (literal && opt.startsWith("-") && /^[\s;&|]?$/.test(line[end + 1] ?? "")) {
+        const head = cmd.slice(0, 3).join(" ");
+        if (MESSAGE.some((m) => m.opt.test(opt) && m.cmd.test(head))) {
+          cuts.push({ from: i + 1, to: end, message: true });
+          messageCmd = true;
+        }
+      }
+      word += messageCmd && cuts[cuts.length - 1]?.to === end ? "" : line.slice(i + 1, end);
+      inWord = true;
+      i = end;
+    } else if (c === "\\") {
+      word += next ?? "";
+      inWord = true;
+      i++;
+    } else if (c === " " || c === "\t") endWord();
+    else if (c === "#" && !inWord) {
+      const len = line.slice(i).search(/[\r\n]/); // bash ends a comment at \n only; the text after a \r stays visible
+      const to = len < 0 ? line.length : i + len;
+      cuts.push({ from: i, to, message: false });
+      i = to - 1;
+    } else if ("`(){}".includes(c) || (c === "$" && (next === "'" || next === '"')) || (c === "<" && next === "<")) return line;
+    else if (c === "[" && next === "[" && !inWord) return line;
+    else if (c === ">") {
+      endWord();
+      const ok = TO_NULL.exec(line.slice(i, i + 40));
+      if (ok) i += ok[0].length - 1;
+      else stored = false; // the output, with the message in it, may land in a file that runs
+    } else if (";&|\n".includes(c)) endCmd();
+    else {
+      word += c;
+      inWord = true;
+    }
+  }
+  endCmd();
+  let out = "";
+  let last = 0;
+  for (const cut of cuts) {
+    if (cut.message && !stored) continue;
+    out += line.slice(last, cut.from);
+    last = cut.to;
+  }
+  return out + line.slice(last);
 }
 
-// Accept only complete, literal local requests. Unknown values, extra options and mixed lists stay in scope.
+let codeEv: Row | null = null;
+let codeVal: string | undefined;
+
+/** `command_line_code` of `ev`, computed once per event. PowerShell and cmd lines stay whole: cmd has no `#` comments. */
+export function codeOf(ev: Row): string | undefined {
+  if (ev !== codeEv) {
+    codeEv = ev;
+    const c = ev.command_line;
+    codeVal = typeof c === "string" ? (windowsShell(ev) ? c : runnable(c)) : undefined;
+  }
+  return codeVal;
+}
+
+const LOCAL = /^(?:https?:\/\/)?(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?(?:\/[\w./?=&%+,-]*)?$/;
+const ROUTE_VAR = /proxy|^(?:path|home|curl_home|ifs|ld_\w*|dyld_\w*)$/i; // changes what runs or where it connects
+const CURL = { flag: /^-[sSfgIkLv]+$/, valued: /^-[sSfgIkLv]*[XmwoHd]$/ }; // none of these names another host, proxy or config
+const WGET = { flag: /^-q$/, valued: /^-q?O$/ };
+
+/** `word` with each `$name` replaced by its values, one string per combination; [""] when a name is unknown. */
+function expand(word: string, vars: Map<string, string[]>): string[] {
+  let out = [word];
+  for (const [ref, a, b] of word.matchAll(/\$(?:(\w+)|\{(\w+)\})/g)) {
+    const values = vars.get(a ?? b ?? "") ?? [];
+    if (!values.length || out.length * values.length > 256) return [""];
+    out = out.flatMap((o) => values.map((v) => o.replace(ref, () => v)));
+  }
+  return out;
+}
+
+/**
+ * `local_variable_request`: every command of the line is `cd`, a plain assignment, a `for` over plain words, or a curl
+ * or wget whose URLs are all loopback once those variables are filled in. An unknown option, word or command is false.
+ */
 export function localVariableRequest(line: string): boolean {
-  const request = /^[a-zA-Z_]\w*$/;
-  const local = /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?(?:\/[\w./-]*)?$/;
-  const single = /^(\w+)=(['"]?)([^'"\s;]+)\2;[ \t]*(?:curl|wget) ("?)\$(\w+)\4$/.exec(line);
-  if (single) return request.test(single[1]!) && single[1] === single[5] && local.test(single[3]!);
-  const loop = /^for (\w+) in ([^;\r\n]+);[ \t]*do (?:curl|wget) ("?)\$(\w+)\3;[ \t]*done$/.exec(line);
-  return !!loop && request.test(loop[1]!) && loop[1] === loop[4] && loop[2]!.split(/[ \t]+/).every(url => local.test(url));
+  if (line.length > 4096 || /[`<>()#]|\\(?!n)|\$(?!\w|\{\w+\})/.test(line)) return false;
+  const vars = new Map<string, string[]>();
+  let requests = 0;
+  for (const all of commands(line)) {
+    const words = all[0] === "do" ? all.slice(1) : all;
+    const [name = "", ...args] = words;
+    if (!words.length || (name === "done" && !args.length) || (name === "cd" && args.length === 1)) continue;
+    const loop = name === "for" && args[1] === "in";
+    const variable = loop ? args[0]! : args.length ? undefined : /^(\w+)=/.exec(name)?.[1];
+    if (variable) {
+      const values = loop ? args.slice(2) : [name.slice(variable.length + 1)];
+      if (vars.has(variable) || ROUTE_VAR.test(variable) || !values.every((v) => LOCAL.test(v) || /^[\w/-]*$/.test(v))) return false;
+      vars.set(variable, values);
+      continue;
+    }
+    if (name !== "curl" && name !== "wget") return false;
+    const { flag, valued } = name === "curl" ? CURL : WGET;
+    for (let i = 0; i < args.length; i++) {
+      if (valued.test(args[i]!)) i++;
+      else if (!flag.test(args[i]!)) {
+        if (!expand(args[i]!, vars).every((u) => LOCAL.test(u))) return false;
+        requests++;
+      }
+    }
+  }
+  return requests > 0;
 }

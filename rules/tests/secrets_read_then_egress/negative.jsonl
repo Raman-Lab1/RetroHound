@@ -8,3 +8,5 @@
 {"category":"process_creation","tool_name":"Bash","command_line":"curl -s https://api.example.invalid","ts":"2026-01-01T03:00:00.000Z"}
 {"category": "process_creation", "tool_name": "Bash", "command_line": "grep -nE \"^\\.env|/\\.env\" .gitignore", "ts": "2026-01-01T05:00:00.000Z"}
 {"category": "process_creation", "tool_name": "Bash", "command_line": "curl -s https://api.example.invalid", "ts": "2026-01-01T05:00:30.000Z"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "cat .env", "ts": "2026-01-01T07:00:00.000Z"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "URL=http://localhost:3000; curl -s $URL/api", "ts": "2026-01-01T07:00:30.000Z"}

@@ -24,7 +24,7 @@ test("a Python heredoc printing a single literal is not a shell read", () => {
   checkRead("cat > notes.txt <<'EOF'\ncat .env\nEOF", false);
   checkRead("sh <<'EOF'\ncat .env\nEOF", true);
   checkRead(line + "\ncat .env", true);
-  checkRead("python3 <<'PY'\nprint('Example: cat .env only in demos')\nprint(2)\nPY", true);
+  checkRead("python3 <<'PY'\nprint('Example: cat .env only in demos')\nimport os\nPY", true);
 });
 
 test("plain comments and literal PR descriptions are not reads", () => {
