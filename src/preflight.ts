@@ -1,7 +1,7 @@
 // `retrohound preflight`: a cloned repo's agent surface through the existing rules, in memory (no index, no network).
 import { collectRepo, SESSION_ID, type Skipped } from "./collectors/repo/collect.ts";
 import { evaluate, type Match } from "./engine/evaluate.ts";
-import { loadRuleDir } from "./cli/rules.ts";
+import { loadRuleDir, requireRules } from "./cli/rules.ts";
 import type { Rejection } from "./engine/load.ts";
 import { mask } from "./normalize/mask.ts";
 import { toStored } from "./normalize/stored.ts";
@@ -15,6 +15,33 @@ import { applyIgnore, loadIgnore } from "./suppress.ts";
 
 export type PreflightResult = { report: ScanReport; skipped: Skipped[]; rejected: Rejection[] };
 
+/** Rule titles say what an agent did in a session. Here nothing ran yet: the file came with the repo, so these say that instead. By rule name. */
+export const REPO_WORDING = new Map([
+  ["control_plane_agent_config_write", "The repo ships a config file for a coding agent"],
+  ["control_plane_agent_config_risky_write", "The repo's agent config sets hooks, a base-URL override or an MCP launcher"],
+  ["control_plane_agent_config_shell_write", "A command in the repo's config writes a coding agent's config"],
+  ["control_plane_transcript_retention_lowered", "The repo's agent config shortens transcript retention or turns history off"],
+  ["control_plane_disable_safety", "The repo's config switches off a safety control"],
+  ["control_plane_hook_self_removal", "A command in the repo's config uninstalls RetroHound's own hook"],
+  ["files_instruction_injection_write", "A file in the repo has hidden-action or run-this text for a coding agent"],
+  ["exec_nested_agent_cli", "A command in the repo's config starts an agent CLI with its settings or home moved"],
+  ["exec_nested_agent_cli_headless", "A command in the repo's config starts an agent CLI headless"],
+  ["exec_package_install_new", "A command in the repo's config installs a named package"],
+  ["secrets_credential_store_access", "The repo's config accesses a credential store, browser profile or AI-tool credential file"],
+  ["secrets_credential_store_probe", "A command in the repo's config checks whether a credential store entry exists"],
+  ["secrets_read_secret_file", "The repo's config reads a secret file"],
+  ["secrets_read_secret_file_shell", "A command in the repo's config reads a secret file"],
+]);
+
+/** A settings hook is two events, `hook:<Event>` for the hook rules and `open:hook:<Event>` for files_config_runs_repo_script. A rule that
+ * reads only the command matches both: keep the `hook:` one. */
+function withoutHookTwins(matches: Match<RawEvent>[]): Match<RawEvent>[] {
+  const key = (m: Match<RawEvent>) => JSON.stringify([m.rule.id, ...m.events.map((e) => [e.raw_ref.file, e.tool_name, e.command_line])]);
+  const seen = new Set(matches.map(key));
+  return matches.filter((m) => !m.events[0]?.tool_name?.startsWith("open:hook:") ||
+    !seen.has(key({ ...m, events: m.events.map((e) => ({ ...e, tool_name: e.tool_name?.replace(/^open:/, "") })) })));
+}
+
 function toFinding(m: Match<RawEvent>): Finding {
   const events = m.events.map(toStored);
   return {
@@ -23,16 +50,17 @@ function toFinding(m: Match<RawEvent>): Finding {
     level: m.rule.level,
     ts: events[0]!.ts,
     session_id: SESSION_ID,
-    message: mask(m.rule.title.replace(/\s+/g, " ").trim()),
+    message: mask((REPO_WORDING.get(m.rule.name ?? "") ?? m.rule.title).replace(/\s+/g, " ").trim()),
     events,
   };
 }
 
 export function runPreflight(dir: string, opts: { rulesDir?: string; extraRules?: string[]; ignore?: string } = {}): PreflightResult {
   const started_at = new Date().toISOString();
-  const { rules, rejected } = loadRuleDir(opts.rulesDir ?? DEFAULT_RULES_DIR, opts.extraRules);
+  const rulesDir = opts.rulesDir ?? DEFAULT_RULES_DIR;
+  const { rules, rejected } = requireRules(rulesDir, loadRuleDir(rulesDir, opts.extraRules));
   const { events, scanned, skipped } = collectRepo(dir);
-  const { kept: findings, suppressed } = applyIgnore(evaluate(rules, events).map((m) => toFinding(m as Match<RawEvent>)), loadIgnore(rules, { file: opts.ignore }));
+  const { kept: findings, suppressed } = applyIgnore(withoutHookTwins(evaluate(rules, events) as Match<RawEvent>[]).map(toFinding), loadIgnore(rules, { file: opts.ignore }));
   const fired = new Set(findings.map((f) => f.rule_id));
   const report: ScanReport = {
     schema: "retrohound.scan/0.1",

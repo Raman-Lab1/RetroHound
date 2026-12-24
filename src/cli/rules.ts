@@ -12,13 +12,13 @@ const yamlFiles = (dir: string) =>
 /** `name`: relative to `dir` for the main dir (as scan hashes it), the full path for an extra dir. */
 export type RuleSource = Source & { name: string; extra: boolean };
 
-/** The rule files of `dir` (none if it does not exist, like scan), then of each extra dir, which must exist: the user named it. */
+/** The rule files of `dir` (none if it does not exist: see requireRules), then of each extra dir, which must exist: the user named it. */
 export function ruleSources(dir: string, extras: string[] = []): RuleSource[] {
   let names: string[] = [];
   try {
     names = yamlFiles(dir);
   } catch {
-    // no rules directory: an empty rule set, like scan
+    // no rules directory: an empty rule set, enough for commands that only print rule names
   }
   const out = names.map((n) => ({ path: join(dir, n), name: n, extra: false }));
   for (const d of extras) {
@@ -39,6 +39,14 @@ export function loadSources(sources: RuleSource[]): LoadResult {
 
 export const loadRuleDir = (dir: string, extras: string[] = []): LoadResult => loadSources(ruleSources(dir, extras));
 
+/** For commands whose result means nothing without rules: a missing `dir` or no loaded rule is a usage error, not a clean result. `listsRejected`: the caller prints the rejected rules itself. */
+export function requireRules<T extends LoadResult>(dir: string, res: T, listsRejected = false): T {
+  if (!statSync(dir, { throwIfNoEntry: false })?.isDirectory()) throw new UsageError(`rules folder: not a directory: ${dir}`);
+  if (res.rules.length || (listsRejected && res.rejected.length)) return res;
+  const n = res.rejected.length;
+  throw new UsageError(`no rules loaded from ${dir}: ${n ? `${n} rejected, see \`retrohound rules list --rules <dir>\`` : "it has no .yml or .yaml rule files"}`);
+}
+
 /** commander parser for the repeatable `--extra-rules <dir>`. */
 export const repeat = (v: string, prev: string[] = []) => [...prev, v];
 export const EXTRA_HELP = "more rules to load on top of --rules (repeatable)";
@@ -46,16 +54,16 @@ export const EXTRA_HELP = "more rules to load on top of --rules (repeatable)";
 const category = (r: Rule) => (r.kind === "correlation" ? "correlation" : (r.category ?? "any")) + (r.silenced ? " silenced" : "");
 
 export function listRules(dir: string, io: IO, extras: string[] = []): number {
-  const { rules, rejected } = loadRuleDir(dir, extras);
+  const { rules, rejected } = requireRules(dir, loadRuleDir(dir, extras), true);
   const rows = rules.map((r) => `  ${(r.name ?? r.id).padEnd(44)} ${r.level.padEnd(13)} ${r.lane.padEnd(8)} ${category(r)}`);
   const reporting = rules.filter((r) => !r.silenced);
-  const about = `  ${reporting.length} report findings, ${reporting.filter((r) => r.lane === "enforce").length} of them also run in the live hook (LANE enforce). Silenced rules are parts of other rules.`;
+  const about = `  ${reporting.length} rules report findings; ${reporting.filter((r) => r.lane === "enforce").length} of them also run in the live hook (LANE enforce). The other ${rules.length - reporting.length} (marked silenced) are parts of other rules and never report alone.`;
   const header = `  ${"NAME".padEnd(44)} ${"LEVEL".padEnd(13)} ${"LANE".padEnd(8)} CATEGORY`;
   io.out(mask([`  ${rules.length} rules, ${rejected.length} rejected`, about, header, ...rows].join("\n") + "\n"));
   if (rejected.length) {
     io.out(mask(["", "  Rejected:", ...rejected.map((x) => `  ${x.path} #${x.doc} ${x.title ?? ""}: ${x.reason}: ${x.message}`)].join("\n") + "\n"));
   }
-  return 0;
+  return rules.length ? 0 : 2;
 }
 
 export function showRule(dir: string, key: string, io: IO, extras: string[] = []): number {

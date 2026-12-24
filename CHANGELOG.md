@@ -21,6 +21,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ### Added
 - `scan` says what happened to each finding (`3 ran, 1 blocked`) and marks findings that are new since the last scan. It ends
   with a short result and the next commands to copy.
+- `scan --new` reports only what no earlier scan report of this index held, in every format, so CI can fail on new findings
+  alone. What a filter hid, or a report that was cut off, never counts as seen.
+- What happened (ran, failed, blocked, partly blocked, partly failed or unknown) and the command, URL or file are also on the
+  footprint and incident pages and in MCP `list_findings`; the scan JSON has `result`. An interrupted step counts as unknown,
+  because part of it may have run.
+- `preflight` checks the scripts npm runs on install as commands and shows them: a download piped to a shell is now high.
 - `show` says what happened at each step and marks every step of a finding, not only the first: the send that follows a secret
   read is marked too. The date is shown when a session runs over midnight; times are UTC.
 - `rules show` starts with what the rule finds and its harmless causes. A part of a rule name gets suggestions.
@@ -48,6 +54,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
   the home folder, a whole drive or a parent folder, whatever the order of path and flags.
 
 ### Fixed
+- `scan`, `preflight`, `rules list` and `rules test` stop with exit 2 when the `--rules` folder is missing or no rule loads.
+  Before, they reported a clean result, and `scan` removed the stored findings.
+- Two scans of one index at once both finish with every session; before, one stopped and the other could skip transcripts. A
+  scan stopped halfway no longer makes the next one skip findings.
+- `preflight` says what the repo ships instead of saying that an agent wrote it, names config files that are not valid JSON, and
+  lists each hook finding once. `hook install` on Windows gives advice that works there.
 - `scan` no longer reads as clean when it is not: `--level` says that it hides findings, `--project` or `--since` that match
   nothing say so, and an empty `--root` says that the results come from earlier scans. It warns when transcripts could not be
   read or understood, and when `--level` hides what `--fail-on` should catch.

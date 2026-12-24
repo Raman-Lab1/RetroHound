@@ -81,10 +81,42 @@ describe("scan and rules", () => {
     expect(err).toContain(join(pack, "dup.yml"));
     expect(err).toContain(join(mainDir, "hit.yml"));
   });
-  test("a missing extra dir is a usage error (a missing main dir stays an empty set)", async () => {
+  test("a missing extra dir is a usage error", async () => {
     expect(await run(...scanArgs(), "--extra-rules", join(dir, "nope"))).toBe(2);
     expect(err).toContain("not a directory");
-    expect(await run("rules", "list", "--rules", join(dir, "nope2"))).toBe(0);
+  });
+  test("a missing or empty --rules folder is a usage error, never a clean result", async () => {
+    const [missing, empty] = [join(dir, "nope"), join(dir, "empty")];
+    mkdirSync(empty);
+    for (const [bad, why] of [[missing, "not a directory"], [empty, "no rules loaded"]] as const) {
+      for (const argv of [["scan", "--root", join(dir, "claude"), "--no-index", "--rules", bad], ["preflight", dir, "--rules", bad], ["rules", "list", "--rules", bad], ["rules", "test", bad]]) {
+        out = err = "";
+        expect([argv[0], await run(...argv), out]).toEqual([argv[0], 2, ""]);
+        expect(err).toContain(why);
+      }
+    }
+    expect(await run("scan", "--root", join(dir, "claude"), "--no-index", "--rules", missing, "--extra-rules", pack)).toBe(2); // extras do not stand in for a mistyped --rules
+  });
+  test("a scan with a bad --rules folder keeps the index as it was; show still prints from it", async () => {
+    const db = ["--db", join(dir, "i.db")];
+    const scan = ["scan", "--root", join(dir, "claude"), ...db, "--format", "json"];
+    expect(await run(...scan, "--rules", mainDir)).toBe(0);
+    expect(JSON.parse(out).findings.length).toBe(1);
+    expect(await run(...scan, "--rules", join(dir, "nope"), "--fail-on", "high")).toBe(2);
+    expect(existsSync(join(dir, "i.db"))).toBe(true);
+    out = "";
+    expect(await run("show", "abcdef123456", ...db, "--rules", join(dir, "nope"))).toBe(0);
+    expect(out).toContain("1 findings"); // the bad scan removed nothing
+    expect(await run("scan", "--root", join(dir, "claude"), "--db", join(dir, "new.db"), "--rules", join(dir, "nope"))).toBe(2);
+    expect(existsSync(join(dir, "new.db"))).toBe(false);
+  });
+  test("a folder where every rule is rejected: list prints the reasons and exits 2, scan points there", async () => {
+    const broken = join(dir, "broken");
+    put(join(broken, "b.yml"), rule("b", "x").replace("ai_coding_agent", "nope"));
+    expect(await run("rules", "list", "--rules", broken)).toBe(2);
+    expect(out).toContain("unknown-product");
+    expect(await run("scan", "--root", join(dir, "claude"), "--no-index", "--rules", broken)).toBe(2);
+    expect(err).toContain("1 rejected");
   });
 });
 
@@ -101,6 +133,12 @@ describe("hook", () => {
     expect(await hookRun(f, t.io, async () => pay("packcmd"))).toBe(0);
     expect(decision(t.o)).toMatchObject({ permissionDecision: "deny", permissionDecisionReason: "RetroHound warning: pack_hit rule. Rule pack_hit (T1552.001), level high. Explain: retrohound rules show pack_hit" });
     expect(t.e.join("")).toContain("is not a directory; deciding without it");
+  });
+  test("hook run stays fail-open on a missing --rules folder: it says so, decides nothing, exits 0", async () => {
+    const t = hio();
+    expect(await hookRun({ mode: "block", rules: join(dir, "gone"), cache: join(dir, "c.json"), log: join(dir, "log.jsonl") }, t.io, async () => pay("hitcmd"))).toBe(0);
+    expect(t.o.join("")).not.toContain("deny");
+    expect(t.e.join("")).toContain("is missing or empty; deciding without it");
   });
   test("the parse cache is keyed on the extra dirs' files too", async () => {
     const cp = join(dir, "cache.json");

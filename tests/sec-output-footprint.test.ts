@@ -98,7 +98,7 @@ test("incident: a transcript session id with ../ keeps the default pack folder i
   put(join(claude, "projects", "-tmp-x", "aaaaaaaa-0000-4000-8000-000000000001.jsonl"),
     JSON.stringify({ type: "user", uuid: "u1", sessionId: sid, timestamp: "2026-11-07T10:00:00.000Z", cwd: "/tmp/x", message: { content: "hi" } }) + "\n");
   const db = join(base, "inc", "t.db");
-  await runScan({ root: claude, dbPath: db, rulesDir: join(base, "inc", "no-rules") });
+  await runScan({ root: claude, dbPath: db });
   const cwd = join(base, "inc", "w", "a", "b");
   mkdirSync(cwd, { recursive: true });
   const was = process.cwd();
