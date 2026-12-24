@@ -131,6 +131,11 @@ describe("nothing is left out or misstated", () => {
       for (const l of [list, [...list].reverse()]) expect(groupFindings(l).map((g) => g.outcomes)).toEqual([want]);
     }
   });
+  test("copies in different groups agree too: a send stored early as unknown shows the success another finding recorded", () => {
+    const list = [f("f1", [ev("send")]), f("f2", [ev("send", { outcome: "success" }), ev("hook", { ts: T(1), outcome: "blocked" })])];
+    for (const l of [list, [...list].reverse()])
+      expect(Object.fromEntries(groupFindings(l).map((g) => [g.id, g.outcomes]))).toEqual({ send: { success: 1 }, hook: { success: 1, blocked: 1 } });
+  });
   test("groups: highest level, then newest as time, then id", () => {
     const one = (id: string, level: Finding["level"], ts: string) => f(`f-${id}`, [ev(id, { ts })], { level });
     const list = [
