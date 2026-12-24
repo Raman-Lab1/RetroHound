@@ -22,7 +22,7 @@ const EV: Required<RawEvent> = {
   denial_category: "dc", secret_kinds: ["sk"], result_secret_kinds: ["rsk"], secret_fps: ["0123456789abcdef"], text_excerpt: "excerpt",
   raw_ref: { file: "x.jsonl", line: 3 }, content: "body", tool_input: "{}", tool_response: "resp", text: "prompt",
 };
-const DERIVED = ["target_outside_project", "command_line_unquoted", "download_executed", "first_seen_session"];
+const DERIVED = ["target_outside_project", "command_line_unquoted", "literal_shell_text", "download_executed", "first_seen_session"];
 const ALIASES = ["CommandLine", "TargetFilename", "CurrentDirectory"];
 
 const report: ScanReport = {

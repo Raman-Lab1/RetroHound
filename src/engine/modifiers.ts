@@ -2,7 +2,7 @@
 // here, once. The returned closures run per event, so they use string methods where they can and lowercase a field
 // at most once per event, however many rules read it.
 import { isInside } from "../normalize/paths.ts";
-import { downloadExecuted, resetDerived, unquotedOf } from "./derived.ts";
+import { literalShellText, downloadExecuted, resetDerived, unquotedOf } from "./derived.ts";
 import { firstSeen } from "./first-seen.ts";
 import { instructionNamed } from "./provenance.ts";
 import type { RawEvent } from "../normalize/types.ts";
@@ -34,6 +34,7 @@ const FIELD_TABLE = {
 const UNQUOTED = "command_line_unquoted";
 const BOOLEANS = new Map<string, { reads: string[]; test: (ev: Row) => boolean }>([
   ["target_outside_project", { reads: ["target_path", "project_path"], test: (ev) => outsideProject(ev) }],
+  ["literal_shell_text", { reads: ["command_line"], test: (ev) => typeof ev.command_line === "string" && literalShellText(ev.command_line) }],
   ["download_executed", { reads: ["command_line"], test: (ev) => typeof ev.command_line === "string" && downloadExecuted(ev.command_line) }],
   // From the scan's pre-pass, not the event's fields (first-seen.ts). `reads` names the field so load.ts can demand
   // `x-retrohound.requires: [first_seen]`.

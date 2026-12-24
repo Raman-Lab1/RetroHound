@@ -100,6 +100,8 @@ they work the same for `scan`, DB rows and the live hook. None can be a correlat
 are both set and the target is provably not under the project root (`/proj-evil` is outside `/proj`). Shell events have
 no `target_path`, so it is false for them.
 
+`literal_shell_text` (boolean) recognizes a complete quoted Python heredoc that only prints a plain literal. The original command remains available.
+
 `command_line_unquoted` (string, every modifier `command_line` takes): `command_line` with shell quoting removed: `'`
 and `"` dropped, and a backslash before a word character dropped. `c"u"rl`, `'cu'rl` and `c\url` all read `curl`.
 Bash ANSI-C strings are decoded (`$'\x63url'`, `$'\143url'`, `$'curl'` read `curl`; `\xHH`, octal, `\uHHHH`,

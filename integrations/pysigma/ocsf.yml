@@ -11,7 +11,7 @@ transformations:
     field_name_conditions:
       - type: include_fields
         mode: re
-        fields: ["target_outside_project", "command_line_unquoted", "download_executed", "first_seen_.*"]
+        fields: ["target_outside_project", "command_line_unquoted", "literal_shell_text", "download_executed", "first_seen_.*"]
     rule_conditions: &product
       - type: logsource
         product: ai_coding_agent

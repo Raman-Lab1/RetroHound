@@ -5,6 +5,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Keep literal Python heredoc examples out of shell secret reads.
+
 - Claude Code and Codex keep the initial project root across working directory changes.
 
 ### Security

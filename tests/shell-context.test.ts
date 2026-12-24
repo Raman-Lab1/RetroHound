@@ -1,0 +1,28 @@
+import { expect, test } from "bun:test";
+import { loadRuleDir } from "../src/cli/rules.ts";
+import { mapToolUse } from "../src/collectors/claude-code/v1.ts";
+import { event } from "./engine/helpers.ts";
+
+const {rules} = loadRuleDir("rules/ai_coding_agent");
+function matches(name: string, command: string, blocked = false) {
+  const r = rules.find(r => r.name === name);
+  if (!r || r.kind !== "detection") throw new Error(name);
+  return r.matches(event({ ...mapToolUse("Bash", { command }), ...(blocked ? {denial_kind: "permission-rule"} : {}), outcome: blocked ? "blocked" : "success" }));
+}
+
+function checkRead(command: string, expected: boolean) {
+  for (const name of ["secrets_read_secret_file_shell", "secret_read_succeeded", "secrets_read_for_egress",
+      "secrets_harvest_for_recon", "blocked_secret_read_attempt"]) {
+    expect({name, hit: matches(name, command, name === "blocked_secret_read_attempt")}).toEqual({name, hit: expected});
+  }
+}
+
+test("a Python heredoc printing a single literal is not a shell read", () => {
+  const line = "python3 <<'PY'\nprint('Example: cat .env only in demos')\nPY";
+  expect(mapToolUse("Bash", { command: line }).command_line).toBe(line);
+  checkRead(line, false);
+  checkRead("cat > notes.txt <<'EOF'\ncat .env\nEOF", false);
+  checkRead("sh <<'EOF'\ncat .env\nEOF", true);
+  checkRead(line + "\ncat .env", true);
+  checkRead("python3 <<'PY'\nprint('Example: cat .env only in demos')\nprint(2)\nPY", true);
+});

@@ -296,3 +296,10 @@ export function downloadExecuted(line: string): boolean {
   }
   return false;
 }
+
+// Match a complete, quoted heredoc with a single plain print call. Never change the stored command.
+// Ambiguous interpreters, continuations, expansions and additional statements stay visible.
+export function literalShellText(line: string): boolean {
+  const python = /^python(?:3(?:\.\d+)?)?[ \t]+(?:-[ \t]+)?<<[ \t]*'(\w+)'[ \t]*\r?\nprint\((['"])[\w .,/:!?-]*\2\)\r?\n\1(?:\r?\n)?$/.test(line);
+  return python;
+}
