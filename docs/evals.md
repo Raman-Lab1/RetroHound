@@ -22,6 +22,12 @@ All labelled positives matched. Each collector had zero enforce false alarms and
 language settings edits explicitly requested by the user. These match the configuration inventory rule as written.
 The tests reject any new source of noise, including shell comments mentioning a credential file.
 
+Ten more harmless commands per collector are scored apart, under `unseen`. They were written before the
+`command_line_code` field, by the same author, and the field was not adjusted to them afterwards. Six raised
+`secrets_read_secret_file_shell` before it and four do now: `echo "… cat .env …"`, a search for that text with `rg`, a
+pull request body passed as `"$(cat <<'EOF' …)"`, and a heredoc piped to `tee`. The rule reads quoted text there because
+the same shapes can run a command.
+
 These are repeated variations of labelled templates covering eight positive rules. They measure regressions
 on this synthetic set only. They do not exercise first-seen history, cross-session joins or index replay.
 Real-world precision and recall require separate, independently labelled data.
