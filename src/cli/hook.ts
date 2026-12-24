@@ -141,7 +141,7 @@ export function hookMain(argv: string[], io: IO = processIO()): Promise<number> 
 }
 
 export const registerHook: Registrar = (program, run, io) => {
-  const hook = program.command("hook").description("PreToolUse hook for Claude Code, Codex and Antigravity CLI: run, install, uninstall, status");
+  const hook = program.command("hook").description("Check each agent action live, before it runs: install, status, uninstall");
   hook.command("run").description("Read a PreToolUse payload on stdin and print a permission decision (used by the agent)")
     .option("--agent <agent>", AGENTS.join(" | "), "claude_code")
     .option("--mode <mode>", "log | warn | confirm | block", "log")

@@ -39,14 +39,15 @@ function untracked(root: string, dbPath: string | undefined): number | undefined
   }
 }
 
-/** One retention line (the table header already counts archived sessions), plus the history.jsonl gap when known. */
+/** The retention note (the table header already counts archived sessions), plus the history.jsonl gap when known. */
 export function summaryLines(root: string, dbPath: string | undefined): string[] {
   const days = retentionDays(root);
   const missing = untracked(root, dbPath);
   return [
-    days <= 30
-      ? `  History window: ${days} days, then Claude Code deletes transcripts; to keep them set "cleanupPeriodDays": 3650 in ~/.claude/settings.json (rotate exposed secrets first)`
-      : `  History window: ${days} days (cleanupPeriodDays in Claude Code settings)`,
+    ...(days <= 30 ? [
+      `  History window: ${days} days, then Claude Code deletes its transcripts. To keep them longer, rotate any`,
+      '  exposed secrets, then set "cleanupPeriodDays": 3650 in ~/.claude/settings.json',
+    ] : [`  History window: ${days} days (cleanupPeriodDays in Claude Code settings)`]),
     ...(missing === undefined ? [] : [`  ${missing} sessions in history.jsonl have no transcript (deleted before RetroHound indexed them)`]),
   ];
 }

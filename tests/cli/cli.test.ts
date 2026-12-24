@@ -82,6 +82,11 @@ describe("scan", () => {
     expect(err.length).toBeGreaterThan(0);
   });
 
+  test("--level above --fail-on is warned about, and the exit code stays", async () => {
+    expect(await run("scan", ...common(), "--level", "critical", "--fail-on", "high")).toBe(0);
+    expect(err).toContain("--fail-on high cannot see them");
+  });
+
   test("--since 30d keeps today's session and a far-future date drops it", async () => {
     expect(await run("scan", ...common(), "--format", "json", "--since", "2027-01-01")).toBe(0);
     expect(JSON.parse(out).scan.sessions).toBe(0);
@@ -117,7 +122,7 @@ describe("scan", () => {
 
   test("a custom --db rides along in the show hint, and that hint works", async () => {
     expect(await run("scan", ...common())).toBe(0);
-    const hint = out.match(/retrohound (show \S+ --db \S+)/)![1]!.replaceAll("'", "").split(" "); // a Windows path is quoted
+    const hint = out.match(/retrohound (show \S+ --db \S+)/)![1]!.replaceAll(/['"]/g, "").split(" "); // a Windows path is quoted
     expect(hint.at(-1)).toBe(join(dir, "index.db"));
     out = "";
     expect(await run(...hint, "--rules", join(dir, "rules"))).toBe(0);
@@ -141,7 +146,7 @@ describe("scan", () => {
     const page = join(dir, "index.footprint.html");
     expect(readFileSync(page, "utf8")).toContain("RetroHound footprint");
     if (process.platform !== "win32") expect(statSync(page).mode & 0o777).toBe(0o600);
-    expect(out).toContain(`Footprint report (everything in the index): file://`);
+    expect(out).toContain("Full report, in a browser:  file://");
     expect(err).toBe("");
   });
 
@@ -186,6 +191,9 @@ describe("rules", () => {
     expect(await run("rules", "show", "hit", "--rules", join(dir, "rules"))).toBe(0);
     expect(out).toContain("command_line|contains: hitcmd");
     expect(await run("rules", "show", "nope", "--rules", join(dir, "rules"))).toBe(2);
+    expect(err).toContain("retrohound rules list");
+    expect(await run("rules", "show", "hi", "--rules", join(dir, "rules"))).toBe(2);
+    expect(err).toContain("Did you mean: hit?");
   });
 });
 
@@ -215,6 +223,8 @@ describe("meta", () => {
     expect(out).toContain(TOOL_VERSION);
     expect(await run("scan", "--help")).toBe(0);
     expect(out).toContain("--fail-on");
+    expect(out).toContain("(default: the built-in rules)"); // not a long path
     expect(await run("frobnicate")).toBe(2);
+    expect(err).toContain("Add --help");
   });
 });

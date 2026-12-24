@@ -44,20 +44,33 @@ npx retrohound scan               # try it
 npm install -g retrohound         # keep it
 ```
 
-Each row of the result is one rule: its level, how many times it fired, its name, and a plain title. Start with the
-high rows, then dig in:
+Each entry says what was found, whether it ran, failed or was blocked, where, and which rule found it. From the second
+scan on, findings you have not seen before are marked `NEW`:
+
+```text
+  HIGH        4x  Secret file read followed by network egress  [1 NEW]
+                  What happened: 3 ran, 1 failed (3 of 4 by sub-agents)
+                  In session 000017a9, 2026-10-07, /Users/user1/Desktop/proj18
+                  Rule: secrets_read_then_egress
+```
+
+The scan ends with a short result and the next commands to copy. Start with the high entries, then dig in:
 
 ```sh
-retrohound show 7f3c --findings 3       # the flagged steps of a session, three lines of context each
-retrohound rules show <rule>            # what a rule looks for and what sets it off by mistake
+retrohound show <session> --findings 3  # the flagged steps of a session, three steps of context each
+retrohound rules show <rule>            # what a finding means, and harmless causes
 ```
+
+If `rules show` lists your case under harmless causes, you can [ignore it](#your-own-rules-and-ignores). If the scan
+lists a secret under "Rotate these secrets", create a new key and revoke the old one.
 
 `scan` keeps a masked index in `~/.retrohound/index.db` and writes `~/.retrohound/index.footprint.html`, an offline
 page with everything the index knows about the agents on this machine. Add `--no-index` to write nothing.
+On Windows `~` is your user folder, `C:\Users\<you>`.
 
 ## What it catches
 
-**113 rules** (Sigma v2.1 on an `ai_coding_agent` logsource), tagged with MITRE ATT&CK and the
+**92 detection rules** (Sigma v2.1 on an `ai_coding_agent` logsource), tagged with MITRE ATT&CK and the
 [OWASP Top 10 for Agentic Applications](docs/owasp-asi.md).
 
 | Area | Examples |
@@ -79,7 +92,7 @@ retrohound rules test      # run every rule's positive and negative tests
 
 ## Live hook
 
-The hook runs the 31 high-precision `enforce` rules on each Claude Code tool call before it runs. When a
+The hook runs the 32 high-precision `enforce` rules on each Claude Code tool call before it runs. When a
 call matches, you see why:
 
 ```text
@@ -125,7 +138,7 @@ retrohound hook uninstall
 |---|---|
 | `retrohound scan --since 7d --level high` | recent high and critical findings only |
 | `retrohound scan --agent codex` | another agent (`antigravity`, or `all`) |
-| `retrohound show <session>` | one session as a timeline (a session id prefix from the scan) |
+| `retrohound show <session>` | everything the agent did in one session (the scan prints the ids; the first characters are enough) |
 | `retrohound show <session> --findings --level high` | the high findings: full masked command, keys to rotate |
 | `retrohound incident <session>` | a folder to hand over: `incident.json`, `index.html`, `manifest.json` |
 | `retrohound preflight <dir>` | check a cloned repo's hooks, MCP config, CLAUDE.md, skills and npm scripts before you open it |
