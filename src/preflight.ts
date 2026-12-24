@@ -33,6 +33,15 @@ export const REPO_WORDING = new Map([
   ["secrets_read_secret_file_shell", "A command in the repo's config reads a secret file"],
 ]);
 
+/** A settings hook is two events, `hook:<Event>` for the hook rules and `open:hook:<Event>` for files_config_runs_repo_script. A rule that
+ * reads only the command matches both: keep the `hook:` one. */
+function withoutHookTwins(matches: Match<RawEvent>[]): Match<RawEvent>[] {
+  const key = (m: Match<RawEvent>) => JSON.stringify([m.rule.id, ...m.events.map((e) => [e.raw_ref.file, e.tool_name, e.command_line])]);
+  const seen = new Set(matches.map(key));
+  return matches.filter((m) => !m.events[0]?.tool_name?.startsWith("open:hook:") ||
+    !seen.has(key({ ...m, events: m.events.map((e) => ({ ...e, tool_name: e.tool_name?.replace(/^open:/, "") })) })));
+}
+
 function toFinding(m: Match<RawEvent>): Finding {
   const events = m.events.map(toStored);
   return {
@@ -51,7 +60,7 @@ export function runPreflight(dir: string, opts: { rulesDir?: string; extraRules?
   const rulesDir = opts.rulesDir ?? DEFAULT_RULES_DIR;
   const { rules, rejected } = requireRules(rulesDir, loadRuleDir(rulesDir, opts.extraRules));
   const { events, scanned, skipped } = collectRepo(dir);
-  const { kept: findings, suppressed } = applyIgnore(evaluate(rules, events).map((m) => toFinding(m as Match<RawEvent>)), loadIgnore(rules, { file: opts.ignore }));
+  const { kept: findings, suppressed } = applyIgnore(withoutHookTwins(evaluate(rules, events) as Match<RawEvent>[]).map(toFinding), loadIgnore(rules, { file: opts.ignore }));
   const fired = new Set(findings.map((f) => f.rule_id));
   const report: ScanReport = {
     schema: "retrohound.scan/0.1",
