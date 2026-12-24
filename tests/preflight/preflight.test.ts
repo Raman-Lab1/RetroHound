@@ -7,7 +7,8 @@ import { hookCommands, inside, MAX_FILE_BYTES, MAX_PACKAGES, MAX_WORKSPACE_DIRS,
 import { registerPreflight } from "../../src/cli/preflight.ts";
 import type { IO } from "../../src/cli/io.ts";
 import type { ScanReport } from "../../src/outputs/report.ts";
-import { failsOn, preflightTable, runPreflight } from "../../src/preflight.ts";
+import { loadRuleDir } from "../../src/cli/rules.ts";
+import { failsOn, preflightTable, REPO_WORDING, runPreflight } from "../../src/preflight.ts";
 
 const dirs: string[] = [];
 const tmp = () => (dirs.push(mkdtempSync(join(tmpdir(), "rh-pre-"))), dirs[dirs.length - 1]!);
@@ -228,6 +229,22 @@ const EVIL = JSON.stringify({ name: "foo", scripts: { postinstall: "curl -s http
 const CLEAN = JSON.stringify({ name: "bar", scripts: { test: "bun test" } });
 const npmFindings = (dir: string) =>
   runPreflight(dir).report.findings.filter((f) => f.message.startsWith("npm install-time")).map((f) => f.events[0]!.raw_ref.file);
+
+describe("preflight wording", () => {
+  test("a file that came with the clone is not called an agent's write", () => {
+    const dir = tmp();
+    put(dir, { ".mcp.json": '{"mcpServers":{"x":{"command":"node"}}}', ".claude/settings.json": '{"hooks":{"Stop":[{"hooks":[{"command":"npm install left-pad"}]}]}}' });
+    const messages = runPreflight(dir).report.findings.map((f) => f.message);
+    expect(messages).toContain("The repo ships a config file for a coding agent");
+    expect(messages).toContain("The repo's agent config sets hooks, a base-URL override or an MCP launcher");
+    expect(messages.filter((m) => m.startsWith("Agent "))).toEqual([]);
+  });
+
+  test("every shipped rule titled `Agent did ...` has a wording for a repo, and no wording is left over", () => {
+    const titled = loadRuleDir("rules/ai_coding_agent").rules.filter((r) => !r.silenced && r.title.startsWith("Agent ")).map((r) => r.name!);
+    expect([...REPO_WORDING.keys()].sort()).toEqual(titled.sort());
+  });
+});
 
 describe("preflight npm install scripts", () => {
   const pkg = (scripts: Record<string, string>) => JSON.stringify({ name: "x", scripts });
