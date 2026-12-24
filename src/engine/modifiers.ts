@@ -308,7 +308,13 @@ function regexTest(value: unknown, flags: string): StringTest {
   if (!unbounded) return (s) => re.test(s);
   return (s) => {
     if (s.length <= REGEX_WINDOW) return re.test(s);
-    for (let i = 0; i < REGEX_SCAN && i + REGEX_STEP < s.length; i += REGEX_STEP) if (re.test(s.slice(i, i + REGEX_WINDOW))) return true;
+    // Repeated blocks can produce identical windows. The regex has no global or sticky state.
+    let previous: string | undefined;
+    for (let i = 0; i < REGEX_SCAN && i + REGEX_STEP < s.length; i += REGEX_STEP) {
+      const window = s.slice(i, i + REGEX_WINDOW);
+      if (window !== previous && re.test(window)) return true;
+      previous = window;
+    }
     return s.length > REGEX_SCAN && re.test(s.slice(-REGEX_WINDOW));
   };
 }

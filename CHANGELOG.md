@@ -19,6 +19,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
   shell command over 64 KB as a hit (`retrohound_hook_oversize`); files written by heredoc do not count.
 
 ### Added
+- Contributors can run `bun run rule-map` to list reporting rules, fixture folders, lanes and OWASP ASI tags as JSON.
 - `hook install --agent codex` and `--agent antigravity` work on Windows when Node or RetroHound is in a path with spaces,
   such as `C:\Program Files\nodejs`. Antigravity needs 8.3 short names on that drive.
 - The Windows locations of the GitHub CLI, gcloud, Terraform, Firefox, Chromium, GnuPG and `_netrc` credential files, and of

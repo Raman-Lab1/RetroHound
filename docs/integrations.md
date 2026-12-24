@@ -94,8 +94,9 @@ previous release.
 
 ## GitHub Action
 
-`action.yml` (repository root): a composite action. It installs Node 24 (`actions/setup-node`, which also changes
-`node` for later steps of the job) and runs `npx --yes retrohound@0.3.5` with:
+The composite action in `action.yml` sets up Node 24 for this and later steps of the job.
+It installs `retrohound@0.3.5` from `$RUNNER_TEMP` with npm lifecycle scripts disabled, keeping the checkout's
+`.npmrc` out of the install. Setup needs package access. The CLI then runs offline under Node in the workspace.
 
 | Input | Default | Meaning |
 |---|---|---|

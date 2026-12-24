@@ -9,12 +9,16 @@ brew install oven-sh/bun/bun   # or see https://bun.sh; Node >= 22.13 is needed 
 bun install
 bun run check                  # tsc --noEmit + bun test; expect 0 fail
 bun run build                  # dist/cli.mjs
+bun run rule-map               # JSON inventory of reporting rules, fixtures, lanes and OWASP ASI tags
 ```
 
 Rules for a change: tests with it, `bun run check` green, no network calls from the product, secrets masked
 everywhere, and test data defanged (`example.invalid`, `192.0.2.x`, placeholder keys). `fixtures/redacted/` comes from
 `scripts/redact-fixture.ts`; never commit real transcripts (`fixtures/raw/` is gitignored, and
 `bun scripts/check-staged.ts` refuses it).
+
+The map links each rule to its source and fixture folder. See [OWASP ASI](docs/owasp-asi.md) for the tag definitions.
+An empty ASI list means the rule has no Top 10 tag. Fixture presence alone says nothing about detection accuracy.
 
 ## Good first contributions
 

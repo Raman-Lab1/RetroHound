@@ -342,6 +342,9 @@ describe("target_outside_project (computed)", () => {
 
 describe("hostile input", () => {
   const big = "a".repeat(8_000_000);
+  test("a changed window after identical blocks is still checked", () => {
+    expect(item("command_line|re", "'a+b'", cmd("a".repeat(32_768) + "b" + big))).toBe(true);
+  });
   test("re over a huge value with a quadratic pattern finishes in bounded time; a match in the middle is missed", () => {
     const t = performance.now();
     expect(item("command_line|re", "'a+b'", cmd(big))).toBe(false);
