@@ -116,7 +116,7 @@ test("--new reports only the new findings, --fail-on looks at those, and stderr 
 
 test("--new with --no-index is a usage error; --no-index has no scan.new and records nothing", async () => {
   expect((await run("scan", ...common(), "--db", db, "--no-index", "--new")).code).toBe(2);
-  expect(err).toContain("--new needs the index");
+  expect(err).toContain("--new cannot be used with --no-index");
   expect((await scan("--no-index")).report.scan).not.toHaveProperty("new");
   expect((await scan()).report.scan).not.toHaveProperty("new");
 });

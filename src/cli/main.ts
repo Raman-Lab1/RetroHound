@@ -48,7 +48,7 @@ async function scanCommand(f: ScanFlags, io: IO): Promise<number> {
   const format = oneOf("format", f.format, FORMATS);
   const level = f.level ? oneOf<Level>("level", f.level, LEVELS) : undefined;
   const failOn = f.failOn ? oneOf<Level>("level", f.failOn, LEVELS) : undefined;
-  if (f.new && !f.index) throw new UsageError("--new needs the index: it holds what earlier scans reported");
+  if (f.new && !f.index) throw new UsageError("--new cannot be used with --no-index: the index holds what earlier scans reported");
   if (typeof f.report === "string") {
     if (!f.index || format !== "table") throw new UsageError("--report needs the index and the table format: it is built from the index after the scan");
     const db = resolve(f.db ?? defaultDbPath());
