@@ -3,7 +3,7 @@
 import pc from "picocolors";
 import { fpKinds, mask } from "../normalize/mask.ts";
 import { arg, LABEL, plural, term } from "../outputs/table.ts";
-import { outcomesOf, resultOf } from "../outputs/group.ts";
+import { outcomesOf, resultOf, stepIds } from "../outputs/group.ts";
 import { LEVELS, type AgentEvent, type Finding, type Level } from "../normalize/types.ts";
 import { DEFAULT_RULES_DIR } from "../scan.ts";
 import { defaultDbPath, openReadOnly, rowToEvent, rowToFinding, rowToSession, SESSION_SELECT, type SessionRow } from "../store/index.ts";
@@ -29,7 +29,8 @@ const whoOf = (e: AgentEvent) => (e.agent_id ? ` [sub-agent ${term(e.agent_id.sl
 /** `HIGH  title (rule)`; a finding over several steps also says which one this is and what happened to all of them. */
 const flags = (e: AgentEvent, marks: Finding[], names: Names, c: Colors) => marks.map((f) => {
   const { name, title } = names.get(f.rule_id) ?? { name: f.rule_id, title: f.message };
-  const steps = f.events.length > 1 ? `, step ${f.events.findIndex((x) => x.id === e.id) + 1} of ${f.events.length}, all steps: ${words(f.events)}` : "";
+  const ids = stepIds(f.events);
+  const steps = ids.length > 1 ? `, step ${ids.indexOf(e.id) + 1} of ${ids.length}, all steps: ${words(f.events)}` : "";
   return `      ${c.bold(c.red(LABEL[f.level]))}  ${term(title.replace(/\s+/g, " ").trim())} (${term(name)})${steps}`;
 });
 
@@ -81,12 +82,14 @@ function showSession(prefix: string, dbPath: string, rulesDir: string, io: IO, e
     }
     const s = hits[0]!;
     const c = pc.createColors(useColor(io));
-    const all = db.prepare("SELECT * FROM findings WHERE session_id = ? ORDER BY ts, id").all(s.session_id).map(rowToFinding);
+    // a finding can span sessions of one project: also those stored under another session with a step in this one
+    const all = db.prepare("SELECT * FROM findings WHERE session_id = ? OR instr(events, ?) ORDER BY ts, id")
+      .all(s.session_id, `"session_id":${JSON.stringify(s.session_id)}`).map(rowToFinding);
     const findings = level ? all.filter((f) => LEVELS.indexOf(f.level) >= LEVELS.indexOf(level)) : all;
     const events = db.prepare("SELECT * FROM events WHERE session_id = ? ORDER BY ts, seq, id").all(s.session_id).map(rowToEvent);
     // every step of a finding is marked: the send that follows a secret read matters as much as the read
     const byEvent = new Map<string, Finding[]>();
-    for (const f of findings) for (const id of new Set(f.events.map((e) => e.id))) byEvent.set(id, [...(byEvent.get(id) ?? []), f]);
+    for (const f of findings) for (const id of stepIds(f.events)) byEvent.set(id, [...(byEvent.get(id) ?? []), f]);
     const marks = (e: AgentEvent) => byEvent.get(e.id) ?? [];
     const days = s.first_ts.slice(0, 10) !== s.last_ts.slice(0, 10); // over midnight: the time alone is ambiguous
     const time = (e: AgentEvent) => term(e.ts.slice(days ? 5 : 11, 19).replace("T", " "));

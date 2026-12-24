@@ -1,5 +1,6 @@
 // query and show over an index built by a real scan of hand-written defanged transcripts.
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
+import { Database } from "bun:sqlite";
 import { spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -200,7 +201,17 @@ describe("show", () => {
         { type: "user", uuid: `r-${n}`, sessionId: "7777bbbb", timestamp: ts, cwd: "/home/x/acme", message: { content: [{ type: "tool_result", tool_use_id: `p${n}`, is_error: failed, content: "x" }] } },
       ];
       put(join(dir, "claude", "projects", "-home-x-acme", "7777bbbb.jsonl"), [...step(1, "2026-11-07T23:59:00.000Z", "onecmd", false), ...step(2, "2026-11-08T00:01:00.000Z", "twocmd", true)]);
+      // the first step by a sub-agent, which sorts after the main agent: numbered by time all the same
+      put(join(dir, "claude", "projects", "-home-x-gamma", "6666eeee.jsonl"), [
+        ...step(5, "2026-11-08T11:00:00.000Z", "onecmd", false).map((l) => ({ ...l, agentId: "a1" })), ...step(6, "2026-11-08T11:01:00.000Z", "twocmd", false),
+      ].map((l) => ({ ...l, sessionId: "6666eeee", cwd: "/home/x/gamma" })));
       await scan();
+      out = "";
+      expect(await run("show", "6666", "--db", db, "--rules", join(dir, "rules"), "--findings")).toBe(0);
+      expect(out).toContain("[sub-agent a1]  [ran]\n      HIGH  One then two (pair), step 1 of 2");
+      const index = new Database(db); // stored under another session of the project: its steps here are marked too
+      index.run("UPDATE findings SET session_id = '6666eeee' WHERE session_id = '7777bbbb'");
+      index.close();
       out = "";
       expect(await run("show", "7777", "--db", db, "--rules", join(dir, "rules"), "--findings")).toBe(0);
       expect(out).toContain("> 11-07 23:59:00  Bash  [ran]\n      HIGH  One then two (pair), step 1 of 2, all steps: partly failed\n      onecmd\n");
