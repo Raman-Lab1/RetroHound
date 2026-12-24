@@ -12,6 +12,7 @@ export type FindingGroup = {
   first_ts: string; // the first event's
   last_ts: string; // the action's
   session_id: string; // the action's
+  agent_id?: string; // the action's; absent = the main agent
   event_ids: string[]; // distinct, in event order; the last one is the action
   finding_ids: string[]; // by time, then id
 };
@@ -59,9 +60,10 @@ function toGroup(fs: Input[], outcomeOf: Map<string, Outcome>): FindingGroup {
   const outcomes: FindingGroup["outcomes"] = {};
   for (const e of steps) outcomes[outcomeOf.get(e.id)!] = (outcomes[outcomeOf.get(e.id)!] ?? 0) + 1;
   const action = steps.at(-1) ?? fs[0]!;
+  const agent = steps.at(-1)?.agent_id;
   return {
     id: action.id, level: rules[0]![1], rule_ids: rules.map(([id]) => id), outcomes, first_ts: (steps[0] ?? action).ts, last_ts: action.ts,
-    session_id: action.session_id, event_ids: steps.map((e) => e.id), finding_ids: fs.map((f) => f.id),
+    session_id: action.session_id, ...(agent ? { agent_id: agent } : {}), event_ids: steps.map((e) => e.id), finding_ids: fs.map((f) => f.id),
   };
 }
 

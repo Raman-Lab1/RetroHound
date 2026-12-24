@@ -58,6 +58,7 @@ type FindingGroup = {
   first_ts: string;      // the first event's time
   last_ts: string;       // the action's time
   session_id: string;    // the action's session
+  agent_id?: string;     // set = a sub-agent did the action; absent = the main conversation
   event_ids: string[];   // every distinct event of its findings, in time order; the last is the action; [] without events
   finding_ids: string[]; // findings[].id, oldest first; every finding is in exactly one group
 };

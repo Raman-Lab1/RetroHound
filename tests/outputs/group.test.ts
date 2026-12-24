@@ -37,6 +37,17 @@ describe("groupFindings", () => {
     expect([g!.outcomes, g!.finding_ids]).toEqual([{ success: 1 }, ["a", "b", "c"]]);
   });
 
+  test("a rule that fired at two levels ranks by its highest; a sub-agent's action says so", () => {
+    const sub = { ...send, agent_id: "a1" };
+    const [g] = groupFindings([finding("a", "r2", [sub], { level: "high" }), finding("b", "r2", [sub], { level: "low" }), finding("c", "r1", [sub])]);
+    expect(g).toMatchObject({ level: "high", rule_ids: ["r2", "r1"], agent_id: "a1" });
+  });
+
+  test("copies at different times: the latest one places the event", () => {
+    const [g] = groupFindings([finding("a", "r", [ev("x", 1), send]), finding("b", "r", [ev("x", 2), ev("y", 1, { seq: 5 }), send])]);
+    expect([g!.event_ids, g!.first_ts]).toEqual([["y", "x", "send"], at(1)]);
+  });
+
   test("a finding without events never joins an event with its id; times compare as time", () => {
     expect(groupFindings([finding("send", "r", []), finding("x", "r", [send])]).map((g) => g.event_ids)).toEqual([[], ["send"]]);
     const offset = ev("later", 1, { ts: "2026-11-07T09:30:00.000-01:00" }); // 10:30 UTC, before `send` as text

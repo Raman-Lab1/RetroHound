@@ -1,6 +1,6 @@
 // The footprint's data (src/footprint/types.ts): aggregates over the whole index, read-only and index-only like the
 // incident pack, so archived sessions count (ADR 0008). Columns are named, never `*`; counting is SQL GROUP BY, so no
-// event list is loaded into JS (grouping findings reads only the ids, times and outcomes of their events).
+// event list is loaded into JS, except in batches to group findings: SQL's json_extract per event is far slower.
 // Every list is sorted and capped, and every string is masked again on the way out (0007).
 import type { Rule } from "../engine/load.ts";
 import { fpKinds, mask } from "../normalize/mask.ts";
@@ -185,21 +185,25 @@ export function collectFootprint(db: Db, opts: { rules: Rule[]; retentionDays?: 
   // Findings, highest level first, then newest. agent_id is the primary event's (events[0]).
   const loaded = new Map(opts.rules.map((r) => [r.id, r.name ?? r.title]));
   const nameOf = (id: string) => loaded.get(id) ?? id;
-  const rows = all<FindingRow & { id: string; events: string }>(`SELECT f.id, f.level, f.rule_id AS rule, f.ts,
-      f.session_id, COALESCE(s.project_path, '-') AS project, json_extract(f.events, '$[0].agent_id') AS agent_id, f.message,
-      (SELECT json_group_array(json_object('id', json_extract(e.value, '$.id'), 'ts', json_extract(e.value, '$.ts'),
-        'seq', json_extract(e.value, '$.seq'), 'session_id', json_extract(e.value, '$.session_id'),
-        'agent_id', json_extract(e.value, '$.agent_id'), 'outcome', json_extract(e.value, '$.outcome'))) FROM json_each(f.events) e) AS events
+  const rows = all<FindingRow & { id: string }>(`SELECT f.id, f.level, f.rule_id AS rule, f.ts,
+      f.session_id, COALESCE(s.project_path, '-') AS project, json_extract(f.events, '$[0].agent_id') AS agent_id, f.message
     FROM findings f LEFT JOIN sessions s ON s.session_id = f.session_id`);
   const [findings, omittedFindings] = top(rows, FINDING_CAP,
     (a, b) => rank(b.level) - rank(a.level) || asc(b.ts, a.ts) || asc(a.id, b.id));
   const byId = new Map(rows.map((r) => [r.id, r]));
-  const [groups, omittedGroups] = top(groupFindings(rows.map((r) =>
-    ({ ...r, rule_id: r.rule, events: JSON.parse(r.events) as AgentEvent[] }))), FINDING_CAP);
-  const groupRow = ({ id, rule_ids, event_ids, finding_ids, ...g }: (typeof groups)[number]): FindingGroupRow => ({
-    ...g, rules: rule_ids.map(nameOf), findings: finding_ids.length, steps: event_ids.length, project: project.get(g.session_id) ?? "-",
-    message: finding_ids.map((f) => byId.get(f)!).find((f) => f.level === g.level)!.message,
-  });
+  const eventsOf = new Map<string, AgentEvent[]>();
+  for (let last = "", batch: { id: string; events: string }[]; ; last = batch.at(-1)!.id) {
+    batch = all("SELECT id, events FROM findings WHERE id > ? ORDER BY id LIMIT 500", last);
+    if (!batch.length) break;
+    for (const r of batch) eventsOf.set(r.id, (JSON.parse(r.events) as AgentEvent[]).map(({ id, ts, seq, session_id, agent_id, outcome }) =>
+      ({ id, ts, seq, session_id, agent_id, outcome }) as AgentEvent));
+  }
+  const [groups, omittedGroups] = top(groupFindings(rows.map((r) => ({ ...r, rule_id: r.rule, events: eventsOf.get(r.id) ?? [] }))), FINDING_CAP);
+  const groupRow = ({ id, rule_ids, event_ids, finding_ids, ...g }: (typeof groups)[number]): FindingGroupRow => {
+    const titles = new Map(finding_ids.map((f) => [byId.get(f)!.rule, byId.get(f)!.message]));
+    return { ...g, rules: rule_ids.map(nameOf), findings: finding_ids.length, steps: event_ids.length, project: project.get(g.session_id) ?? "-",
+      message: [...new Set(rule_ids.map((r) => titles.get(r)!))].join(" · ") };
+  };
   const byLevel = Object.fromEntries(LEVELS.map((l) => [l, 0])) as Record<Level, number>;
   for (const r of all<{ level: Level; n: number }>("SELECT level, COUNT(*) AS n FROM findings GROUP BY level")) byLevel[r.level] = r.n;
 
@@ -263,7 +267,7 @@ export function collectFootprint(db: Db, opts: { rules: Rule[]; retentionDays?: 
       categories: count(`SELECT denial_category AS name, COUNT(*) AS count FROM events WHERE outcome = 'blocked'
         AND denial_category IS NOT NULL GROUP BY name ORDER BY count DESC, name`),
     },
-    findings: findings.map(({ id, events, ...f }) => ({ ...f, rule: nameOf(f.rule) })),
+    findings: findings.map(({ id, ...f }) => ({ ...f, rule: nameOf(f.rule) })),
     finding_groups: groups.map(groupRow),
     ...(configured ? { configured } : {}),
     ...(changes ? { config_changes: changes } : {}),

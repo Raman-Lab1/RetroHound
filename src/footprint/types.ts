@@ -68,12 +68,12 @@ export type FindingRow = {
 };
 
 /** One agent action and every rule that fired on it (src/outputs/group.ts). */
-export type FindingGroupRow = Pick<FindingGroup, "level" | "outcomes" | "first_ts" | "last_ts" | "session_id"> & {
+export type FindingGroupRow = Pick<FindingGroup, "level" | "outcomes" | "first_ts" | "last_ts" | "session_id" | "agent_id"> & {
   rules: string[]; // names, as in FindingRow, highest level first
   findings: number;
   steps: number; // distinct events; `outcomes` counts them
   project: string; // of the action's session
-  message: string; // of the first finding with the highest level
+  message: string; // the distinct messages of its rules, in the order of `rules`
 };
 
 /** One thing an agent's config files set up, read when the report is built (src/footprint/config-*.ts), never stored. */

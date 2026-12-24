@@ -41,7 +41,7 @@ export function sample(): Footprint {
     findings: [{ level: "critical", rule: "Cloud key in command", ts: T1, session_id: QUOTED, project: "/home/dev/app", agent_id: "a1b2c3d4e5f60718",
       message: `ran: aws configure set aws_access_key_id ${KEY}` }, { level: "low", rule: EVIL, ts: T0, session_id: "fedcba9876543210", project: "-", message: "ok" }],
     finding_groups: [{ level: "critical", rules: ["Cloud key in command", EVIL], findings: 6, first_ts: T0, last_ts: T1, steps: 3, outcomes: { success: 2, blocked: 1 },
-      session_id: QUOTED, project: "/home/dev/app", message: `ran: aws configure set aws_access_key_id ${KEY}` },
+      session_id: QUOTED, agent_id: "a1b2c3d4e5f60718", project: "/home/dev/app", message: `ran: aws configure set aws_access_key_id ${KEY}` },
     { level: "low", rules: [EVIL], findings: 1, first_ts: T0, last_ts: T0, steps: 1, outcomes: { unknown: 1 }, session_id: "fedcba9876543210", project: "-", message: "ok" }],
     omitted: { sessions: 0, findings: 9, finding_groups: 4, domains: 0, secrets: 0, tools: 2 },
   };
@@ -106,6 +106,8 @@ describe("renderFootprint", () => {
   test("one findings row per action, with every rule, the count and all outcomes", () => {
     expect(html).toContain(`<td>Cloud key in command, ${EVIL.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</td><td>6</td><td>${T0}</td><td>${T1}</td><td>3 steps: 2 success, 1 blocked</td>`);
     expect(html).toContain("<td>1 step: 1 unknown</td>");
+    expect(html).toMatch(/3 steps: 2 success, 1 blocked<\/td><td>.*?<\/td><td>sub-agent .*?a1b2c3d4/);
+    expect(html).toMatch(/1 step: 1 unknown<\/td><td>.*?<\/td><td>main<\/td>/);
   });
 
   test("a project whose sessions fell outside the cap says so", () => {

@@ -122,7 +122,7 @@ function changes(c: NonNullable<Footprint["config_changes"]>): string {
 const steps = (g: FindingGroupRow) => (g.steps
   ? `${g.steps} step${g.steps === 1 ? "" : "s"}: ${Object.entries(g.outcomes).map(([o, n]) => `${n} ${o}`).join(", ")}` : "-");
 const findingRow = (g: FindingGroupRow) => [raw(badge(g.level)), g.rules.join(", "), g.findings, g.first_ts, g.last_ts, steps(g),
-  raw(id8(g.session_id)), g.project, g.message];
+  raw(id8(g.session_id)), g.agent_id ? raw(`sub-agent ${id8(g.agent_id)}`) : "main", g.project, g.message];
 
 export function renderFootprint(d: Footprint): string {
   const T = d.totals;
@@ -156,7 +156,7 @@ export function renderFootprint(d: Footprint): string {
     section("What did they try?", `<h3>Blocked by kind</h3>${table(["kind", "count"], d.blocked.kinds.map((k) => [k.name, k.count]))}`
       + `<h3>Blocked by category</h3>${table(["category", "count"], d.blocked.categories.map((k) => [k.name, k.count]))}`),
     section("Findings", `<p class="mu">One row per agent action, with every rule that fired on it.</p>`
-      + table(["level", "rules", "findings", "first seen", "last seen", "steps and outcomes", "session", "project", "message"], d.finding_groups.map(findingRow))),
+      + table(["level", "rules", "findings", "first step", "action time", "steps and outcomes", "session", "agent", "project", "message"], d.finding_groups.map(findingRow))),
     `<footer>${more ? `<ul>${more}</ul>` : ""}<p>Built offline from the local index. Nothing on this page was fetched or sent.</p>${CREDIT}</footer>`,
   ].join("\n");
   const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">`;

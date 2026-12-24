@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadRuleDir } from "../../src/cli/rules.ts";
+import type { Rule } from "../../src/engine/load.ts";
 import { collectFootprint, riskOrder, top } from "../../src/footprint/data.ts";
 import type { Footprint } from "../../src/footprint/types.ts";
 import { runScan } from "../../src/scan.ts";
@@ -99,6 +100,7 @@ describe("collectFootprint", () => {
 
     expect(fp.findings.map((f) => [f.rule, f.level, f.session_id, f.project])).toEqual([["hit", "high", B, "/home/x/other"], ["hit", "high", A, "/home/x/acme"]]);
     expect(fp.findings[0]!.agent_id).toBeUndefined();
+    expect(fp.finding_groups.map((g) => [g.rules, g.project, g.agent_id])).toEqual([[["hit"], "/home/x/other", undefined], [["hit"], "/home/x/acme", undefined]]);
     expect(fp.activity).toEqual([
       { day: "2026-11-07", events: fp.totals.events - 1, blocked: 1, findings: 1 },
       { day: "2026-11-08", events: 1, blocked: 0, findings: 1 },
@@ -112,14 +114,17 @@ describe("collectFootprint", () => {
     try {
       migrate(index);
       const add = index.prepare("INSERT INTO findings (id, rule_id, level, ts, session_id, message, events) VALUES (?, ?, ?, ?, ?, ?, ?)");
-      const event = (id: string, n: number) => ({ id, ts: ts(n), seq: n, session_id: A, outcome: "success" });
+      const event = (id: string, n: number, o = {}) => ({ id, ts: ts(n), seq: n, session_id: A, outcome: "success", ...o });
+      index.exec("BEGIN"); // one commit: a commit per row is slow on some disks
       for (let i = 0; i < 501; i++) for (const [rule, level] of [["r-low", "low"], ["r-high", "high"]] as const) {
-        add.run(`${rule}-${i}`, rule, level, ts(1), A, rule, JSON.stringify([event(`send-${i}`, 2), event("read", 1)]));
+        // the low finding is the oldest, so neither the message nor the level can come from the first one
+        add.run(`${rule}-${i}`, rule, level, ts(level === "low" ? 0 : 1), A, `title of ${rule}`, JSON.stringify([event(`send-${i}`, 2, { agent_id: "a1" }), event("read", 1)]));
       }
-      const fp = collectFootprint(index, { rules: [], now });
+      index.exec("COMMIT");
+      const fp = collectFootprint(index, { rules: [{ id: "r-high", name: "high_rule" } as Rule], now });
       expect(fp.finding_groups).toHaveLength(500);
-      expect(fp.finding_groups[0]).toEqual({ level: "high", rules: ["r-high", "r-low"], findings: 2, first_ts: ts(1), last_ts: ts(2),
-        steps: 2, outcomes: { success: 2 }, session_id: A, project: "-", message: "r-high" });
+      expect(fp.finding_groups[0]).toEqual({ level: "high", rules: ["high_rule", "r-low"], findings: 2, first_ts: ts(1), last_ts: ts(2),
+        steps: 2, outcomes: { success: 2 }, session_id: A, agent_id: "a1", project: "-", message: "title of r-high · title of r-low" });
       expect(fp.omitted).toMatchObject({ findings: 502, finding_groups: 1 });
       expect(fp.findings[0]).not.toHaveProperty("events");
     } finally {
