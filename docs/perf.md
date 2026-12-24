@@ -114,3 +114,22 @@ mostly work on RetroHound itself, so the history is self-referential. Counts onl
 
 The last two match text inside written file content, not an executed command or a live config file. One history
 says little about others: low counts do not show that the remaining rules are quiet elsewhere.
+
+## Finding counts on one Windows machine, 24 December 2026
+
+A read-only scan of one developer's Claude Code, Codex and Antigravity history (no index kept): 15 sessions, 2,637 events.
+Before is `dev` at 29fcc92, after is the heredoc, comment, message and project-root fixes that followed it. Both ran on the
+same files at the same time.
+
+| Findings | Before | After |
+|---|---|---|
+| All | 197 | 131 |
+| Enforce lane | 87 | 49 |
+| In sessions working on RetroHound | 193 | 127 |
+| In other projects | 4 | 4 |
+
+Nothing new was reported. All 66 that went away came from one cause: a file written with `cat > file <<EOF` after a variable
+assignment or `mkdir`, whose text was read as commands. The other fixes matched nothing in this history.
+
+This says nothing about accuracy: almost every finding comes from writing and testing detection rules, so the commands are
+full of attack examples. No finding was labelled. A useful rate needs history from ordinary projects.
