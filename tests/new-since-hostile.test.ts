@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { COLLECTORS } from "../src/collectors/index.ts";
 import type { IO } from "../src/cli/io.ts";
 import { main } from "../src/cli/main.ts";
 import type { ScanReport } from "../src/outputs/report.ts";
@@ -236,6 +237,29 @@ describe("scan.new", () => {
     await expect(scan(broken)).rejects.toThrow("stopped half way");
     const next = await scan();
     expect([news(next), next.scan.new?.since]).toEqual([["hitcmd two"], first.scan.finished_at]);
+  });
+
+  test("a scan stopped between indexing and the rules hides nothing from the next ones", async () => {
+    await scan();
+    put("s1", ["hitcmd one", "hitcmd grown"]);
+    put("s2", ["hitcmd two", "lowcmd two"]);
+    const claude = COLLECTORS.claude_code!;
+    // Sessions are grouped for the rules once their files are indexed, so this stops the scan exactly there.
+    COLLECTORS.claude_code = { ...claude, groupKey: () => { throw new Error("stopped before the rules"); } };
+    try {
+      await expect(scan()).rejects.toThrow("stopped before the rules");
+    } finally {
+      COLLECTORS.claude_code = claude;
+    }
+    const db = open(opts.dbPath!, { readonly: true });
+    const stored = db.prepare("SELECT count(*) AS n FROM events WHERE session_id = 's2'").get()!.n;
+    db.close();
+    expect(stored).toBe(2); // or this test would prove nothing
+    await scan(putCodex("echo other")); // another agent's scan in between must not settle it
+    const r = await scan();
+    expect(shown(r)).toEqual(["hitcmd grown", "hitcmd one", "hitcmd two", "lowcmd two"]);
+    expect(news(r)).toEqual(["hitcmd grown", "hitcmd two", "lowcmd two"]);
+    expect(news(await scan())).toEqual([]);
   });
 
   test.each(["json", "table"])("a CLI scan whose %s output cannot be written marks nothing as seen", async (format) => {
