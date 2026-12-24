@@ -101,6 +101,7 @@ describe("collectFootprint", () => {
     expect(fp.findings.map((f) => [f.rule, f.level, f.session_id, f.project])).toEqual([["hit", "high", B, "/home/x/other"], ["hit", "high", A, "/home/x/acme"]]);
     expect(fp.findings[0]!.agent_id).toBeUndefined();
     expect(fp.finding_groups.map((g) => [g.rules, g.project, g.agent_id])).toEqual([[["hit"], "/home/x/other", undefined], [["hit"], "/home/x/acme", undefined]]);
+    expect(fp.finding_groups.map((g) => g.action)).toEqual(["hitcmd", "hitcmd https://example.invalid/x"]);
     expect(fp.activity).toEqual([
       { day: "2026-11-07", events: fp.totals.events - 1, blocked: 1, findings: 1 },
       { day: "2026-11-08", events: 1, blocked: 0, findings: 1 },
@@ -127,6 +128,21 @@ describe("collectFootprint", () => {
         steps: 2, outcomes: { success: 2 }, session_id: A, agent_id: "a1", project: "-", message: "title of r-high · title of r-low" });
       expect(fp.omitted).toMatchObject({ findings: 502, finding_groups: 1 });
       expect(fp.findings[0]).not.toHaveProperty("events");
+    } finally {
+      index.close();
+    }
+  });
+
+  test("an interrupted step reaches the page's counts as unknown", () => {
+    const path = join(base, "cut.db");
+    const index = open(path);
+    try {
+      migrate(index);
+      index.prepare("INSERT INTO findings (id, rule_id, level, ts, session_id, message, events) VALUES (?, ?, ?, ?, ?, ?, ?)").run("f", "r", "low", ts(1), A, "m",
+        JSON.stringify([{ id: "e", ts: ts(1), seq: 1, session_id: A, outcome: "blocked", denial_kind: "interrupted" }]));
+      const [group] = collectFootprint(index, { rules: [], now }).finding_groups;
+      expect(group!.outcomes).toEqual({ unknown: 1 });
+      expect(group).not.toHaveProperty("action"); // its event is not in the events table: no command, no crash
     } finally {
       index.close();
     }

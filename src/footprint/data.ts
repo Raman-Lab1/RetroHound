@@ -5,7 +5,7 @@
 import type { Rule } from "../engine/load.ts";
 import { fpKinds, mask } from "../normalize/mask.ts";
 import { LEVELS, type AgentEvent, type Level } from "../normalize/types.ts";
-import { groupFindings } from "../outputs/group.ts";
+import { ACTION_READ, actionOf, groupFindings } from "../outputs/group.ts";
 import { GENESIS } from "../store/chain.ts";
 import type { Db, SqlValue } from "../store/sqlite.ts";
 import { TOOL_VERSION } from "../version.ts";
@@ -195,13 +195,16 @@ export function collectFootprint(db: Db, opts: { rules: Rule[]; retentionDays?: 
   for (let last = "", batch: { id: string; events: string }[]; ; last = batch.at(-1)!.id) {
     batch = all("SELECT id, events FROM findings WHERE id > ? ORDER BY id LIMIT 500", last);
     if (!batch.length) break;
-    for (const r of batch) eventsOf.set(r.id, (JSON.parse(r.events) as AgentEvent[]).map(({ id, ts, seq, session_id, agent_id, outcome }) =>
-      ({ id, ts, seq, session_id, agent_id, outcome }) as AgentEvent));
+    for (const r of batch) eventsOf.set(r.id, (JSON.parse(r.events) as AgentEvent[]).map(({ id, ts, seq, session_id, agent_id, outcome, denial_kind }) =>
+      ({ id, ts, seq, session_id, agent_id, outcome, denial_kind }) as AgentEvent));
   }
   const [groups, omittedGroups] = top(groupFindings(rows.map((r) => ({ ...r, rule_id: r.rule, events: eventsOf.get(r.id) ?? [] }))), FINDING_CAP);
+  // The command of the rows shown only, from the events table: the batches above stay small however long commands are.
+  const actions = new Map(all<{ id: string; command_line: string | null; url: string | null; target_path: string | null }>(`SELECT id, substr(command_line, 1, ${ACTION_READ}) AS command_line,
+    substr(url, 1, ${ACTION_READ}) AS url, substr(target_path, 1, ${ACTION_READ}) AS target_path FROM events WHERE id ${IN}`, JSON.stringify(groups.map((g) => g.id))).map((e) => [e.id, actionOf(e, 200)]));
   const groupRow = ({ id, rule_ids, event_ids, finding_ids, ...g }: (typeof groups)[number]): FindingGroupRow => {
     const titles = new Map(finding_ids.map((f) => [byId.get(f)!.rule, byId.get(f)!.message]));
-    return { ...g, rules: rule_ids.map(nameOf), findings: finding_ids.length, steps: event_ids.length, project: project.get(g.session_id) ?? "-",
+    return { ...g, rules: rule_ids.map(nameOf), findings: finding_ids.length, steps: event_ids.length, project: project.get(g.session_id) ?? "-", action: actions.get(id),
       message: [...new Set(rule_ids.map((r) => titles.get(r)!))].join(" · ") };
   };
   const byLevel = Object.fromEntries(LEVELS.map((l) => [l, 0])) as Record<Level, number>;

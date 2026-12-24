@@ -38,7 +38,7 @@ describe("toJson", () => {
     const out = JSON.parse(toJson(report({}, [finding({ session_id: TOKEN }), finding({ id: "f2", rule_id: `r-${TOKEN}`, level: "low" })])));
     expect(out.findings.map((f: Finding) => f.id)).toEqual(["f1", "f2"]);
     expect(out.groups).toEqual([{ id: "e1", level: "high", rule_ids: ["r1", "r-ghp_…[masked]"], outcomes: { unknown: 1 },
-      first_ts: "2026-09-14T10:00:00Z", last_ts: "2026-09-14T10:00:00Z", session_id: "aaaaaaaa-1111", event_ids: ["e1"], finding_ids: ["f1", "f2"] }]);
+      first_ts: "2026-09-14T10:00:00Z", last_ts: "2026-09-14T10:00:00Z", session_id: "aaaaaaaa-1111", event_ids: ["e1"], finding_ids: ["f1", "f2"], result: "unknown" }]);
     expect(JSON.parse(toJson(report({}, []))).groups).toEqual([]);
   });
   test("strips match-only fields from events", () => {

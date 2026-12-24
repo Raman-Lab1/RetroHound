@@ -88,6 +88,9 @@ describe("renderFootprint", () => {
     expect(html).toContain(`<div class="t hot"><b>1</b>critical findings</div>`);
     expect(html).toContain("<code>retrohound show 0123abcd</code>");
     expect(html).toContain("domains contacted in the same sessions");
+    const at = ["Overview", "Findings", "What must I rotate?", "Can I trust this data?"].map((t) => html.indexOf(`<h2>${t}</h2>`));
+    expect(at).toEqual([...at].sort((a, b) => a - b)); // what to act on comes first
+    expect(at[0]).toBeGreaterThan(0);
     expect(html).toContain(`<span class="bad">bypassPermissions</span>`);
     expect(html).toContain(`<span class="bad">auto</span>`);
     expect(html).toContain("4 more finding groups not shown; use <code>retrohound query</code>");
@@ -99,15 +102,37 @@ describe("renderFootprint", () => {
     const d = sample();
     d.finding_groups[0]!.message = "login with token=abc";
     const page = renderFootprint(d);
-    expect(page).toContain("token=abc</td></tr>");
+    expect(page).toContain("token=abc</td><td>-</td></tr>");
     expect(page).toContain(`<span class="b low">low</span>`); // the next row's badge is still markup
   });
 
   test("one findings row per action, with every rule, the count and all outcomes", () => {
-    expect(html).toContain(`<td>Cloud key in command, ${EVIL.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</td><td>6</td><td>${T0}</td><td>${T1}</td><td>3 steps: 2 success, 1 blocked</td>`);
-    expect(html).toContain("<td>1 step: 1 unknown</td>");
-    expect(html).toMatch(/3 steps: 2 success, 1 blocked<\/td><td>.*?<\/td><td>sub-agent .*?a1b2c3d4/);
-    expect(html).toMatch(/1 step: 1 unknown<\/td><td>.*?<\/td><td>main<\/td>/);
+    expect(html).toContain(`<td>Cloud key in command, ${EVIL.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</td><td>6</td><td>${T0}</td><td>${T1}</td><td><span class="warn">partly blocked</span> (3 steps: 2 success, 1 blocked)</td>`);
+    expect(html).toContain(`<td><span class="warn">unknown</span> (1 step: 1 unknown)</td>`);
+    expect(html).toMatch(/3 steps: 2 success, 1 blocked\)<\/td><td>.*?<\/td><td>sub-agent .*?a1b2c3d4/);
+    expect(html).toMatch(/1 step: 1 unknown\)<\/td><td>.*?<\/td><td>main<\/td>/);
+  });
+
+  test("the result is in words, explained, and coloured by what got through", () => {
+    const cell = (outcomes: Footprint["finding_groups"][number]["outcomes"], steps = 1) =>
+      renderFootprint({ ...sample(), finding_groups: [{ ...sample().finding_groups[0]!, outcomes, steps }] });
+    expect(cell({ success: 1 })).toContain(`<span class="bad">ran</span> (1 step: 1 success)`);
+    expect(cell({ blocked: 1 })).toContain(`<span class="ok">blocked</span> (1 step: 1 blocked)`);
+    expect(cell({ error: 1 })).toContain(`<span class="mu">failed</span> (1 step: 1 error)`);
+    expect(cell({}, 0)).toContain(`<span class="warn">unknown</span> (no steps recorded)`);
+    expect(html).toContain(`<span class="ok">2 blocked</span>`); // blocked has one colour on the whole page, and it is not red
+    expect(html).not.toMatch(/class="bad">[^<]*blocked/);
+    expect(html).toContain("svg.a .x{fill:var(--ok)}");
+    expect(html).toContain("<b>unknown</b>, a step was interrupted or has no recorded result, so it may have run.");
+  });
+
+  test("a finding shows its command, masked and escaped, or a dash", () => {
+    const d = sample();
+    d.finding_groups[0]!.action = `echo ${KEY} ${EVIL}`;
+    const page = renderFootprint(d);
+    expect(page).toContain("…[masked] &lt;/details&gt;&lt;script&gt;alert(1)&lt;/script&gt;</td></tr>");
+    expect(page).not.toContain(KEY);
+    expect(page).toContain("<td>ok</td><td>-</td></tr>");
   });
 
   test("a project whose sessions fell outside the cap says so", () => {

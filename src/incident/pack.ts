@@ -7,6 +7,8 @@ import { anonymizer, type Anonymizer } from "../cli/wrapped.ts";
 import type { Rule } from "../engine/load.ts";
 import { fpKinds, mask } from "../normalize/mask.ts";
 import { isInside } from "../normalize/paths.ts";
+import type { AgentEvent } from "../normalize/types.ts";
+import { outcomesOf, resultOf, type Result } from "../outputs/group.ts";
 import { GENESIS } from "../store/chain.ts";
 import type { Db, Row } from "../store/sqlite.ts";
 import { TOOL_VERSION } from "../version.ts";
@@ -19,7 +21,7 @@ export type PackEvent = {
   source_file: string;
 };
 type Session = { session_id: string; agent: string; project_path?: string; first_ts: string; last_ts: string; event_count: number; archived: boolean };
-type PackFinding = { id: string; rule_id: string; rule_name?: string; level: string; ts: string; session_id: string; message: string; event_ids: string[] };
+type PackFinding = { id: string; rule_id: string; rule_name?: string; level: string; result: Result; ts: string; session_id: string; message: string; event_ids: string[] };
 export type Pack = ReturnType<typeof buildPack>;
 
 const IN = "IN (SELECT value FROM json_each(?))";
@@ -75,10 +77,10 @@ function build(db: Db, sel: Selection, rules: Rule[], anonymize: boolean) {
   const loaded = new Map(rules.map((r) => [r.id, r]));
   const findings = db.prepare(`SELECT id, rule_id, level, ts, session_id, message, events FROM findings
     WHERE session_id ${IN} ORDER BY ts, id`).all(ids).map((r): PackFinding => {
-    const f = clean<Omit<PackFinding, "event_ids">>({ ...r, events: null }, fix);
+    const f = clean<Omit<PackFinding, "event_ids" | "result">>({ ...r, events: null }, fix);
     const rule = loaded.get(f.rule_id);
-    const event_ids = (JSON.parse(String(r.events)) as { id: string }[]).map((e) => mask(e.id)); // [0] = primary event
-    return { ...f, rule_name: rule?.name ?? rule?.title, event_ids };
+    const steps = JSON.parse(String(r.events)) as Pick<AgentEvent, "id" | "outcome" | "denial_kind">[]; // [0] = primary event
+    return { ...f, rule_name: rule?.name ?? rule?.title, result: resultOf(outcomesOf(steps)), event_ids: steps.map((e) => mask(e.id)) };
   });
   const rulesUsed = [...new Set(findings.map((f) => f.rule_id))].sort().map((id) => {
     const r = loaded.get(id);

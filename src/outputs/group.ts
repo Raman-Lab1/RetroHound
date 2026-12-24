@@ -2,6 +2,7 @@
 // no finding is changed or dropped, and every input id is in exactly one group.
 import { compareEvents } from "../engine/correlate.ts";
 import type { Row } from "../engine/modifiers.ts";
+import { mask } from "../normalize/mask.ts";
 import { LEVELS, type AgentEvent, type Finding, type Level, type Outcome } from "../normalize/types.ts";
 
 export type FindingGroup = {
@@ -32,13 +33,20 @@ const latest = (es: AgentEvent[]) => es.reduce((a, b) => (byTime(a, b) < 0 ? b :
 /** A finding's distinct step ids in time order, to number them: `step 2 of 2`. The last one is the action. */
 export const stepIds = (es: AgentEvent[]) => [...new Set([...es].sort(byTime).map((e) => e.id))];
 
-const CERTAINTY: Outcome[] = ["unknown", "blocked", "error", "success"]; // copies disagree: never hide that it went through
+// The denials that mean the call never started. Any other kind (interrupted, cancelled, a Codex abort reason) stopped a
+// call that may have been running, so it is not "blocked" to a reader. The stored outcome stays as it is.
+const NEVER_RAN = new Set(["permission-rule", "automode-blocked", "user-rejected", "declined", "deny"]); // deny: Codex's guardian
+type Step = Pick<AgentEvent, "outcome" | "denial_kind">;
+const shownOutcome = ({ outcome = "unknown", denial_kind: kind }: Step): Outcome =>
+  outcome === "blocked" && kind && !NEVER_RAN.has(kind) ? "unknown" : outcome;
+
+const CERTAINTY: Outcome[] = ["blocked", "unknown", "error", "success"]; // copies disagree: never hide that it went through, or may have
 
 function outcomesById(findings: Input[]): Map<string, Outcome> {
   const out = new Map<string, Outcome>();
   for (const f of findings) for (const e of f.events) {
-    const o = e.outcome ?? "unknown";
-    if (CERTAINTY.indexOf(o) >= CERTAINTY.indexOf(out.get(e.id) ?? "unknown")) out.set(e.id, o);
+    const o = shownOutcome(e);
+    if (CERTAINTY.indexOf(o) >= CERTAINTY.indexOf(out.get(e.id) ?? "blocked")) out.set(e.id, o);
   }
   return out;
 }
@@ -81,13 +89,22 @@ export function groupFindings(findings: Input[]): FindingGroup[] {
     rank(b.level) - rank(a.level) || time(b.last_ts) - time(a.last_ts) || asc(a.id, b.id) || asc(a.finding_ids[0]!, b.finding_ids[0]!));
 }
 
+/** What a step did, on one line: its command, URL or file, cut at `max`. Masked before the cut, since half a secret no
+ * longer looks like one. */
+export function actionOf(e: { command_line?: string | null; url?: string | null; target_path?: string | null }, max: number): string | undefined {
+  const s = mask((e.command_line ?? e.url ?? e.target_path ?? "").slice(0, ACTION_READ)).replace(/\s+/g, " ").trim();
+  return s.length > max ? `${s.slice(0, max).replace(/[\uD800-\uDBFF]$/, "")}...` : s || undefined; // never half an emoji
+}
+export const ACTION_READ = 2000; // characters looked at, so a huge command costs nothing
+
 export type Outcomes = FindingGroup["outcomes"];
 /** What happened, in plain words. "blocked" only when every step was: one step that got through must never hide. */
 export type Result = "ran" | "failed" | "blocked" | "partly blocked" | "partly failed" | "unknown";
 
-export function outcomesOf(events: Pick<AgentEvent, "outcome">[]): Outcomes {
+/** Pass `denial_kind` too: without it an interrupted step counts as blocked. */
+export function outcomesOf(events: Step[]): Outcomes {
   const out: Outcomes = {};
-  for (const { outcome = "unknown" } of events) out[outcome] = (out[outcome] ?? 0) + 1;
+  for (const o of events.map(shownOutcome)) out[o] = (out[o] ?? 0) + 1;
   return out;
 }
 
