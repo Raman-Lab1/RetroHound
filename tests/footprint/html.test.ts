@@ -104,10 +104,20 @@ describe("renderFootprint", () => {
   });
 
   test("one findings row per action, with every rule, the count and all outcomes", () => {
-    expect(html).toContain(`<td>Cloud key in command, ${EVIL.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</td><td>6</td><td>${T0}</td><td>${T1}</td><td>3 steps: 2 success, 1 blocked</td>`);
-    expect(html).toContain("<td>1 step: 1 unknown</td>");
-    expect(html).toMatch(/3 steps: 2 success, 1 blocked<\/td><td>.*?<\/td><td>sub-agent .*?a1b2c3d4/);
-    expect(html).toMatch(/1 step: 1 unknown<\/td><td>.*?<\/td><td>main<\/td>/);
+    expect(html).toContain(`<td>Cloud key in command, ${EVIL.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</td><td>6</td><td>${T0}</td><td>${T1}</td><td><span class="warn">partly blocked</span> (3 steps: 2 success, 1 blocked)</td>`);
+    expect(html).toContain(`<td><span class="warn">unknown</span> (1 step: 1 unknown)</td>`);
+    expect(html).toMatch(/3 steps: 2 success, 1 blocked\)<\/td><td>.*?<\/td><td>sub-agent .*?a1b2c3d4/);
+    expect(html).toMatch(/1 step: 1 unknown\)<\/td><td>.*?<\/td><td>main<\/td>/);
+  });
+
+  test("the result is in words, explained, and coloured by what got through", () => {
+    const cell = (outcomes: Footprint["finding_groups"][number]["outcomes"], steps = 1) =>
+      renderFootprint({ ...sample(), finding_groups: [{ ...sample().finding_groups[0]!, outcomes, steps }] });
+    expect(cell({ success: 1 })).toContain(`<span class="bad">ran</span> (1 step: 1 success)`);
+    expect(cell({ blocked: 1 })).toContain(`<span class="ok">blocked</span> (1 step: 1 blocked)`);
+    expect(cell({ error: 1 })).toContain(`<span class="mu">failed</span> (1 step: 1 error)`);
+    expect(cell({}, 0)).toContain(`<span class="warn">unknown</span> (no steps recorded)`);
+    expect(html).toContain("<b>unknown</b>, a step was interrupted or has no recorded result, so it may have run.");
   });
 
   test("a project whose sessions fell outside the cap says so", () => {

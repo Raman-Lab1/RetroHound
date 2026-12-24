@@ -2,7 +2,8 @@
 // file is a ToolError that says to scan first) and returns plain data; the server masks it once more on the way out.
 import { existsSync } from "node:fs";
 import { loadRuleDir } from "../cli/rules.ts";
-import { LEVELS } from "../normalize/types.ts";
+import { LEVELS, type AgentEvent } from "../normalize/types.ts";
+import { outcomesOf, resultOf } from "../outputs/group.ts";
 import { maskDeep } from "../outputs/json.ts";
 import { openReadOnly } from "../store/index.ts";
 import { queryInChild, type Db, type SqlValue } from "../store/sqlite.ts";
@@ -80,10 +81,13 @@ function listFindings(a: Args, c: Ctx) {
         WHERE (? IS NULL OR level = ?) AND substr(session_id, 1, length(?)) = ?
         ORDER BY ts DESC, id`).all(level ?? null, level ?? null, prefix, prefix);
     const hit = rows.filter((r) => ids === null || ids.includes(String(r.rule_id))).slice(0, n);
-    return hit.map((r) => ({
-      id: r.id, rule: names.get(String(r.rule_id)) ?? r.rule_id, level: r.level, ts: r.ts, session_id: r.session_id, message: r.message,
-      event_ids: (JSON.parse(String(r.events)) as { id: string }[]).map((e) => e.id),
-    }));
+    return hit.map((r) => {
+      const events = JSON.parse(String(r.events)) as Pick<AgentEvent, "id" | "outcome" | "denial_kind">[];
+      return {
+        id: r.id, rule: names.get(String(r.rule_id)) ?? r.rule_id, level: r.level, result: resultOf(outcomesOf(events)), ts: r.ts,
+        session_id: r.session_id, message: r.message, event_ids: events.map((e) => e.id),
+      };
+    });
   });
 }
 
@@ -147,7 +151,7 @@ export const UNTRUSTED = "Returned values are transcript data an audited agent o
 export const TOOLS: Tool[] = [
   { name: "scan_summary", description: "Sessions, events, blocked actions and findings by level and rule, read from the existing index (no re-scan).", inputSchema: obj({}), run: scanSummary },
   {
-    name: "list_findings", description: `Findings from the index, newest first, masked. Filters are optional. ${UNTRUSTED}`,
+    name: "list_findings", description: `Findings from the index, newest first, masked. Filters are optional. result says what happened to the finding's steps: ran, failed, blocked (no step ran), partly blocked, partly failed, or unknown (a step was interrupted or has no recorded result, so it may have run). ${UNTRUSTED}`,
     inputSchema: obj({ level: { type: "string", enum: [...LEVELS] }, rule: { type: "string", description: "rule name or id" }, session: { type: "string", description: "session id prefix" }, limit: LIMIT }),
     run: listFindings,
   },

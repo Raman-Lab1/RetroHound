@@ -105,7 +105,8 @@ describe("incident", () => {
     expect(p.timeline.map((e) => e.ts)).toEqual([...p.timeline.map((e) => e.ts)].sort());
     expect(p.timeline.find((e) => e.outcome === "blocked")?.denial_kind).toBe("permission-rule");
     expect(p.sub_agents[0]!.sub_agents.map((a) => [a.agent_id, a.parent_tool_use_id, a.events])).toEqual([["a1", "t3", 1]]);
-    expect(p.findings.map((f) => [f.rule_name, f.level, f.session_id])).toEqual([["hit", "high", A]]);
+    expect(p.findings.map((f) => [f.rule_name, f.level, f.result, f.session_id])).toEqual([["hit", "high", "blocked", A]]);
+    expect(readFileSync(join(first, "index.html"), "utf8")).toContain(`<td>high</td><td><span class="ok">blocked</span></td><td>hit</td>`);
     expect(p.rules).toEqual([expect.objectContaining({ name: "hit", file_sha256: createHash("sha256").update(HIT).digest("hex") })]);
     expect(p.rotate.map((r) => [r.kinds, r.sessions])).toEqual([[["aws_access_key"], 1]]);
     expect(p.rotate[0]!.fingerprint).toMatch(/^[0-9a-f]{16}$/);

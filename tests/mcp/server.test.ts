@@ -75,7 +75,7 @@ describe("tools", () => {
   });
 
   test("list_findings filters by level, rule and session prefix", () => {
-    expect(JSON.parse(call("list_findings", { level: "high", rule: "hit", session: "sess-" }).text)).toHaveLength(1);
+    expect(JSON.parse(call("list_findings", { level: "high", rule: "hit", session: "sess-" }).text)).toMatchObject([{ rule: "hit", result: "unknown", event_ids: [expect.any(String)] }]); // no result line in the transcript
     expect(JSON.parse(call("list_findings", { level: "low" }).text)).toHaveLength(0);
     expect(JSON.parse(call("list_findings", { session: "zzz" }).text)).toHaveLength(0);
     expect(call("list_findings", { level: "loud" }).isError).toBe(true);
