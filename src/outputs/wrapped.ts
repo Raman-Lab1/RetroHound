@@ -17,7 +17,7 @@ export type WrappedData = {
   domains: { name: string; count: number }[]; // top 10
   rules: { name: string; level: string; count: number }[]; // top 5
   riskiest?: { session: string; project: string; findings: number; level: string };
-  spiciest?: { command: string; rule: string; level: string };
+  spiciest?: { command?: string; rule: string; level: string }; // command absent: hidden
 };
 
 const ESC: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -68,7 +68,7 @@ export function renderWrapped(d: WrappedData): string {
     list("Top domains", d.domains.map((x) => `${h(x.name)} (${h(x.count)})`)),
     list("Top rules fired", d.rules.map((x) => `${h(x.name)} [${h(x.level)}] x${h(x.count)}`)),
     `<section><h2>Riskiest session</h2><p>${r ? `${h(r.session)} in ${h(r.project)}: ${h(r.findings)} findings, worst ${h(r.level)}` : "none"}</p></section>`,
-    `<section><h2>Spiciest command</h2>${sp ? `<code>${h(sp.command)}</code><p>${h(sp.rule)} [${h(sp.level)}]</p>` : "<p>none</p>"}</section>`,
+    `<section><h2>Spiciest command</h2>${sp ? `${sp.command === undefined ? "<p>hidden</p>" : `<code>${h(sp.command)}</code>`}<p>${h(sp.rule)} [${h(sp.level)}]</p>` : "<p>none</p>"}</section>`,
   ].join("");
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>RetroHound Wrapped</title><style>${CSS}</style></head><body><div class="card">${body}${CREDIT}</div></body></html>\n`;
   return html;

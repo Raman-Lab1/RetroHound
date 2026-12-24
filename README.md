@@ -40,7 +40,7 @@ each tool call before it runs and asks you first when one looks dangerous.
 Needs Node.js 22.13 or later (22.15 to read Codex's compressed older logs).
 
 ```sh
-npx retrohound scan               # try it
+npx retrohound scan               # try it: reads Claude Code, Codex CLI and Antigravity CLI
 npm install -g retrohound         # keep it
 ```
 
@@ -137,13 +137,13 @@ retrohound hook uninstall
 | Command | What it does |
 |---|---|
 | `retrohound scan --since 7d --level high` | recent high and critical findings only |
-| `retrohound scan --agent codex` | another agent (`antigravity`, or `all`) |
+| `retrohound scan --agent codex` | one agent only (`claude_code`, `codex` or `antigravity`); without it `scan` reads all three |
 | `retrohound show <session>` | everything the agent did in one session (the scan prints the ids; the first characters are enough) |
 | `retrohound show <session> --findings --level high` | the high findings: full masked command, keys to rotate |
 | `retrohound incident <session>` | a folder to hand over: `incident.json`, `index.html`, `manifest.json` |
 | `retrohound preflight <dir>` | check a cloned repo's hooks, MCP config, CLAUDE.md, skills and npm scripts before you open it |
 | `retrohound git-secrets` | secrets an agent saw that were then committed to the project's git history |
-| `retrohound wrapped --anonymize` | a shareable summary page, or `--out card.svg` for an image |
+| `retrohound wrapped` | a summary page to share, or `--out card.svg` for an image; names and commands are hidden unless you add `--show-details` |
 
 `preflight` reads the repo's agent config (`.claude/`, `.mcp.json`, `.gemini/`, `.cursor/mcp.json`, `.codex/`,
 `.vscode/`), CLAUDE.md and AGENTS.md up to four folders deep, Copilot instruction files, skills, `.envrc`, husky hooks,
@@ -158,7 +158,7 @@ retrohound scan --format json          # schema retrohound.scan/0.1
 retrohound scan --format sarif         # SARIF 2.1.0, URIs relative to the transcript root
 retrohound scan --format ndjson-ecs    # one line per finding; also ndjson-ocsf
 retrohound scan --format attack-layer  # MITRE ATT&CK Navigator layer
-retrohound scan --no-index --fail-on high   # exit 1 on a high or critical finding, for CI
+retrohound scan --no-index --fail-on high   # for CI: exit 1 on a high or critical finding, 3 if transcripts could not be read
 ```
 
 - **Field mappings:** [docs/output-schema.md](docs/output-schema.md).

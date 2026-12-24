@@ -63,7 +63,6 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - `scan` no longer reads as clean when it is not: `--level` says that it hides findings, `--project` or `--since` that match
   nothing say so, and an empty `--root` says that the results come from earlier scans. It warns when transcripts could not be
   read or understood, and when `--level` hides what `--fail-on` should catch.
-- `wrapped` warns that the page holds project paths and a command unless `--anonymize` is used.
 - The commands `scan` prints work in cmd.exe when the `--db` path has a space, and explain the rule of the top finding.
 - Missing index, unknown session id and unreadable `--db` errors name the path and say what to type next.
 - The secret-read rules no longer fire on text the shell does not run: a `#` comment, the quoted message of `git commit -m` or
@@ -91,6 +90,14 @@ and versions follow [Semantic Versioning](https://semver.org/).
   line with no matching tool call is still reported.
 
 ### Changed
+- `scan` reads every supported agent by default (Claude Code, Codex CLI and Antigravity CLI), not only Claude Code. The first
+  scan after the upgrade shows the findings of the added agents as new. With `--root` it still reads that folder as Claude
+  Code. For the old behaviour: `retrohound scan --agent claude_code`.
+- `wrapped` hides project names, user names, host names and the command by default. `--anonymize` is still accepted and is now
+  the default; it no longer shows the command with the names replaced. For the old page: `retrohound wrapped --show-details`.
+- `scan --fail-on` exits 3 when some transcripts could not be read and no finding already gave exit 1, so CI does not pass on
+  files it never read. Without `--fail-on` the exit code stays 0. There is no option for the old behaviour; in a shell script,
+  `retrohound scan --fail-on high || [ $? -eq 3 ]` accepts exit 3, but it also accepts other runtime failures.
 - The scan table and `show` have a new, plainer layout without ATT&CK tags; use `scan --format json` in scripts.
 - `--help` has shorter descriptions, shows default paths by a short name and starts new users off with three commands.
 - The Homebrew formula and the Velociraptor artifact pin the published 0.3.5 tarball and its SHA-256.

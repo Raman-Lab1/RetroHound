@@ -21,7 +21,7 @@ to. A prefix matching more than one id is a usage error (exit 2) that lists the 
   whose transcripts the agent already deleted (ADR 0008).
 - **Masked.** Every string is masked again on the way out (ADR 0007). Secrets appear as kind and fingerprint only.
   Paths are as the index holds them; `--anonymize` hashes project names, the user name and project dirs in paths,
-  commands, tool names and attribution (an MCP server named after a project), as `wrapped --anonymize` does. In a
+  commands, tool names and attribution (an MCP server named after a project), as `wrapped` does by default. In a
   path field every dir under a home is hashed, spaces included; in a command a dir with a space is hashed whole only
   inside quotes. An unquoted `cat ~/My Projects/clientc/a.txt` is a known limit: the hashing stops at the space, so
   `clientc` stays.

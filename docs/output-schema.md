@@ -30,10 +30,10 @@ type ScanReport = {
     lines?: { malformed: number; unknown_types: Record<string, number> }; // lines skipped in files parsed this run;
                                                    // unchanged files are not re-read, so a warm run reports 0
     archived_sessions: string[];                   // transcripts Claude Code deleted, still in the index (ADR 0008)
-    root: string;                                  // where transcripts were looked for, masked; --agent all: every
+    root: string;                                  // where transcripts were looked for, masked; all agents: every
                                                    // agent's default root, joined with ", "
     agents?: Record<string, { sessions: number; events: number; findings: number }>;
-                                                   // --agent all only: per-agent counts after --since/--project/--level
+                                                   // scans of all agents (the default) only: per-agent counts after --since/--project/--level
                                                    // and the ignore file; absent for a single-agent scan. Each finding's
                                                    // agent is also in its events[].agent
   };
@@ -171,7 +171,7 @@ Known limits:
   Use the output for local viewers and CI artifacts. SARIF for repo files (`preflight`) is not built yet: `preflight`
   outputs only `table` and `json`.
 - `originalUriBaseIds` is omitted on purpose: it would publish the home directory. The encoded project directory still
-  contains the user name, and SARIF has no `--anonymize` step yet (`wrapped` and `incident` do).
+  contains the user name, and SARIF has no `--anonymize` step yet (`incident` has one, and `wrapped` hides names by default).
 - `primaryLocationLineHash` uses the CodeQL-like `<hex>:1` shape in case GitHub checks it; not verified.
 - A finding whose rule is missing from `rules[]` gets a stub rule so `ruleIndex` always resolves.
 - No limit handling (GitHub keeps the top 5,000 results by severity, 10 MB gzipped).

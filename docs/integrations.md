@@ -12,7 +12,7 @@ as the user whose transcripts it reads:
 
 ```sh
 sudo install -d -o "$USER" /var/log/retrohound    # once
-retrohound scan --agent all --since 2d --format ndjson-ecs >> /var/log/retrohound/findings.ndjson   # e.g. daily, cron or launchd
+retrohound scan --since 2d --format ndjson-ecs >> /var/log/retrohound/findings.ndjson   # e.g. daily, cron or launchd
 ```
 
 Each run prints every finding from sessions active in the window, so a session that spans two runs is sent twice.
@@ -105,8 +105,9 @@ It installs `retrohound@0.3.5` from `$RUNNER_TEMP` with npm lifecycle scripts di
 | `args` | | extra arguments, split on spaces (`--format json`, a directory, `--root dir`) |
 | `output` | | write the report to this file instead of the log |
 
-Output `exit-code`: 0 ok, 1 findings at or above `fail-on`, 2 bad input, 3 runtime failure. The CI side downloads the
-package from npm; RetroHound makes no network calls itself.
+Output `exit-code`: 0 ok, 1 findings at or above `fail-on`, 2 bad input, 3 runtime failure. After 0.3.5 `scan` with
+`fail-on` also gives 3 when some transcripts could not be read, and reads every agent unless `args` names one
+(`--agent claude_code`). The CI side downloads the package from npm; RetroHound makes no network calls itself.
 
 ```yaml
 - uses: actions/checkout@v5
