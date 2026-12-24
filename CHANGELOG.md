@@ -19,6 +19,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
   shell command over 64 KB as a hit (`retrohound_hook_oversize`); files written by heredoc do not count.
 
 ### Added
+- `scan` says what happened to each finding (`3 ran, 1 blocked`) and marks findings that are new since the last scan. It ends
+  with a short result and the next commands to copy.
+- `show` says what happened at each step and marks every step of a finding, not only the first: the send that follows a secret
+  read is marked too. The date is shown when a session runs over midnight; times are UTC.
+- `rules show` starts with what the rule finds and its harmless causes. A part of a rule name gets suggestions.
+- Level, format and agent names are accepted in any letter case (`--level HIGH`).
 - Contributors can run `bun run evals`: 600 synthetic sessions through all three collectors, with misses and false alarms per
   agent, lane and rule, and ten harmless phrasings scored apart.
 - Findings are grouped by agent action, so one command that trips six rules is one entry: `groups` in `scan --format json`, one
@@ -42,6 +48,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
   the home folder, a whole drive or a parent folder, whatever the order of path and flags.
 
 ### Fixed
+- `scan` no longer reads as clean when it is not: `--level` says that it hides findings, `--project` or `--since` that match
+  nothing say so, and an empty `--root` says that the results come from earlier scans.
+- The commands `scan` prints work in cmd.exe when the `--db` path has a space, and explain the rule of the top finding.
+- Missing index, unknown session id and unreadable `--db` errors name the path and say what to type next.
 - The secret-read rules no longer fire on text the shell does not run: a `#` comment, the quoted message of `git commit -m` or
   of `gh pr create --body` and similar, or a Python heredoc that only prints text. A `gh pr view` quoted there no longer
   counts as fetched content.
@@ -67,6 +77,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
   line with no matching tool call is still reported.
 
 ### Changed
+- The scan table and `show` have a new, plainer layout without ATT&CK tags; use `scan --format json` in scripts.
+- `--help` has shorter descriptions, shows default paths by a short name and starts new users off with three commands.
 - The Homebrew formula and the Velociraptor artifact pin the published 0.3.5 tarball and its SHA-256.
 
 ## [0.3.5] - 2026-12-02

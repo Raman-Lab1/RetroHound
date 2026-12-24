@@ -1,6 +1,6 @@
 // `retrohound wrapped`: the shareable card, built from the index only (no transcript re-read).
 import { createHmac, randomBytes } from "node:crypto";
-import { existsSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import { basename } from "node:path";
 import type { AgentEvent, Finding, Level } from "../normalize/types.ts";
@@ -8,6 +8,7 @@ import { LEVELS } from "../normalize/types.ts";
 import { renderWrapped, renderWrappedSvg, type WrappedData } from "../outputs/wrapped.ts";
 import { DEFAULT_RULES_DIR } from "../scan.ts";
 import { defaultDbPath, openStore } from "../store/index.ts";
+import { requireIndex } from "./db.ts";
 import { parseSince, UsageError, type IO, type Registrar } from "./io.ts";
 import { EXTRA_HELP, loadRuleDir, repeat } from "./rules.ts";
 
@@ -140,7 +141,7 @@ function wrapped(f: Flags, io: IO): number {
     io.err("PNG output is not supported (it would need a browser dependency); use --out card.svg and convert it\n");
     return 2;
   }
-  if (!existsSync(f.db)) throw new UsageError(`no index at ${f.db}, run \`retrohound scan\` first`); // openStore would create it
+  requireIndex(f.db); // openStore would create it
   const data = collect(f.db, f.rules, parseSince(f.since), Boolean(f.anonymize), f.extraRules);
   writeFileSync(f.out, f.out.toLowerCase().endsWith(".svg") ? renderWrappedSvg(data) : renderWrapped(data));
   io.out(`wrote ${f.out}\n`);
@@ -148,7 +149,7 @@ function wrapped(f: Flags, io: IO): number {
 }
 
 export const registerWrapped: Registrar = (program, run, io) => {
-  program.command("wrapped").description("Write a shareable, self-contained HTML report card from the index")
+  program.command("wrapped").description("Write a summary page of your agent use that you can share")
     .option("--since <when>", "window: 30d, 12h or a date", "365d")
     .option("--anonymize", "hash project names, user names and dirs under a home (and URL and ssh hosts, git owner/repo)")
     .option("--out <file>", "output file (.html, or .svg for a 1200x630 share card)", "wrapped.html")

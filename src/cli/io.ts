@@ -41,6 +41,7 @@ export function parseSince(v: string, now = Date.now()): string {
 }
 
 export function oneOf<T extends string>(what: string, value: string, allowed: readonly T[]): T {
-  if (!allowed.includes(value as T)) throw new UsageError(`unknown ${what} '${value}' (expected ${allowed.join(" | ")})`);
-  return value as T;
+  const found = allowed.find((a) => a === value.toLowerCase());
+  if (!found) throw new UsageError(`unknown ${what} '${value}' (expected ${allowed.join(" | ")})`);
+  return found;
 }

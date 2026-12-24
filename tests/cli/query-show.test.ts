@@ -121,9 +121,9 @@ describe("show", () => {
   test("an 8-char-style prefix shows the timeline with the finding at its primary event", async () => {
     expect(await run("show", "abcd1", "--db", db, "--rules", join(dir, "rules"))).toBe(0);
     expect(out).toContain("Session abcd1111");
-    expect(out).toContain("main");
-    expect(out).toContain("sub:a1");
-    expect(out).toMatch(/hitcmd .*<== HIGH hit/);
+    expect(out).toContain("[sub-agent a1]");
+    expect(out).toMatch(/> 10:00:01  Bash  hitcmd .*\[no recorded result\]\n {6}HIGH  Hit command \(hit\)\n/);
+    expect(out).toContain("Only the flagged steps, in full: retrohound show abcd1111 --db ");
     expect(out).not.toContain("archived");
   });
 
@@ -131,8 +131,15 @@ describe("show", () => {
     expect(await run("show", "abcd", "--db", db)).toBe(2);
     expect(err).toContain("abcd1111");
     expect(err).toContain("abcd2222");
+    err = "";
     expect(await run("show", "zzz", "--db", db)).toBe(2);
+    expect(err).toMatch(/no session starts with 'zzz'\. Latest sessions with findings:\n {2}abcd1111 {2}2026-11-07 {2}\/home\/x\/acme\n$/);
+    err = "";
     expect(await run("show", "abcd1", "--db", join(dir, "none.db"))).toBe(2);
+    expect(err).toMatch(/no index at .*\n {2}retrohound scan --db /);
+    writeFileSync(join(dir, "text.db"), "plain text");
+    expect(await run("show", "abcd1", "--db", join(dir, "text.db"))).toBe(3);
+    expect(err).toContain(`${join(dir, "text.db")} is not a RetroHound index`);
   });
 
   test("a session whose transcripts are gone is marked archived", async () => {
@@ -148,7 +155,7 @@ describe("show", () => {
     // Eight events; hitcmd at 1, 3 and 7. The last carries a placeholder key that must print masked.
     const KEY = "AKIA" + "ABCDEFGHIJKLMNOP";
     const cmds = ["ls n0", "hitcmd n1", "ls n2", "hitcmd n3", "ls n4", "ls n5", "ls n6", `hitcmd n7 ${KEY}`];
-    const kept = () => out.split("\n").slice(2).map((l) => l.match(/n\d|--|No findings/)?.[0]).filter(Boolean);
+    const kept = () => out.split("\n\n")[0]!.split("\n").slice(2).map((l) => l.match(/n\d|--|No findings/)?.[0]).filter(Boolean);
     beforeEach(async () => {
       put(join(dir, "claude", "projects", "-home-x-acme", "eeee3333.jsonl"), cmds.map((command, n) => ({
         type: "assistant", uuid: `e-${n}`, sessionId: "eeee3333", timestamp: `2026-11-07T11:00:0${n}.000Z`, cwd: "/home/x/acme",
@@ -168,8 +175,8 @@ describe("show", () => {
       expect(await show("--findings")).toBe(0);
       expect(out).toContain("8 events, 3 findings");
       expect(kept()).toEqual(["n1", "--", "n3", "--", "n7"]);
-      expect(out).toMatch(/Bash +unknown  HIGH hit\n {6}hitcmd n1\n/);
-      expect(out).not.toContain("<==");
+      expect(out).toMatch(/Bash  \[no recorded result\]\n {6}HIGH  Hit command \(hit\)\n {6}hitcmd n1\n/);
+      expect(out).toContain("retrohound rules show hit\n");
     });
 
     test("context windows that overlap merge into one block", async () => {
@@ -185,17 +192,33 @@ describe("show", () => {
       expect(err).toContain("whole number");
     });
 
+    test("a finding over two steps marks both, with what happened to all of them; a session over midnight shows the date", async () => {
+      const part = (name: string, cmd: string) => `title: ${name}\nname: ${name}\nlogsource: { product: ai_coding_agent }\ndetection:\n    selection: { command_line|contains: ${cmd} }\n    condition: selection\n`;
+      writeFileSync(join(dir, "rules", "pair.yml"), `${part("p_first", "onecmd")}---\n${part("p_second", "twocmd")}---\ntitle: One then two\nname: pair\nlevel: high\ncorrelation:\n    type: temporal_ordered\n    rules: [p_first, p_second]\n    group-by: [session_id]\n    timespan: 1h\n`);
+      const step = (n: number, ts: string, command: string, failed: boolean) => [
+        { type: "assistant", uuid: `p-${n}`, sessionId: "7777bbbb", timestamp: ts, cwd: "/home/x/acme", message: { content: [{ type: "tool_use", id: `p${n}`, name: "Bash", input: { command } }] } },
+        { type: "user", uuid: `r-${n}`, sessionId: "7777bbbb", timestamp: ts, cwd: "/home/x/acme", message: { content: [{ type: "tool_result", tool_use_id: `p${n}`, is_error: failed, content: "x" }] } },
+      ];
+      put(join(dir, "claude", "projects", "-home-x-acme", "7777bbbb.jsonl"), [...step(1, "2026-11-07T23:59:00.000Z", "onecmd", false), ...step(2, "2026-11-08T00:01:00.000Z", "twocmd", true)]);
+      await scan();
+      out = "";
+      expect(await run("show", "7777", "--db", db, "--rules", join(dir, "rules"), "--findings")).toBe(0);
+      expect(out).toContain("> 11-07 23:59:00  Bash  [ran]\n      HIGH  One then two (pair), step 1 of 2, all steps: partly failed\n      onecmd\n");
+      expect(out).toContain("> 11-08 00:01:00  Bash  [failed]\n      HIGH  One then two (pair), step 2 of 2, all steps: partly failed\n      twocmd\n");
+    });
+
     test("output stays masked", async () => {
       expect(await show("--findings")).toBe(0);
-      expect(out).toMatch(/HIGH hit\n {6}hitcmd n7 /);
+      expect(out).toMatch(/HIGH .*\n {6}hitcmd n7 /);
       expect(out).not.toContain(KEY);
     });
 
-    test("plain show keeps the one-line form, cut at 100 characters", async () => {
+    test("plain show keeps the one-line form, cut at 60 characters", async () => {
       expect(await show()).toBe(0);
-      expect(out.split("\n").slice(2, 4)).toEqual([
-        "  11:00:00 main         process_creation Bash       ls n0 unknown",
-        "  11:00:01 main         process_creation Bash       hitcmd n1 unknown  <== HIGH hit",
+      expect(out.split("\n").slice(2, 5)).toEqual([
+        "  11:00:00  Bash  ls n0  [no recorded result]",
+        "> 11:00:01  Bash  hitcmd n1  [no recorded result]",
+        "      HIGH  Hit command (hit)",
       ]);
       expect(out).not.toContain("rotate:");
     });
@@ -220,17 +243,20 @@ describe("show", () => {
     test("--level high drops lower marks and their lines; the header counts both", async () => {
       expect(await show("--findings")).toBe(0);
       expect(out).toContain("4 events, 2 findings\n");
-      expect(out).toContain("LOW note\n      lowcmd m1\n");
+      expect(out).toContain("LOW  Hit command (note)\n      lowcmd m1\n");
       out = "";
       expect(await show("--findings", "--level", "high")).toBe(0);
-      expect(out).toContain("4 events, 1 findings at high or above (2 in all)\n");
+      expect(out).toContain("4 events, 1 finding at high or above (2 in all)\n");
       expect(out).not.toContain("m1");
-      expect(out).not.toContain("LOW note");
-      expect(out).toContain("HIGH hit");
+      expect(out).not.toContain("(note)");
+      expect(out).toContain("HIGH  Hit command (hit)");
+      out = "";
+      expect(await show("--findings", "--level", "CRITICAL")).toBe(0); // any case; hidden is not the same as none
+      expect(out).toContain("No findings at critical or above. 2 findings below that");
       out = "";
       expect(await show("--level", "high")).toBe(0); // the plain timeline keeps every line, only the mark goes
-      expect(out).toContain("lowcmd m1 unknown\n");
-      expect(out).not.toContain("LOW note");
+      expect(out).toContain("lowcmd m1  [no recorded result]\n");
+      expect(out).not.toContain("(note)");
     });
 
     test("a command that ends in a secret flag does not mask the start of the next line", async () => {
@@ -241,8 +267,8 @@ describe("show", () => {
       await scan();
       out = "";
       expect(await run("show", "9999", "--db", db, "--rules", join(dir, "rules"), "--findings")).toBe(0);
-      expect(out).toMatch(/--password\n {6}rotate: aws_access_key [0-9a-f]{16}\n {2}13:00:01 /);
-      expect(out).toContain("API_TOKEN=\n  13:00:02 ");
+      expect(out).toMatch(/--password\n {6}rotate: aws_access_key [0-9a-f]{16}\n> 13:00:01 /);
+      expect(out).toContain("API_TOKEN=\n> 13:00:02 ");
       expect(out).not.toContain(KEY);
     });
 
@@ -254,7 +280,7 @@ describe("show", () => {
     test("a flagged command prints whole, masked, with the fingerprint of the key to rotate", async () => {
       expect(await show("--findings")).toBe(0);
       expect(LONG.indexOf(KEY)).toBeGreaterThan(100);
-      expect(out).toContain("tail-end\n"); // past the 100-character cut of the plain timeline
+      expect(out).toContain("tail-end\n"); // past the 60-character cut of the plain timeline
       expect(out).toMatch(/\n {6}rotate: aws_access_key [0-9a-f]{16}\n/);
       expect(out).not.toContain(KEY);
       expect(await show("--findings", "--level", "low")).toBe(0);

@@ -10,6 +10,7 @@ import { defaultDbPath, openReadOnly } from "../store/index.ts";
 import type { Db } from "../store/sqlite.ts";
 import { term } from "../outputs/table.ts";
 import { DEFAULT_RULES_DIR } from "../version.ts";
+import { requireIndex } from "./db.ts";
 import { UsageError, type IO, type Registrar } from "./io.ts";
 import { EXTRA_HELP, loadRuleDir, repeat } from "./rules.ts";
 
@@ -34,7 +35,7 @@ function select(db: Db, prefix: string): Selection {
 }
 
 function incident(prefix: string, f: Flags, io: IO): number {
-  if (!existsSync(f.db)) throw new UsageError(`no index at ${f.db}, run \`retrohound scan\` first`);
+  requireIndex(f.db);
   const rules = loadRuleDir(f.rules, f.extraRules).rules;
   const db = openReadOnly(f.db);
   try {
@@ -62,7 +63,7 @@ function incident(prefix: string, f: Flags, io: IO): number {
 }
 
 export const registerIncident: Registrar = (program, run, io) => {
-  program.command("incident <id>").description("Write an incident pack (incident.json, index.html, manifest.json) for a session or finding id prefix")
+  program.command("incident <id>").description("Write a folder about one session or finding to hand to a security team")
     .option("--out <dir>", "new or empty directory to write (default ./retrohound-incident-<id>)")
     .option("--anonymize", "hash project names, user name and project dirs in paths and commands")
     .option("--db <path>", "index database", defaultDbPath())

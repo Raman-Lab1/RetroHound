@@ -52,50 +52,85 @@ describe("toTable", () => {
   test("header, summary, finding line, footer, rotate list", () => {
     const f = finding({ events: [ev({ secret_fps: [FP], secret_kinds: ["github_token"] })] });
     const out = toTable(report({}, [f]), { color: false });
-    expect(out).toContain("Indexed 1,284 sessions · 1,000 events in 3.0s");
-    expect(out).toContain("3 blocked · 25% of events from sub-agents · 1 archived sessions");
-    expect(out).toMatch(/HIGH\s+1×\s+secret_read_then_egress\s+aaaaaaaa\s+2026-09-14\s+\/work\/acme\/api\s+attack\.t1552\.001\s+\[main\]\n\s+T\n/);
-    expect(out).toContain(`${FP}  github_token  1 session(s)`);
-    expect(out).toContain("1 high   →  retrohound show aaaaaaaa --findings --level high\n");
-    expect(out).toContain("What a finding means: retrohound rules show secret_read_then_egress\n");
+    expect(out).toContain("Scanned 1,284 sessions, 1,000 events in 3.0s (25% of events from sub-agents)");
+    expect(out).toContain("1 session kept by RetroHound after the agent deleted the transcript");
+    expect(out).toContain("3 steps blocked or interrupted");
+    expect(out).toMatch(/HIGH +1x  T\n +What happened: 1 with no recorded result\n +In session aaaaaaaa, 2026-09-14, \/work\/acme\/api\n +Rule: secret_read_then_egress\n/);
+    expect(out).toContain(`${FP}  github_token  In session aaaaaaaa, 2026-09-14, /work/acme/api\n`);
+    expect(out).toContain("Found: 1 high\n  High or critical: 1 with no recorded result\n");
+    expect(out).toContain("retrohound show aaaaaaaa --findings --level high\n");
+    expect(out).toContain("retrohound rules show secret_read_then_egress\n");
+    expect(out).not.toContain("attack.t1552"); // jargon stays in `rules show` and the machine formats
   });
   test("the footer hint keeps a custom --db, quoted for the shell", () => {
     expect(toTable(report(), { color: false, db: "/tmp/x.db" })).toContain("retrohound show aaaaaaaa --db /tmp/x.db --findings --level high\n");
-    expect(toTable(report(), { color: false, db: "/tmp/my idx.db" })).toContain("retrohound show aaaaaaaa --db '/tmp/my idx.db' --findings --level high\n");
-    // Nothing high: the plain hint. A high finding further down: the hint opens its session, not the first one.
+    expect(toTable(report(), { color: false, db: "/tmp/my idx.db" })).toContain("retrohound show aaaaaaaa --db \"/tmp/my idx.db\" --findings --level high\n");
+    expect(toTable(report(), { color: false, db: "C:\\Users\\u (x)\\x.db" })).toContain('--db "C:\\Users\\u (x)\\x.db" '); // cmd.exe has no single quotes
+    expect(toTable(report(), { color: false, db: "/tmp/$(id) `id`.db" })).toContain("--db '/tmp/$(id) `id`.db' ");
+    // Nothing high: no level. A high finding further down: the hint opens its session, not the first one.
     const low = finding({ level: "low" });
-    expect(toTable(report({}, [low]), { color: false })).toContain("1 low   →  retrohound show aaaaaaaa\n");
+    expect(toTable(report({}, [low]), { color: false })).toContain("retrohound show aaaaaaaa --findings\n");
     const out = toTable(report({}, [low, finding({ id: "f2", session_id: "bbbbbbbb-2222" })]), { color: false });
-    expect(out).toContain("→  retrohound show bbbbbbbb --findings --level high\n");
+    expect(out).toContain("retrohound show bbbbbbbb --findings --level high\n");
     expect(toTable(report({}, []), { color: false })).not.toContain("rules show");
   });
   test("grouped rows carry their count, so rows add up to the footer", () => {
     const fs = [1, 2, 3].map((i) => finding({ id: `f${i}` }));
     const out = toTable(report({}, fs), { color: false });
-    expect(out).toMatch(/HIGH\s+3×\s+secret_read_then_egress/);
-    expect(out).toContain("3 high");
+    expect(out).toMatch(/HIGH +3x  T\n/);
+    expect(out).toContain("Found: 3 high\n");
   });
   test("one line says how many actions the findings are on, only when that is fewer", () => {
     const two = [finding(), finding({ id: "f2", rule_id: "r2" })];
-    expect(toTable(report({}, two), { color: false })).toContain("\n  2 findings on 1 action\n");
-    expect(toTable(report({}, [...two, finding({ id: "f3", events: [ev({ id: "e2" })] })]), { color: false })).toContain("\n  3 findings on 2 actions\n");
+    expect(toTable(report({}, two), { color: false })).toContain("\n  2 findings on 1 action: ");
+    expect(toTable(report({}, [...two, finding({ id: "f3", events: [ev({ id: "e2" })] })]), { color: false })).toContain("\n  3 findings on 2 actions: ");
     expect(toTable(report(), { color: false })).not.toContain("findings on");
   });
   test("a kind/fp pair names its own kind, not every kind on the event", () => {
     const f = finding({ events: [ev({ secret_fps: [`jwt/${FP}`], secret_kinds: ["jwt", "github_token"] })] });
-    expect(toTable(report({}, [f]), { color: false })).toContain(`${FP}  jwt  1 session(s)`);
+    expect(toTable(report({}, [f]), { color: false })).toContain(`${FP}  jwt  In session aaaaaaaa`);
   });
   test("collapses one rule across sessions and attributes sub-agents", () => {
     const fs = [1, 2, 3, 4].map((i) => finding({ id: `f${i}`, session_id: `s${i}`, events: [ev({ agent_id: i === 1 ? "agentxyz99" : undefined })] }));
     const out = toTable(report({}, fs), { color: false });
-    expect(out).toContain("4 sessions  [sub-agent agentxyz+main]");
-    expect(out.match(/4× +secret_read_then_egress/g)).toHaveLength(1);
+    expect(out).toContain("(1 of 4 by sub-agents)\n                  In 4 sessions, latest s1, 2026-09-14, ");
+    expect(out.match(/Rule: secret_read_then_egress/g)).toHaveLength(1);
   });
-  test("long rule names keep a gap, and many sub-agents are counted, not listed", () => {
-    const fs = [1, 2, 3, 4].map((i) => finding({ id: `f${i}`, rule_id: "r2", session_id: `s${i}`, events: [ev({ agent_id: i > 1 ? `agent${i}xxxx` : undefined })] }));
-    const rules = [{ id: "r2", name: "control_plane_agent_config_risky_write", title: "T", level: "high" as const, tags: [], lane: "hunt" as const }];
-    const out = toTable(report({ rules }, fs), { color: false });
-    expect(out).toContain("control_plane_agent_config_risky_write  4 sessions  [main+3 sub-agents]");
+  test("each row and the footer say what happened; one level per row", () => {
+    const at = (id: string, outcome: AgentEvent["outcome"], o: Partial<Finding> = {}) => finding({ id, events: [ev({ id, outcome })], ...o });
+    const out = toTable(report({}, [at("a", "success"), at("b", "blocked"), at("c", "success"), at("d", "error", { level: "low" })]), { color: false });
+    expect(out).toMatch(/HIGH +3x  T\n +What happened: 2 ran, 1 blocked\n/);
+    expect(out).toMatch(/LOW +1x  T\n +What happened: 1 failed\n/);
+    expect(out).toContain("Found: 3 high, 1 low\n  High or critical: 2 ran, 1 blocked\n");
+    expect(toTable(report({}, [at("d", "error", { level: "low" })]), { color: false })).toContain("Nothing high or critical\n");
+  });
+  test("new findings: marked rows, the total, and the hint opens a new one first", () => {
+    const fs = [finding(), finding({ id: "f2", session_id: "bbbbbbbb-2222" }), finding({ id: "f3", rule_id: "r3", level: "low" })];
+    const seen = (finding_ids?: string[]) => {
+      const scan = { ...report().scan, ...(finding_ids ? { new: { since: "2026-11-06T09:30:00.000Z", finding_ids } } : {}) };
+      return toTable(report({ scan }, fs), { color: false });
+    };
+    const out = seen(["f2", "f3"]);
+    expect(out).toContain("2x  T  [1 NEW]\n");
+    expect(out).toContain("New since the last scan (2026-11-06 09:30 UTC): 2, 1 of them high or critical\n");
+    expect(out).toContain("retrohound show bbbbbbbb");
+    expect(seen([])).toContain("Nothing new since the last scan (2026-11-06 09:30 UTC)\n");
+    expect(seen([])).not.toContain("NEW]");
+    expect(seen()).not.toContain("since the last scan"); // first scan
+  });
+  test("notes come before the result, and the commands to copy come last", () => {
+    const out = toTable(report(), { color: false, notes: ["  a note"], reportUrl: "file:///x.html" });
+    const order = ["Rule: ", "a note", "Found: ", "Next:", "retrohound show", "file:///x.html"].map((s) => out.indexOf(s));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(order[0]).toBeGreaterThan(0);
+  });
+  test("never reads as clean by mistake: --level hides, a filter matched nothing, an empty folder shows the index", () => {
+    expect(toTable(report({}, []), { color: false, level: "critical" })).toContain("Found: no findings at critical or above (--level hides the rest)\n");
+    const scan = { ...report().scan, sessions: 0 };
+    expect(toTable(report({ scan }, []), { color: false, filter: "--since 1d" })).toBe("No sessions match --since 1d (looked in /home/u/.claude/projects)\n");
+    const files = { indexed: 0, skipped: 0, gone: 3, failed: 0 };
+    expect(toTable(report({ scan: { ...report().scan, files } }), { color: false })).toContain("No transcripts at /home/u/.claude/projects: these results come from earlier scans");
+    expect(toTable(report(), { color: false })).not.toContain("No transcripts");
   });
   test("empty state", () => {
     const out = toTable(report({ scan: { ...report().scan, sessions: 0 } }, []), { color: false });

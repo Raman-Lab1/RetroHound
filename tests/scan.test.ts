@@ -102,8 +102,8 @@ describe("runScan", () => {
     expect((await runScan({ ...opts, noIndex: true })).scan.blocked_breakdown).toEqual(want);
     expect(toTable(indexed, { color: false })).toContain([
       "    by kind: permission-rule 2 (1 sub-agent) · automode-blocked 1 · user-rejected 1",
-      "    by category: credential_materialization 1",
-      "    by attribution: skill:deploy 1",
+      "    reason given: credential_materialization 1",
+      "    while using: skill:deploy 1",
       "    top projects: /home/x/acme 4\n",
     ].join("\n"));
     expect("blocked_breakdown" in (await runScan({ ...opts, project: "elsewhere" })).scan).toBe(false);
