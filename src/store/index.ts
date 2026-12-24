@@ -1,6 +1,6 @@
 // The index: masked events, sessions, files and findings (ADR 0002, 0006, 0008). Raw events enter only through
 // toStored, so nothing here can write a match-only field. File paths are masked like any other string column (0007).
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { chmodSync, closeSync, mkdirSync, openSync, readSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -196,8 +196,9 @@ export function openStore(path: string = defaultDbPath()) {
       ON CONFLICT(session_id) DO UPDATE SET agent = excluded.agent, project_path = excluded.project_path,
         first_ts = excluded.first_ts, last_ts = excluded.last_ts, event_count = excluded.event_count`),
     sessionEvents: db.prepare("SELECT * FROM events WHERE session_id = ? ORDER BY ts, seq, id"),
-    goneEvents: db.prepare(`SELECT e.* FROM events e JOIN files_indexed f ON f.path = e.source_file
-      WHERE e.session_id = ? AND f.gone_at IS NOT NULL ORDER BY e.ts, e.seq, e.id`),
+    // no files_indexed row: a scan stopped while indexing stored the events but had not recorded the file yet
+    goneEvents: db.prepare(`SELECT e.* FROM events e LEFT JOIN files_indexed f ON f.path = e.source_file
+      WHERE e.session_id = ? AND (f.path IS NULL OR f.gone_at IS NOT NULL) ORDER BY e.ts, e.seq, e.id`),
     getSession: db.prepare(`${SESSION_SELECT} WHERE s.session_id = ?`),
     listSessions: db.prepare(`${SESSION_SELECT} ORDER BY s.first_ts, s.session_id`),
     // A repeat refreshes the rule's wording but keeps the stored events: a re-evaluation from DB rows may no longer
@@ -228,6 +229,10 @@ export function openStore(path: string = defaultDbPath()) {
       ), r AS (SELECT id, ts, row_number() OVER (PARTITION BY kind, v ORDER BY ts, id) AS g,
           row_number() OVER (PARTITION BY p, kind, v ORDER BY ts, id) AS pr FROM k)
       SELECT id, g = 1 AS global, pr = 1 AS project FROM r WHERE (g = 1 OR pr = 1) AND ts >= ?`),
+    allSessionIds: db.prepare("SELECT session_id FROM events UNION SELECT session_id FROM sessions"),
+    unchecked: db.prepare("SELECT id FROM unchecked_scopes WHERE scope = ?"),
+    markUnchecked: db.prepare("INSERT INTO unchecked_scopes (id, scope) VALUES (?, ?)"),
+    clearUnchecked: db.prepare("DELETE FROM unchecked_scopes WHERE id = ?"),
     reported: db.prepare("SELECT key FROM reported_findings"),
     lastReport: db.prepare("SELECT max(finished_at) AS since FROM scan_reports"),
     insertReported: db.prepare("INSERT INTO reported_findings (key) VALUES (?) ON CONFLICT(key) DO NOTHING"),
@@ -332,6 +337,9 @@ export function openStore(path: string = defaultDbPath()) {
     /** Recomputes the session rows for `ids` from their events; once per session per run, not once per file. */
     refreshSessions,
 
+    /** Recomputes every session row: a scan stopped while indexing leaves events without one. */
+    repairSessions: (): void => transaction(() => refreshSessions(q.allSessionIds.all().map((r) => r.session_id as string))),
+
     sessionEvents: (sessionId: string): AgentEvent[] => q.sessionEvents.all(sessionId).map(rowToEvent),
 
     /** The session's events whose file is gone: masked rows, the only copy left (0008). */
@@ -398,6 +406,18 @@ export function openStore(path: string = defaultDbPath()) {
       const row = q.lastRuleRun.get(s, s);
       return row && plain<RuleRun>(row);
     },
+
+    /** Marks of scans that recorded files of `scope` and have not finished checking them: stopped, or still running. */
+    unchecked: (scope: string): string[] => q.unchecked.all(mask(scope)).map((r) => r.id as string),
+
+    /** Marks `scope` as having files the rules have not seen; returns the mark for clearUnchecked. */
+    markUnchecked(scope: string): string {
+      const id = randomUUID();
+      q.markUnchecked.run(id, mask(scope));
+      return id;
+    },
+
+    clearUnchecked: (marks: string[]): void => transaction(() => marks.forEach((id) => q.clearUnchecked.run(id))),
 
     /** The reportKeys of what earlier scan reports of this index showed, and when the last one finished; undefined before the first.
      * `seen` is read first: a report landing in between then shows its findings as new once more, never as seen. */

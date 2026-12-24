@@ -185,15 +185,20 @@ async function scanIndexed(jobs: Job[], store: Store, rules: Rule[], hash: strin
   const lines = noLines(); // only files the indexer parses this run; re-reads for evaluation are not counted twice
   const files: Files = { indexed: 0, skipped: 0, gone: 0, failed: 0 };
   const dirty: { c: Collector; sessions: Sessions; full: boolean }[] = [];
+  const marks: string[] = [];
   for (const job of jobs) {
-    const full = store.lastRuleRun(scopeOf(job))?.rule_set_hash !== hash; // the run is recorded at the end
-    const { index, sessions } = await indexAgent(job.c, store, job.paths, full, lines);
+    const scope = scopeOf(job);
+    const stopped = store.unchecked(scope); // read before any file is: this full check covers what those scans recorded
+    marks.push(...stopped);
+    const full = stopped.length > 0 || store.lastRuleRun(scope)?.rule_set_hash !== hash; // the run is recorded at the end
+    const { index, sessions } = await indexAgent(job.c, store, job.paths, full, lines, () => void marks.push(store.markUnchecked(scope)));
     dirty.push({ c: job.c, sessions, full });
     files.indexed += index.indexed;
     files.skipped += index.skipped;
     files.gone += index.gone;
     for (const f of index.failed) fail(files, f.error);
   }
+  if (dirty.some((d) => d.full)) store.repairSessions();
   // Every agent is indexed before any evaluates, so the first-seen query sees all of this scan's events (ADR 0016).
   withFirstSeen(rules, () => store.firstSeen(coldStartCutoff(store.listSessions().map((s) => s.first_ts))), () => {
     for (const { c, sessions, full } of dirty) evaluateAgent(c, store, rules, sessions, full);
@@ -201,6 +206,7 @@ async function scanIndexed(jobs: Job[], store: Store, rules: Rule[], hash: strin
   const events = store.listSessions().reduce((n, s) => n + s.event_count, 0);
   store.recordRuleRun({ rule_set_hash: hash, started_at: started, finished_at: new Date().toISOString(), events, findings: store.listFindings().length,
     scope: jobs.map(scopeOf) });
+  if (marks.length) store.clearUnchecked(marks); // only now: a scan stopped earlier leaves its marks for the next one
   snapshotConfig(store); // what the agents' config files set up now, for the footprint's "changed since last scan"
   const agents = new Set(jobs.map((j) => j.c.agent as string)); // one DB holds every agent
   return {
@@ -215,7 +221,7 @@ async function scanIndexed(jobs: Job[], store: Store, rules: Rule[], hash: strin
 }
 
 /** Indexes one agent's files and parses the sessions to re-evaluate: those with a touched file, or all on `full`. */
-async function indexAgent(c: Collector, store: Store, paths: string[], full: boolean, lines: Lines) {
+async function indexAgent(c: Collector, store: Store, paths: string[], full: boolean, lines: Lines, mark: () => void) {
   const touched = new Set<string>();
   const cache = new Map<string, RawEvent[]>();
   const parse = async (path: string) => {
@@ -226,7 +232,7 @@ async function indexAgent(c: Collector, store: Store, paths: string[], full: boo
     return parsed;
   };
   // the stored text depends on --mask-entropy, so turning it on or off re-parses every file
-  const index = await indexFiles(store, paths, parse, c.parserVersion + (maskEntropy ? "+entropy" : ""));
+  const index = await indexFiles(store, paths, parse, c.parserVersion + (maskEntropy ? "+entropy" : ""), mark);
   // A touched file dirties every group holding events of its sessions, so a session split over groups is re-read
   // whole: replaceFindings would otherwise swap its findings for those of a partial parse (0008).
   const held = new Set(full || !touched.size ? [] : store.sessionFiles([...touched]));

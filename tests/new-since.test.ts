@@ -3,12 +3,12 @@ import { afterAll, beforeEach, expect, test } from "bun:test";
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { main } from "../src/cli/main.ts";
 import { COLLECTORS } from "../src/collectors/index.ts";
 import type { ScanReport } from "../src/outputs/report.ts";
 import { markReported, runScan } from "../src/scan.ts";
-import { reportKey } from "../src/store/index.ts";
+import { openStore, reportKey } from "../src/store/index.ts";
 import { MIGRATIONS } from "../src/store/schema.ts";
 import { open } from "../src/store/sqlite.ts";
 
@@ -85,13 +85,7 @@ test("a finding left out by --level, --project, --since or the ignore file stays
 });
 
 test("another agent's findings stay new until a report shows them, and --agent all counts the same", async () => {
-  const id = "11111111-1111-4111-8111-111111111111";
-  put(join(dir, "codex", "sessions", "2026", "11", "07", `rollout-2026-11-07T10-00-00-${id}.jsonl`), [
-    { timestamp: "2026-11-07T10:00:00.000Z", type: "session_meta", payload: { id, session_id: id, cwd: "/home/x/b", cli_version: "0.167.0" } },
-    { timestamp: "2026-11-07T10:00:01.000Z", type: "event_msg", payload: { type: "item_completed", thread_id: id, item: { type: "CommandExecution", command: ["bash", "-lc", "hitcmd codex"], status: "completed", exit_code: 0 } } },
-  ]);
-  const view = async (agent: string) =>
-    JSON.parse((await run("scan", "--agent", agent, "--rules", join(dir, "rules"), "--db", db, "--format", "json")).out) as ScanReport;
+  putCodex("hitcmd codex");
   await runScan({ agent: "codex", rulesDir: join(dir, "rules"), dbPath: db }); // indexed, but its report was never written out
   expect((await scan()).report.scan).not.toHaveProperty("new");
   expect(fresh((await scan()).report)).toEqual([]); // the index holds the Codex finding, this report does not
@@ -167,6 +161,87 @@ test("the same id with another command or time is new; a result that arrives lat
   expect(fresh((await scan()).report)).toEqual(["hitcmd changed"]);
 });
 
+const CX = "11111111-1111-4111-8111-111111111111", AG = "00000000-0000-4000-8000-000000000001";
+const codexFile = () => join(dir, "codex", "sessions", "2026", "11", "07", `rollout-2026-11-07T10-00-00-${CX}.jsonl`);
+const putCodex = (...commands: string[]) => put(codexFile(), [
+  { timestamp: "2026-11-07T10:00:00.000Z", type: "session_meta", payload: { id: CX, session_id: CX, cwd: "/home/x/b", cli_version: "0.167.0" } },
+  ...commands.map((c, i) => ({ timestamp: `2026-11-07T10:00:0${i + 1}.000Z`, type: "event_msg", payload: { type: "item_completed", thread_id: CX,
+    item: { type: "CommandExecution", command: ["bash", "-lc", c], status: "completed", exit_code: 0 } } })),
+]);
+const view = async (agent: string) =>
+  JSON.parse((await run("scan", "--agent", agent, "--rules", join(dir, "rules"), "--db", db, "--format", "json")).out) as ScanReport;
+/** A real process that scans every agent and is killed when `agent`'s parser is first called. */
+const killed = (agent: string) => new Promise<unknown>((done) => {
+  const src = (p: string) => JSON.stringify(new URL(`../src/${p}`, import.meta.url).href);
+  writeFileSync(join(dir, "killed.ts"), `const { COLLECTORS } = await import(${src("collectors/index.ts")});
+    const { runScan } = await import(${src("scan.ts")});
+    const dir = process.argv.at(-1), roots = { claude_code: "claude" };
+    for (const [k, c] of Object.entries(COLLECTORS)) COLLECTORS[k] = { ...c, defaultRoot: () => dir + "/" + (roots[k] ?? k) };
+    COLLECTORS.${agent} = { ...COLLECTORS.${agent}, parseFile: () => { process.kill(process.pid, "SIGKILL"); return new Promise(() => {}); } };
+    await runScan({ agent: "all", dbPath: dir + "/index.db", rulesDir: dir + "/rules" });
+    console.log("finished");`);
+  let out = "";
+  const c = spawn(process.execPath, [join(dir, "killed.ts"), dir], { env: { ...process.env, HOME: dir, USERPROFILE: dir } });
+  c.stdout.on("data", (d) => (out += d));
+  c.stderr.on("data", (d) => (out += d));
+  c.on("close", () => done(out));
+});
+const marksLeft = () => {
+  const d = open(db);
+  try {
+    return Number(d.prepare("SELECT count(*) AS c FROM unchecked_scopes").get()?.c);
+  } finally {
+    d.close();
+  }
+};
+
+test("a scan of all agents killed before the rules ran: single-agent scans after it still show every finding", async () => {
+  putCodex("hitcmd codex 1");
+  put(join(dir, "antigravity", "brain", AG, ".system_generated", "logs", "transcript_full.jsonl"), [
+    { step_index: 0, source: "MODEL", type: "PLANNER_RESPONSE", status: "DONE", created_at: "2026-11-07T10:00:00Z", tool_calls: [{ name: "run_command", args: { CommandLine: "ls" } }] }]);
+  const first = await view("all");
+  put(file, [cmd("a", "hitcmd 1", 1), cmd("b", "lowcmd 1", 2), cmd("c", "hitcmd 2", 3)]);
+  putCodex("hitcmd codex 1", "hitcmd codex 2");
+  put(join(dir, "antigravity", "brain", AG, ".system_generated", "logs", "transcript_full.jsonl"), [
+    { step_index: 0, source: "MODEL", type: "PLANNER_RESPONSE", status: "DONE", created_at: "2026-11-07T10:00:00Z", tool_calls: [{ name: "run_command", args: { CommandLine: "hitcmd agy" } }] }]);
+  expect(await killed("antigravity")).toBe(""); // Claude's and Codex's files are recorded by now, their findings are not
+  expect(marksLeft()).toBeGreaterThan(0);
+
+  const claude = await view("claude_code");
+  expect(claude.scan.new!.since).toBe(first.scan.finished_at); // the killed scan is not an earlier report
+  expect(fresh(claude)).toEqual(["hitcmd 2"]);
+  expect(fresh(await view("codex"))).toEqual([expect.stringContaining("hitcmd codex 2")]);
+  expect(fresh(await view("all"))).toEqual(["hitcmd agy"]);
+  expect(marksLeft()).toBe(0);
+  expect((await run("verify", "--db", db)).code).toBe(0);
+
+  let parsed = 0;
+  for (const [k, c] of Object.entries(COLLECTORS)) COLLECTORS[k] = { ...c, parseFile: (p) => (parsed++, c.parseFile(p)) };
+  const calm = await view("all");
+  expect([parsed, calm.scan.new!.finding_ids, marksLeft()]).toEqual([0, [], 0]); // nothing is read again
+}, 60_000);
+
+test("a transcript deleted after a killed scan stored its events still gets its findings, recorded or not", async () => {
+  await view("all");
+  put(file.replace("s1", "s2"), [{ ...cmd("a", "hitcmd s2", 5), sessionId: "s2" }]);
+  putCodex("ls");
+  expect(await killed("codex")).toBe(""); // s2's file was recorded
+  rmSync(file.replace("s1", "s2"));
+  expect(fresh(await view("claude_code"))).toEqual(["hitcmd s2"]);
+
+  // Stopped earlier still: s3's events are stored, but neither its file nor its session is.
+  const s3 = file.replace("s1", "s3");
+  put(s3, [{ ...cmd("a", "hitcmd s3", 6), sessionId: "s3" }]);
+  const claude = COLLECTORS.claude_code!, store = openStore(db);
+  store.markUnchecked(`claude_code:${resolve(claude.defaultRoot())}`);
+  const { events } = await claude.parseFile(s3);
+  store.transaction(() => store.upsertEvents(s3, events, false));
+  store.close();
+  rmSync(s3);
+  expect(fresh(await view("claude_code"))).toEqual(["hitcmd s3"]);
+  expect((await run("verify", "--db", db)).code).toBe(0);
+}, 60_000);
+
 test("scans of a new index at the same time each report every session", async () => {
   for (let i = 2; i <= 7; i++) put(file.replace("s1", `s${i}`), [{ ...cmd("a", "hitcmd 1", 1), sessionId: `s${i}` }]);
   const child = () => new Promise<string>((done) => {
@@ -199,7 +274,7 @@ test("a transcript that cannot be read is counted with its reason, masked and on
 test("an index from before this version: verify asks for a scan, the first scan after it is a first scan, then verify passes", async () => {
   await scan();
   const old = open(db);
-  old.exec(`DROP TABLE reported_findings; DROP TABLE scan_reports; PRAGMA user_version = ${MIGRATIONS.length - 1}`);
+  old.exec(`DROP TABLE reported_findings; DROP TABLE scan_reports; DROP TABLE unchecked_scopes; PRAGMA user_version = ${MIGRATIONS.length - 1}`);
   old.close();
   expect((await run("verify", "--db", db)).code).toBe(2);
   expect((await run("show", "s1", "--db", db)).code).toBe(0); // read-only: still works on the old index

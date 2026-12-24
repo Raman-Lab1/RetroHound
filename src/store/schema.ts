@@ -124,6 +124,9 @@ export const MIGRATIONS: readonly Migration[] = [
   `
   CREATE TABLE reported_findings (key TEXT PRIMARY KEY); -- reportKey: the finding's id and what was shown of it
   CREATE TABLE scan_reports (finished_at TEXT NOT NULL); -- also a report without findings
+  -- An (agent, root) scope whose files a scan has started to record and not yet checked against the rules. A row that is
+  -- still there when a scan starts means an earlier one was stopped in between: its files look unchanged by now.
+  CREATE TABLE unchecked_scopes (id TEXT PRIMARY KEY, scope TEXT NOT NULL);
   `,
 ];
 

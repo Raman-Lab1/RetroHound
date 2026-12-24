@@ -24,8 +24,10 @@ async function sha256(path: string): Promise<string> {
  * Indexes `paths`: unchanged files are skipped, the rest are re-parsed whole and committed one transaction per file.
  * A failed file keeps what it had and is retried next run. Any known file now missing is marked gone, listed or not,
  * so a scan of one project can still see it.
+ * `mark` notes that files are recorded but not yet checked against the rules. It runs before the first write, and again
+ * in the transaction that records the files: a scan that starts in between clears only the first of the two.
  */
-export async function indexFiles(store: Store, paths: string[], parse: Parse, parserVersion: string): Promise<IndexResult> {
+export async function indexFiles(store: Store, paths: string[], parse: Parse, parserVersion: string, mark = () => {}): Promise<IndexResult> {
   const result: IndexResult = { indexed: 0, skipped: 0, gone: 0, events: 0, failed: [] };
   const seen = new Set<string>();
   const unchanged: string[] = [];
@@ -48,6 +50,7 @@ export async function indexFiles(store: Store, paths: string[], parse: Parse, pa
       const parsed = await parse(path);
       const { events } = parsed;
       const hash = known && known.size === size && known.mtime === mtime ? known.sha256 : (parsed.sha256 ?? (await sha256(path)));
+      if (!written.length) mark();
       store.transaction(() => {
         if (known && known.parser_version !== parserVersion) store.deleteEvents(path, false).forEach((s) => dirty.add(s));
         store.upsertEvents(path, events, false).forEach((s) => dirty.add(s));
@@ -62,6 +65,7 @@ export async function indexFiles(store: Store, paths: string[], parse: Parse, pa
 
   // One transaction: a commit per file would put a disk sync per file on every warm scan.
   store.transaction(() => {
+    if (written.length) mark();
     store.refreshSessions(dirty);
     for (const file of written) store.upsertFile(file);
     for (const path of unchanged) store.touchFile(path);
