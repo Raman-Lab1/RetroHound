@@ -188,6 +188,20 @@ describe("path safety", () => {
     expect(s).toMatchObject({ installed: true, allowUnsafePath: true });
     expect(s.unsafe?.length).toBe(1);
   });
+  test("Windows: a refusal gives advice that works there, not chmod", () => {
+    const p = file(USER);
+    const win = world({ "D:\\tools\\node.exe": [0, 0], "D:\\tools\\cli.mjs": [0, 0] }, { platform: "win32", uid: undefined, home: "C:\\Users\\me", tmp: "C:\\Temp", programDirs: ["C:\\Program Files"] });
+    let m = "";
+    try {
+      install(opts(p, { command: "D:\\tools\\node.exe", entry: "D:\\tools\\cli.mjs", safety: win }));
+    } catch (e) {
+      m = (e as Error).message;
+    }
+    expect(m).toContain("D:\\tools\\cli.mjs: is not under your user profile or a Program Files directory");
+    for (const way of ["npm install -g retrohound", "under your user profile", "--allow-unsafe-path"]) expect(m).toContain(way);
+    expect(m).not.toMatch(/chmod|root|group-/);
+    expect(readFileSync(p, "utf8")).toBe(USER);
+  });
   test("an entry in the npx cache is refused (exit 2), even with --allow-unsafe-path; installed copies pass", () => {
     for (const e of ["/home/me/.npm/_npx/0a1b2c3d/node_modules/retrohound/dist/cli.mjs", "/Users/me/.npm/_npx/0a1b2c3d/node_modules/.bin/retrohound",
       "C:\\Users\\me\\AppData\\Local\\npm-cache\\_npx\\0a1b2c3d\\node_modules\\retrohound\\dist\\cli.mjs"]) expect(inNpxCache(e)).toBe(true);
