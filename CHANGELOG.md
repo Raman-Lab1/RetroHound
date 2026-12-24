@@ -5,6 +5,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Distinguish plain comments and PR descriptions from credential reads.
+
 - Keep literal Python heredoc examples out of shell secret reads.
 
 - Claude Code and Codex keep the initial project root across working directory changes.

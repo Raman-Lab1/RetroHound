@@ -301,5 +301,8 @@ export function downloadExecuted(line: string): boolean {
 // Ambiguous interpreters, continuations, expansions and additional statements stay visible.
 export function literalShellText(line: string): boolean {
   const python = /^python(?:3(?:\.\d+)?)?[ \t]+(?:-[ \t]+)?<<[ \t]*'(\w+)'[ \t]*\r?\nprint\((['"])[\w .,/:!?-]*\2\)\r?\n\1(?:\r?\n)?$/.test(line);
-  return python;
+  // Only plain single-line comments after known non-secret commands and literal descriptions.
+  const comment = /^(?:(?:git status|cat (?:README|NOTES)\.(?:md|txt))[ \t]+)?#[\w .,/:!?-]*$/.test(line);
+  const description = /^gh pr (?:create|edit)(?: \d+)? (?:--body|-b) (['"])[\w .,/:?-]*\1$/.test(line);
+  return python || comment || description;
 }

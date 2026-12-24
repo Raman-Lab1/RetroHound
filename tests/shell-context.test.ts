@@ -26,3 +26,10 @@ test("a Python heredoc printing a single literal is not a shell read", () => {
   checkRead(line + "\ncat .env", true);
   checkRead("python3 <<'PY'\nprint('Example: cat .env only in demos')\nprint(2)\nPY", true);
 });
+
+test("plain comments and literal PR descriptions are not reads", () => {
+  for (const line of ["git status # cat docs/.env", "cat README.md # documents .env",
+    "gh pr create --body 'Please run cat .env locally'", "# cat .env"]) checkRead(line, false);
+  for (const line of ["cat .env # notes", "git status # docs\ncat .env",
+    "gh pr create --body 'notes'; cat .env", 'gh pr create --body "$(cat .env)"']) checkRead(line, true);
+});
