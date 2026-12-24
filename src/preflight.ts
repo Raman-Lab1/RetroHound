@@ -1,7 +1,7 @@
 // `retrohound preflight`: a cloned repo's agent surface through the existing rules, in memory (no index, no network).
 import { collectRepo, SESSION_ID, type Skipped } from "./collectors/repo/collect.ts";
 import { evaluate, type Match } from "./engine/evaluate.ts";
-import { loadRuleDir } from "./cli/rules.ts";
+import { loadRuleDir, requireRules } from "./cli/rules.ts";
 import type { Rejection } from "./engine/load.ts";
 import { mask } from "./normalize/mask.ts";
 import { toStored } from "./normalize/stored.ts";
@@ -30,7 +30,8 @@ function toFinding(m: Match<RawEvent>): Finding {
 
 export function runPreflight(dir: string, opts: { rulesDir?: string; extraRules?: string[]; ignore?: string } = {}): PreflightResult {
   const started_at = new Date().toISOString();
-  const { rules, rejected } = loadRuleDir(opts.rulesDir ?? DEFAULT_RULES_DIR, opts.extraRules);
+  const rulesDir = opts.rulesDir ?? DEFAULT_RULES_DIR;
+  const { rules, rejected } = requireRules(rulesDir, loadRuleDir(rulesDir, opts.extraRules));
   const { events, scanned, skipped } = collectRepo(dir);
   const { kept: findings, suppressed } = applyIgnore(evaluate(rules, events).map((m) => toFinding(m as Match<RawEvent>)), loadIgnore(rules, { file: opts.ignore }));
   const fired = new Set(findings.map((f) => f.rule_id));

@@ -272,8 +272,9 @@ describe("runScan", () => {
     expect((await runScan(opts)).scan.lines).toEqual({ malformed: 0, unknown_types: {} });
   });
 
-  test("a missing rules dir or transcript root is an empty scan, not an error", async () => {
-    const r = await runScan({ ...opts, rulesDir: join(dir, "nope"), root: join(dir, "nowhere") });
+  test("a missing transcript root is an empty scan; a missing rules dir is an error", async () => {
+    await expect(runScan({ ...opts, rulesDir: join(dir, "nope") })).rejects.toThrow("not a directory");
+    const r = await runScan({ ...opts, root: join(dir, "nowhere") });
     expect(r.findings).toEqual([]);
     expect(r.scan.sessions).toBe(0);
   });

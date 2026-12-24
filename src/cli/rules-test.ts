@@ -12,7 +12,7 @@ import type { Rule } from "../engine/load.ts";
 import { mask } from "../normalize/mask.ts";
 import type { RawEvent } from "../normalize/types.ts";
 import type { IO } from "./io.ts";
-import { loadRuleDir } from "./rules.ts";
+import { loadRuleDir, requireRules } from "./rules.ts";
 
 export type RuleCheck = { name: string; files: string[]; positive: string[]; negative: string[] };
 export type RulesReport = { rejected: string[]; badRe: string[]; rules: RuleCheck[] };
@@ -79,7 +79,7 @@ function checkOne(rule: Rule, testsDir: string): RuleCheck {
 
 /** Each rule's tests sit in `testsDir`, else next to the rules dir it came from: `<dir>/../tests`. */
 export function checkRules(dir: string, testsDir?: string, extras: string[] = []): RulesReport {
-  const { rules, rejected } = loadRuleDir(dir, extras);
+  const { rules, rejected } = requireRules(dir, loadRuleDir(dir, extras), true);
   const home = (r: Rule) => [...extras, dir].find((d) => !relative(d, r.path).startsWith("..")) ?? dir;
   return {
     rejected: rejected.map((x) => `${x.path} #${x.doc}: ${x.reason}: ${x.message}`),

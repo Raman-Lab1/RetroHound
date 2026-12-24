@@ -8,7 +8,7 @@ import { evaluate, type Match } from "./engine/evaluate.ts";
 import { coldStartCutoff, FIRST_SEEN_FIELDS, firstSeenOf, setFirstSeen, type FirstSeen } from "./engine/first-seen.ts";
 import { snapshotConfig } from "./footprint/snapshot.ts";
 import { type Rejection, type Rule } from "./engine/load.ts";
-import { loadSources, ruleSources } from "./cli/rules.ts";
+import { loadSources, requireRules, ruleSources } from "./cli/rules.ts";
 import { mask, maskEntropy, setMaskEntropy } from "./normalize/mask.ts";
 import { toStored } from "./normalize/stored.ts";
 import { LEVELS, type Finding, type Level, type ParsedFile, type RawEvent } from "./normalize/types.ts";
@@ -73,7 +73,7 @@ function groupPaths(c: Collector, paths: string[]): Map<string, string[]> {
 function loadRuleSet(dir: string, extras: string[] = []): { rules: Rule[]; hash: string; rejected: Rejection[] } {
   const sources = ruleSources(dir, extras);
   const hash = createHash("sha256").update(sources.map((s) => `${s.name}\0${s.text}\0`).join("")).digest("hex");
-  return { ...loadSources(sources), hash };
+  return { ...requireRules(dir, loadSources(sources)), hash };
 }
 
 function toFinding(m: Match<RawEvent>): Finding {
