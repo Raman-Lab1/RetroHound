@@ -106,7 +106,7 @@ describe("scan and rules", () => {
     expect(existsSync(join(dir, "i.db"))).toBe(true);
     out = "";
     expect(await run("show", "abcdef123456", ...db, "--rules", join(dir, "nope"))).toBe(0);
-    expect(out).toContain("1 findings"); // the bad scan removed nothing
+    expect(out).toContain("2 events, 1 finding\n"); // the bad scan removed nothing
     expect(await run("scan", "--root", join(dir, "claude"), "--db", join(dir, "new.db"), "--rules", join(dir, "nope"))).toBe(2);
     expect(existsSync(join(dir, "new.db"))).toBe(false);
   });

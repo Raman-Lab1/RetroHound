@@ -154,6 +154,19 @@ export function looksLikeIndex(path: string): boolean {
   }
 }
 
+/** SQLite does not apply busy_timeout to the switch to WAL: scans that create one index together would fail at once. */
+function useWal(db: Db): void {
+  const end = Date.now() + 30_000;
+  for (;;) {
+    try {
+      return db.exec("PRAGMA journal_mode = WAL");
+    } catch (e) {
+      if (!/locked|busy/i.test((e as Error).message) || Date.now() > end) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10 + Math.random() * 40); // a synchronous sleep
+    }
+  }
+}
+
 export type Store = ReturnType<typeof openStore>;
 
 /** Opens the index, creating and migrating it as needed. Always `close()`, or Windows keeps the file locked. */
@@ -166,7 +179,8 @@ export function openStore(path: string = defaultDbPath()) {
     restrict(path);
     // WAL + NORMAL: a commit no longer waits for a disk sync (about 40% off a cold scan of 1,000 sessions). A power cut
     // can lose the last commits but not corrupt the file, and the index is rebuilt from transcripts (0008).
-    db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL");
+    useWal(db);
+    db.exec("PRAGMA synchronous = NORMAL");
     migrate(db);
   } catch (err) {
     db.close();
