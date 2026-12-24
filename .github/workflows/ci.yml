@@ -3,7 +3,7 @@
 name: ci
 on:
   push:
-    branches: [main, "phase*", "wave*", collectors]
+    branches: [main, dev, "phase*", "wave*", collectors]
   pull_request:
 permissions:
   contents: read
