@@ -29,6 +29,8 @@ const byTime = (a: AgentEvent, b: AgentEvent) =>
   time(a.ts) - time(b.ts) || compareEvents(a as Row, b as Row) || asc(a.id, b.id) || asc(a.ts, b.ts);
 /** The step that completed the finding. events[] is in (session, agent, seq) order, which is not time order. */
 const latest = (es: AgentEvent[]) => es.reduce((a, b) => (byTime(a, b) < 0 ? b : a));
+/** A finding's distinct step ids in time order, to number them: `step 2 of 2`. The last one is the action. */
+export const stepIds = (es: AgentEvent[]) => [...new Set([...es].sort(byTime).map((e) => e.id))];
 
 // The denials that mean the call never started. Any other kind (interrupted, cancelled, a Codex abort reason) stopped a
 // call that may have been running, so it is not "blocked" to a reader. The stored outcome stays as it is.

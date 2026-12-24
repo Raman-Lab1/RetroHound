@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { AgentEvent, Finding } from "../../src/normalize/types.ts";
-import { groupFindings, outcomesOf, resultOf } from "../../src/outputs/group.ts";
+import { groupFindings, outcomesOf, resultOf, stepIds } from "../../src/outputs/group.ts";
 import { toJson } from "../../src/outputs/json.ts";
 import type { ScanReport } from "../../src/outputs/report.ts";
 
@@ -62,6 +62,11 @@ describe("groupFindings", () => {
     const next = ev("next", 1, { seq: 1, session_id: "s2" });
     expect(groupFindings([finding("z", "r", [next, sub, main])])[0]).toMatchObject({ id: "next", session_id: "s2", event_ids: ["main", "sub", "next"] });
   });
+});
+
+test("stepIds numbers the steps by time, not by their order in events[]", () => {
+  const read = ev("read", 1, { agent_id: "a1" }), send = ev("send", 3);
+  expect([stepIds([send, read]), stepIds([read, send]), stepIds([send, send]), stepIds([])]).toEqual([["read", "send"], ["read", "send"], ["send"], []]);
 });
 
 test("resultOf says blocked only when every step was, and never guesses a missing result", () => {
