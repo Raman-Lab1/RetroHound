@@ -1,4 +1,4 @@
-# Typecheck, tests and the bundled CLI on Linux, macOS arm64 and Windows, under the oldest supported Node and the current one.
+# Typecheck, tests and the bundled CLI on Linux, macOS (arm64 and Intel) and Windows, under the oldest supported Node and the current one.
 # tests/smoke.test.ts runs dist/cli.mjs with the `node` on PATH, so the matrix node is what gets smoke-tested.
 name: ci
 on:
@@ -17,6 +17,9 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest] # macos-latest runs on arm64; macos-14 is retired
         node: ["22.13.0", "24"]
+        # GitHub is short of arm64 Macs and cancels a job that waits 15 minutes, so only one of the two asks for one.
+        exclude: [{ os: macos-latest, node: "22.13.0" }]
+        include: [{ os: macos-15-intel, node: "22.13.0" }]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     defaults:
