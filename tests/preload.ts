@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 const base = mkdtempSync(join(tmpdir(), "rh-test-env-"));
 process.env.HOME = mkdtempSync(join(base, "home-"));
+process.env.USERPROFILE = process.env.HOME; // what homedir() reads on Windows, where HOME is ignored
 process.env.RETROHOUND_MANAGED_DIR = mkdtempSync(join(base, "managed-"));
 delete process.env.CLAUDE_CONFIG_DIR;
 delete process.env.CODEX_HOME;
