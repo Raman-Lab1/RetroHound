@@ -51,3 +51,12 @@ test("only a single destination variable with exclusively local values is local"
   expect(hit('url=http://localhost:8000; curl "$url" https://example.invalid')).toBe(true);
   expect(hit('url=http://localhost:8000; curl -x http://192.0.2.7 "$url"')).toBe(true);
 });
+
+test("displaying JSON settings does not write the file", () => {
+  const hit = (s: string) => matches("control_plane_agent_config_risky_shell_write", s);
+  const read = 'json.load(open(".claude/settings.json"))';
+  expect(hit("python3 -c 'import json;print(json.dumps(" + read + "))'")).toBe(false);
+  expect(hit("python3 -c 'import json;print(json.dumps(" + read + "))' > .claude/settings.json")).toBe(true);
+  expect(hit("python3 -c 'import json;json.dump({},open(\".claude/settings.json\",\"w\"))'")).toBe(true);
+  expect(hit("python3 -c 'import json;open(\".claude/settings.json\",\"w\").write(json.dumps({}))'")).toBe(true);
+});

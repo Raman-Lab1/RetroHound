@@ -5,6 +5,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Distinguish printing JSON settings from writing them.
+
 - Recognize loopback-only requests through a local variable or loop.
 
 - Ignore quoted read examples in GitHub PR merge descriptions.
