@@ -93,10 +93,10 @@ describe("root thread", () => {
     expect("agent_id" in ok).toBe(false);
   });
 
-  test("turn_context cwd overrides the header cwd", async () => {
+  test("turn_context cwd does not move the project root", async () => {
     ord = 0;
     const { events } = await parseFile(write("a.jsonl", [meta(ROOT), at("turn_context", { cwd: "C:\\w\\two" }), item({ type: "AgentMessage", content: "hi" })]));
-    expect(events[0]?.project_path).toBe("C:/w/two");
+    expect(events[0]?.project_path).toBe("C:/Users/x/proj");
   });
 
   test("ids are stable and the same for a compressed copy", async () => {
@@ -346,7 +346,7 @@ describe("discover", () => {
   });
 
   test("collector shape", () => {
-    expect([codex.agent, codex.parserVersion]).toEqual(["codex", "codex/v9"]);
+    expect([codex.agent, codex.parserVersion]).toEqual(["codex", "codex/v10"]);
   });
 
   test("`codex archive` moving a rollout keeps its events: same ids, no duplicate rows", async () => {

@@ -362,7 +362,7 @@ export async function parseFile(path: string): Promise<ParsedFile & { sha256?: s
   const handle = (o: Line, lineNo: number, line: string) => {
     let sub = 0;
     let identity = str(o.uuid);
-    const cwd = carry.project_path;
+    const cwd = carry.cwd;
     const emit = (fields: Partial<RawEvent>): RawEvent => {
       identity ??= textIdentity(line);
       // Survives a trimmed rewrite and a set-aside copy (0008). sub keeps multi-event lines apart.
@@ -437,7 +437,10 @@ export async function parseFile(path: string): Promise<ParsedFile & { sha256?: s
       carry.ts = str(l.timestamp) ?? carry.ts;
       firstTs ??= carry.ts;
       carry.session_id = str(l.sessionId) ?? carry.session_id;
-      carry.project_path = str(l.cwd) ? normalizeSlashes(l.cwd) : carry.project_path;
+      if (str(l.cwd)) {
+        carry.cwd = normalizeSlashes(l.cwd);
+        carry.project_path ??= carry.cwd;
+      }
       carry.agent_version = str(l.version) ?? carry.agent_version;
       carry.entrypoint = str(l.entrypoint) ?? carry.entrypoint;
       carry.permission_mode = str(l.permissionMode) ?? carry.permission_mode;
