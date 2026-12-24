@@ -195,8 +195,8 @@ export function collectFootprint(db: Db, opts: { rules: Rule[]; retentionDays?: 
   for (let last = "", batch: { id: string; events: string }[]; ; last = batch.at(-1)!.id) {
     batch = all("SELECT id, events FROM findings WHERE id > ? ORDER BY id LIMIT 500", last);
     if (!batch.length) break;
-    for (const r of batch) eventsOf.set(r.id, (JSON.parse(r.events) as AgentEvent[]).map(({ id, ts, seq, session_id, agent_id, outcome }) =>
-      ({ id, ts, seq, session_id, agent_id, outcome }) as AgentEvent));
+    for (const r of batch) eventsOf.set(r.id, (JSON.parse(r.events) as AgentEvent[]).map(({ id, ts, seq, session_id, agent_id, outcome, denial_kind }) =>
+      ({ id, ts, seq, session_id, agent_id, outcome, denial_kind }) as AgentEvent));
   }
   const [groups, omittedGroups] = top(groupFindings(rows.map((r) => ({ ...r, rule_id: r.rule, events: eventsOf.get(r.id) ?? [] }))), FINDING_CAP);
   const groupRow = ({ id, rule_ids, event_ids, finding_ids, ...g }: (typeof groups)[number]): FindingGroupRow => {

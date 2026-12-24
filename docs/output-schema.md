@@ -45,6 +45,7 @@ type Finding = {
   id: string;            // sha256(rule_id + sorted event ids)
   rule_id: string; level: Level; ts: string; session_id: string;
   message: string;       // masked, one line
+  result: Result;        // what happened, over all its events (added to 0.1, additive)
   events: AgentEvent[];  // events[0] is the primary event, the rest are related events of a correlation
 };
 
@@ -61,7 +62,15 @@ type FindingGroup = {
   agent_id?: string;     // set = a sub-agent did the action; absent = the main conversation
   event_ids: string[];   // every distinct event of its findings, in time order; the last is the action; [] without events
   finding_ids: string[]; // findings[].id, oldest first; every finding is in exactly one group
+  result: Result;        // the same, from `outcomes` (added to 0.1, additive)
 };
+
+type Result = "ran"      // every step went through
+  | "failed"             // every step ended in an error
+  | "blocked"            // every step was stopped before it ran
+  | "partly blocked"     // some steps were blocked; at least one was not, or has no known result
+  | "partly failed"      // some steps went through, others failed
+  | "unknown";           // a step was interrupted or has no recorded result, so it may have run; always so for `preflight`
 
 type AgentEvent = {
   id: string; schema_version: "0.1"; agent: "claude_code" | "codex" | "antigravity" | "gemini_cli" | "cursor"; agent_version?: string;
@@ -90,6 +99,10 @@ type AgentEvent = {
 - Event list fields (`secret_kinds`, `result_secret_kinds`, `secret_fps`) are absent, not `[]`, when empty. Document
   lists (`scan.archived_sessions`, `rules`, `findings`, `groups`) are always present and can be `[]`.
 - The scan makes no network calls.
+
+An interrupted step counts as `unknown` in `result` and `groups[].outcomes`, because part of it may have run: a `blocked`
+event keeps that word there only when its `denial_kind` is `permission-rule`, `automode-blocked`, `user-rejected`, `declined`
+or `deny`, or absent. `events[].outcome` and `scan.blocked` still say `blocked` for it.
 
 ## Known limit of `groups`
 

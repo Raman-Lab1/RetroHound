@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import type { AgentEvent, Finding } from "../../src/normalize/types.ts";
 import { groupFindings, outcomesOf, resultOf } from "../../src/outputs/group.ts";
+import { toJson } from "../../src/outputs/json.ts";
+import type { ScanReport } from "../../src/outputs/report.ts";
 
 const at = (n: number) => `2026-11-07T10:00:0${n}.000Z`;
 const ev = (id: string, n: number, o: Partial<AgentEvent> = {}): AgentEvent => ({
@@ -67,4 +69,28 @@ test("resultOf says blocked only when every step was, and never guesses a missin
   expect([of("success"), of("error"), of("blocked", "blocked"), of("success", "success")]).toEqual(["ran", "failed", "blocked", "ran"]);
   expect([of("success", "blocked"), of("blocked", undefined), of("error", "blocked")]).toEqual(["partly blocked", "partly blocked", "partly blocked"]);
   expect([of("success", "error"), of("success", undefined), of("error", "unknown"), of()]).toEqual(["partly failed", "unknown", "unknown", "unknown"]);
+});
+
+const denied = (denial_kind?: string) => ({ outcome: "blocked" as const, denial_kind });
+test("a step stopped while it may have been running is unknown, not blocked; one that never started stays blocked", () => {
+  const of = (...e: Partial<AgentEvent>[]) => resultOf(outcomesOf(e));
+  for (const kind of ["interrupted", "cancelled", "replaced"]) {
+    expect([kind, of(denied(kind)), of({ outcome: "success" }, denied(kind)), of(denied(), denied(kind))]).toEqual([kind, "unknown", "unknown", "partly blocked"]);
+  }
+  for (const kind of ["permission-rule", "automode-blocked", "user-rejected", "declined", "deny", undefined]) expect([kind, of(denied(kind))]).toEqual([kind, "blocked"]);
+});
+
+test("a group counts an interrupted step as unknown, also when another copy says blocked", () => {
+  const cut = ev("x", 1, denied("interrupted")), no = ev("x", 1, denied("permission-rule"));
+  for (const list of [[cut], [cut, no], [no, cut]]) {
+    expect(groupFindings(list.map((e, i) => finding(`f${i}`, "r", [e])))[0]!.outcomes).toEqual({ unknown: 1 });
+  }
+});
+
+test("scan JSON: every finding and group has a result, and the stored outcome is untouched", () => {
+  const findings = [finding("a", "r", [ev("x", 1, { outcome: "success" }), ev("y", 2, denied())]), finding("b", "r", [ev("z", 3, denied("interrupted"))])];
+  const out = JSON.parse(toJson({ findings } as ScanReport));
+  expect(out.findings.map((f: { result: string }) => f.result)).toEqual(["partly blocked", "unknown"]);
+  expect(out.groups.map((g: { id: string; result: string }) => [g.id, g.result])).toEqual([["z", "unknown"], ["y", "partly blocked"]]);
+  expect(out.findings[1].events[0]).toMatchObject({ outcome: "blocked", denial_kind: "interrupted" });
 });

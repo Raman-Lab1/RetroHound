@@ -122,8 +122,8 @@ describe("nothing is left out or misstated", () => {
     expect(g).toMatchObject({ id: "HOOK", event_ids: ["SEND", "HOOK"], finding_ids: ["f1", "f2"], rule_ids: ["r1", "r2"] });
     expect(g!.outcomes).toEqual({ success: 1, blocked: 1 });
   });
-  test("copies of one event that disagree: success, then error, then blocked, then unknown, counted once", () => {
-    const rank = ["success", "error", "blocked", "unknown", undefined] as const;
+  test("copies of one event that disagree: success, then error, then unknown, then blocked, counted once", () => {
+    const rank = ["success", "error", "unknown", undefined, "blocked"] as const;
     const last = ev("e9", { ts: T(9), outcome: "error" });
     for (const [i, best] of rank.entries()) for (const worse of rank.slice(i)) {
       const list = [f("f1", [ev("e1", { outcome: worse }), last]), f("f2", [ev("e1", { outcome: best }), last])];

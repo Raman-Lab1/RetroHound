@@ -132,6 +132,19 @@ describe("collectFootprint", () => {
     }
   });
 
+  test("an interrupted step reaches the page's counts as unknown", () => {
+    const path = join(base, "cut.db");
+    const index = open(path);
+    try {
+      migrate(index);
+      index.prepare("INSERT INTO findings (id, rule_id, level, ts, session_id, message, events) VALUES (?, ?, ?, ?, ?, ?, ?)").run("f", "r", "low", ts(1), A, "m",
+        JSON.stringify([{ id: "e", ts: ts(1), seq: 1, session_id: A, outcome: "blocked", denial_kind: "interrupted" }]));
+      expect(collectFootprint(index, { rules: [], now }).finding_groups[0]!.outcomes).toEqual({ unknown: 1 });
+    } finally {
+      index.close();
+    }
+  });
+
   test("a secret is reported by fingerprint, never by value", () => {
     const fp = collect();
     expect(fp.secrets.map((s) => [s.kinds, s.sessions, s.sub_agents, s.projects, s.domains])).toEqual([
