@@ -18,7 +18,14 @@ type ScanReport = {
       top_projects: { project_path: string; blocked: number }[]; // the session's project, at most 5; "-" when none
     };
     subagent_events: number;                       // events that carry agent_id
-    files: { indexed: number; skipped: number; gone: number; failed: number };
+    files: { indexed: number; skipped: number; gone: number; failed: number;
+             first_error?: string };               // failed: transcripts that could not be read, so their sessions may be
+                                                   // missing here; first_error: why the first one failed, masked, one
+                                                   // line, absent when failed is 0 (added to 0.1, additive)
+    new?: { since: string; finding_ids: string[] }; // findings[].id that no earlier scan report of this index held, in
+                                                   // findings order, [] when none; since: when the last earlier scan
+                                                   // finished. Absent on an index's first scan and with --no-index (added
+                                                   // to 0.1, additive)
     suppressed?: number;                           // findings hidden by an ignore file; omitted when 0; still in the index
     lines?: { malformed: number; unknown_types: Record<string, number> }; // lines skipped in files parsed this run;
                                                    // unchanged files are not re-read, so a warm run reports 0
@@ -96,6 +103,14 @@ type AgentEvent = {
 For an unordered correlation rule (`type: temporal`) the latest event may not be the harmful one: a blocked call can come
 after the send that succeeded. Two findings that end on the same later event then share a group. Nothing is hidden: the
 group lists all its rules, events and outcomes. Read `outcomes` for the whole group, never as the result of its last event.
+
+## Known limits of `scan.new`
+
+- A finding counts as reported once the CLI has written out a report that holds it, with the same time, command, path
+  and tool. Findings left out by a filter or the ignore file stay new until a report shows them.
+- The first scan after upgrading an older index is a first scan: `scan.new` is absent.
+- Rules that count events (`event_count`) give one finding per session, so a second burst in a session that already has
+  one is not a new finding.
 
 ## Stability
 

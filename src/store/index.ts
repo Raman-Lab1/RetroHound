@@ -1,6 +1,6 @@
 // The index: masked events, sessions, files and findings (ADR 0002, 0006, 0008). Raw events enter only through
 // toStored, so nothing here can write a match-only field. File paths are masked like any other string column (0007).
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { chmodSync, closeSync, mkdirSync, openSync, readSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -105,6 +105,14 @@ export function findingId(ruleId: string, eventIds: string[]): string {
   return createHash("sha256").update(ruleId + [...eventIds].sort().join("")).digest("hex");
 }
 
+const SHOWN = ["ts", "category", "tool_name", "command_line", "target_path", "url", "mcp_server", "mcp_tool"] as const;
+/** What "already reported" means: this finding id with this content. Codex and Antigravity event ids come from line
+ * numbers and step indexes, so a rewritten transcript can put another action behind the same id. The outcome is left
+ * out: a result that arrives later is not a new finding. */
+export function reportKey(f: Finding): string {
+  return createHash("sha256").update(JSON.stringify([f.id, ...f.events.map((e) => SHOWN.map((k) => e[k] ?? null))])).digest("hex");
+}
+
 // Directory 0700 and file 0600, since the DB is long-lived masked evidence (0008). The file is created before SQLite
 // sees it, so it never exists wider than 0600. Only the default directory is tightened after the fact: a --db path may
 // sit in a directory that is not ours. On Windows chmod only toggles the read-only bit, so these calls protect nothing
@@ -125,7 +133,7 @@ function restrict(path: string): void {
 
 /** Read-only handle for `retrohound query`: writes throw, and so does a missing DB. */
 export function openReadOnly(path: string = defaultDbPath()): Db {
-  return open(path, { readonly: true });
+  return open(path, { readonly: true, wait: true });
 }
 
 /** For purge: `path` is empty, or a SQLite database with a version and RetroHound's files_indexed table. Weaker than
@@ -151,7 +159,7 @@ export type Store = ReturnType<typeof openStore>;
 /** Opens the index, creating and migrating it as needed. Always `close()`, or Windows keeps the file locked. */
 export function openStore(path: string = defaultDbPath()) {
   createPrivate(path);
-  const db = open(path);
+  const db = open(path, { wait: true });
   try {
     const problem = schemaProblem(db); // before the chmod and the WAL switch below change the file
     if (problem) throw new Error(`${problem}; left unchanged`);
@@ -188,8 +196,9 @@ export function openStore(path: string = defaultDbPath()) {
       ON CONFLICT(session_id) DO UPDATE SET agent = excluded.agent, project_path = excluded.project_path,
         first_ts = excluded.first_ts, last_ts = excluded.last_ts, event_count = excluded.event_count`),
     sessionEvents: db.prepare("SELECT * FROM events WHERE session_id = ? ORDER BY ts, seq, id"),
-    goneEvents: db.prepare(`SELECT e.* FROM events e JOIN files_indexed f ON f.path = e.source_file
-      WHERE e.session_id = ? AND f.gone_at IS NOT NULL ORDER BY e.ts, e.seq, e.id`),
+    // no files_indexed row: a scan stopped while indexing stored the events but had not recorded the file yet
+    goneEvents: db.prepare(`SELECT e.* FROM events e LEFT JOIN files_indexed f ON f.path = e.source_file
+      WHERE e.session_id = ? AND (f.path IS NULL OR f.gone_at IS NOT NULL) ORDER BY e.ts, e.seq, e.id`),
     getSession: db.prepare(`${SESSION_SELECT} WHERE s.session_id = ?`),
     listSessions: db.prepare(`${SESSION_SELECT} ORDER BY s.first_ts, s.session_id`),
     // A repeat refreshes the rule's wording but keeps the stored events: a re-evaluation from DB rows may no longer
@@ -220,6 +229,14 @@ export function openStore(path: string = defaultDbPath()) {
       ), r AS (SELECT id, ts, row_number() OVER (PARTITION BY kind, v ORDER BY ts, id) AS g,
           row_number() OVER (PARTITION BY p, kind, v ORDER BY ts, id) AS pr FROM k)
       SELECT id, g = 1 AS global, pr = 1 AS project FROM r WHERE (g = 1 OR pr = 1) AND ts >= ?`),
+    allSessionIds: db.prepare("SELECT session_id FROM events UNION SELECT session_id FROM sessions"),
+    unchecked: db.prepare("SELECT id FROM unchecked_scopes WHERE scope = ?"),
+    markUnchecked: db.prepare("INSERT INTO unchecked_scopes (id, scope) VALUES (?, ?)"),
+    clearUnchecked: db.prepare("DELETE FROM unchecked_scopes WHERE id = ?"),
+    reported: db.prepare("SELECT key FROM reported_findings"),
+    lastReport: db.prepare("SELECT max(finished_at) AS since FROM scan_reports"),
+    insertReported: db.prepare("INSERT INTO reported_findings (key) VALUES (?) ON CONFLICT(key) DO NOTHING"),
+    insertReport: db.prepare("INSERT INTO scan_reports (finished_at) VALUES (?)"),
     lastRuleRunId: db.prepare("SELECT id FROM rule_runs ORDER BY id DESC LIMIT 1"),
     insertSnapshot: db.prepare("INSERT INTO config_snapshots (scan_id, agent, kind, name, scope, source, hash) VALUES (?, ?, ?, ?, ?, ?, ?)"),
     markSnapshot: db.prepare("UPDATE rule_runs SET config_items = ? WHERE id = ?"),
@@ -239,9 +256,10 @@ export function openStore(path: string = defaultDbPath()) {
     return row && plain<FileRow>(row);
   }
 
-  /** Runs synchronous `fn` in one transaction. Not reentrant, and `fn` must not await. */
+  /** Runs synchronous `fn` in one transaction. Not reentrant, and `fn` must not await. IMMEDIATE: a transaction that
+   * reads first and writes later fails at once, without waiting, when another scan has written in between. */
   function transaction<T>(fn: () => T): T {
-    db.exec("BEGIN");
+    db.exec("BEGIN IMMEDIATE");
     chain.reset();
     try {
       const result = fn();
@@ -319,6 +337,9 @@ export function openStore(path: string = defaultDbPath()) {
     /** Recomputes the session rows for `ids` from their events; once per session per run, not once per file. */
     refreshSessions,
 
+    /** Recomputes every session row: a scan stopped while indexing leaves events without one. */
+    repairSessions: (): void => transaction(() => refreshSessions(q.allSessionIds.all().map((r) => r.session_id as string))),
+
     sessionEvents: (sessionId: string): AgentEvent[] => q.sessionEvents.all(sessionId).map(rowToEvent),
 
     /** The session's events whose file is gone: masked rows, the only copy left (0008). */
@@ -384,6 +405,34 @@ export function openStore(path: string = defaultDbPath()) {
       const s = scope === undefined ? null : mask(scope);
       const row = q.lastRuleRun.get(s, s);
       return row && plain<RuleRun>(row);
+    },
+
+    /** Marks of scans that recorded files of `scope` and have not finished checking them: stopped, or still running. */
+    unchecked: (scope: string): string[] => q.unchecked.all(mask(scope)).map((r) => r.id as string),
+
+    /** Marks `scope` as having files the rules have not seen; returns the mark for clearUnchecked. */
+    markUnchecked(scope: string): string {
+      const id = randomUUID();
+      q.markUnchecked.run(id, mask(scope));
+      return id;
+    },
+
+    clearUnchecked: (marks: string[]): void => transaction(() => marks.forEach((id) => q.clearUnchecked.run(id))),
+
+    /** The reportKeys of what earlier scan reports of this index showed, and when the last one finished; undefined before the first.
+     * `seen` is read first: a report landing in between then shows its findings as new once more, never as seen. */
+    lastReport(): { since: string; seen: Set<string> } | undefined {
+      const seen = new Set(q.reported.all().map((r) => r.key as string));
+      const since = q.lastReport.get()?.since as string | null | undefined;
+      return since ? { since, seen } : undefined;
+    },
+
+    /** Records a scan report that was written out and the findings it showed, all or nothing. */
+    recordReport(finishedAt: string, findings: Finding[]): void {
+      transaction(() => {
+        for (const f of findings) q.insertReported.run(reportKey(f));
+        q.insertReport.run(finishedAt);
+      });
     },
 
     /** Stores `items` as the snapshot of the last recorded rule run (call right after recordRuleRun) and drops every

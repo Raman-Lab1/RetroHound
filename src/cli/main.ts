@@ -3,7 +3,7 @@
 import { existsSync, lstatSync, readdirSync, rmSync, statSync } from "node:fs";
 import { Command, CommanderError } from "commander";
 import { COLLECTORS } from "../collectors/index.ts";
-import { runScan, type ScanOptions } from "../scan.ts";
+import { markReported, runScan, type ScanOptions } from "../scan.ts";
 import { DEFAULT_RULES_DIR, TOOL_VERSION } from "../version.ts";
 import { LEVELS, type Level } from "../normalize/types.ts";
 import { toAttackLayer } from "../outputs/attack.ts";
@@ -32,7 +32,7 @@ import { basename, dirname, join, resolve } from "node:path";
 
 type ScanFlags = {
   since?: string; agent: string; project?: string; rules: string; extraRules?: string[]; level?: string; format: string;
-  index: boolean; failOn?: string; db?: string; root?: string; ignore?: string; maskEntropy?: boolean;
+  index: boolean; failOn?: string; db?: string; root?: string; ignore?: string; maskEntropy?: boolean; new?: boolean;
   report?: string | false; // undefined: next to the index; false: --no-report
 };
 
@@ -50,6 +50,7 @@ async function scanCommand(f: ScanFlags, io: IO): Promise<number> {
   const failOn = f.failOn ? oneOf<Level>("level", f.failOn, LEVELS) : undefined;
   if (level && failOn && LEVELS.indexOf(level) > LEVELS.indexOf(failOn))
     io.err(`--level ${level} hides findings below ${level}, so --fail-on ${failOn} cannot see them. Leave --level out to fail on them.\n`);
+  if (f.new && !f.index) throw new UsageError("--new cannot be used with --no-index: the index holds what earlier scans reported");
   if (typeof f.report === "string") {
     if (!f.index || format !== "table") throw new UsageError("--report needs the index and the table format: it is built from the index after the scan");
     const db = resolve(f.db ?? defaultDbPath());
@@ -57,13 +58,17 @@ async function scanCommand(f: ScanFlags, io: IO): Promise<number> {
   }
   const opts: ScanOptions = {
     agent, root: f.root, dbPath: f.db, rulesDir: f.rules, extraRules: f.extraRules, project: f.project, level, noIndex: !f.index,
-    since: f.since ? parseSince(f.since) : undefined, ignore: f.ignore, maskEntropy: f.maskEntropy,
+    since: f.since ? parseSince(f.since) : undefined, ignore: f.ignore, maskEntropy: f.maskEntropy, onlyNew: f.new,
   };
   let rejected = 0;
   const report = await runScan({ ...opts, onRejected: (r) => (rejected = r.length) });
   if (rejected) io.err(`${rejected} rules rejected, see \`retrohound rules list\`\n`);
   const warning = format === "table" ? undefined : unreadWarning(report.scan); // the table shows it itself
   if (warning) io.err(`${warning}\n`);
+  if (f.new) {
+    io.err(report.scan.new ? `--new: findings reported by earlier scans (last: ${report.scan.new.since}) are left out; scan without --new to see all\n`
+      : "--new: this is the first scan of this index, so every finding is reported\n");
+  }
   if (format === "json") io.out(toJson(report) + "\n");
   else if (format === "sarif") io.out(toSarif(report) + "\n");
   else if (format === "ndjson-ecs") io.out(toNdjson(report, "ecs")); // ends with its own newline
@@ -95,6 +100,7 @@ async function scanCommand(f: ScanFlags, io: IO): Promise<number> {
     const db = f.index && f.db && resolve(f.db) !== resolve(defaultDbPath()) ? f.db : undefined; // `show` needs the same index
     io.out(toTable(report, { color: useColor(io), agent, db, level, filter, notes: summary, reportUrl }));
   }
+  if (f.index && (await io.delivered?.()) !== false) markReported(report, f.db); // last: only what the reader got counts as seen
   const min = failOn ? LEVELS.indexOf(failOn) : undefined;
   return min !== undefined && report.findings.some((x) => LEVELS.indexOf(x.level) >= min) ? 1 : 0;
 }
@@ -160,6 +166,7 @@ Start here:
     .option("--no-index", "do not store anything on disk")
     .option("--report <file>", "where to write the offline footprint report (default: <index name>.footprint.html next to the index)")
     .option("--no-report", "do not write the footprint report")
+    .option("--new", "report only findings that no earlier scan of this index reported")
     .option("--fail-on <level>", "exit 1 when any finding is at or above this level")
     .option("--db <path>", "index database", defaultDbPath())
     .option("--root <dir>", "the agent's data dir: Claude config dir or its projects dir (default $CLAUDE_CONFIG_DIR or ~/.claude), $CODEX_HOME or ~/.codex, ~/.gemini/antigravity-cli")

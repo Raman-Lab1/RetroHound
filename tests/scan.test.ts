@@ -181,7 +181,7 @@ describe("runScan", () => {
     // The v4 shape, its last run under RULE(9): the state a scan of another root left behind before this fix.
     const db = open(opts.dbPath!);
     db.exec(`UPDATE rule_runs SET rule_set_hash = (SELECT rule_set_hash FROM rule_runs ORDER BY id LIMIT 1);
-      ALTER TABLE rule_runs DROP COLUMN scope; PRAGMA user_version = 4`);
+      ALTER TABLE rule_runs DROP COLUMN scope; DROP TABLE reported_findings; DROP TABLE scan_reports; DROP TABLE unchecked_scopes; PRAGMA user_version = 4`);
     db.close();
     writeFileSync(join(dir, "rules", "r.yml"), HIT + RULE(9));
     expect((await runScan(opts)).findings).toEqual([]);
