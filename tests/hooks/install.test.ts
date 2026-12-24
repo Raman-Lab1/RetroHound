@@ -216,12 +216,15 @@ test("CLI: install/status/uninstall against --settings only", async () => {
   const p = file(USER);
   const out: string[] = [];
   const io = { out: (s: string) => out.push(s), err: () => {}, isTTY: false, env: {} } as IO;
+  const argv1 = process.argv[1]!;
+  process.argv[1] = "/opt/cli.mjs"; // else the entry is this test file, recognised only in a checkout named retrohound
   // --allow-unsafe-path: the runner's own bun/entry paths vary by machine and CI image
   for (const argv of [["install", "--mode", "block", "--allow-unsafe-path", "--settings", p], ["status", "--settings", p], ["uninstall", "--settings", p]]) {
     const prog = new Command().exitOverride();
     registerHook(prog, async (fn) => void (await fn()), io);
     await prog.parseAsync(["hook", ...argv], { from: "user" });
   }
+  process.argv[1] = argv1;
   const text = out.join("");
   expect(text).toContain("installed (mode block)");
   expect(text).toContain("removed");
