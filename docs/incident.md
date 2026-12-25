@@ -14,7 +14,7 @@ session's pack also lists findings that join it with another session of its proj
 
 | file | holds |
 |---|---|
-| `incident.json` | `schema: retrohound.incident/0.1`: tool version, the rules behind the findings (id, name, level, sha256 of the rule file) the `rule_set_hash` of the last scan that covered these sessions' root and `index_head` (the index's hash-chain head when the pack was written: `retrohound verify --head <index_head>` later shows the index still holds what the pack came from, and lists what was added since), the sessions (with `archived`), counts by outcome (blocked, success, error, unknown), the rotate list (secret kind and fingerprint, never a value), findings (rule, level, `result`, event ids, primary first), the sub-agent tree (main and each sub-agent with the tool call that spawned it), evidence provenance per transcript file (path, sha256, first seen, last seen, gone at) and the masked timeline. |
+| `incident.json` | `schema: retrohound.incident/0.1`: tool version, the rules behind the findings (id, name, level, sha256 of the rule file) the `rule_set_hash` of the last scan that covered these sessions' root and `index_head` (the index's hash-chain head when the pack was written: `retrohound verify --head <index_head>` later shows the index still holds what the pack came from, and lists what was added since), the sessions (with `archived`), counts by outcome (blocked, success, error, unknown), the rotate list (secret kind and fingerprint, never a value), findings (rule, level, `result`, event ids, primary first, and a `chain` when there is more than one step), `next_steps` by type of finding, the sub-agent tree (main and each sub-agent with the tool call that spawned it), evidence provenance per transcript file (path, sha256, first seen, last seen, gone at) and the masked timeline. |
 | `index.html` | The same data, readable in a browser. One self-contained file: no scripts, fonts or images, no links except the fixed project credit, and a Content-Security-Policy that blocks loading anything. |
 | `manifest.json` | The sha256 of `incident.json` and `index.html`. |
 
@@ -35,3 +35,34 @@ session's pack also lists findings that join it with another session of its proj
 - **Reproducible.** No generation time, every list sorted: the same index gives byte-identical files, except with
   `--anonymize` (a random key per run, by design, so hashes cannot be linked across packs). A later scan
   changes `last_seen`, so a pack is tied to the index state it was built from.
+
+## Chains
+
+A finding with more than one step has a `chain`: `steps` in time order (`event_ids` keeps its own order, by session, agent
+and line), `exposure` where it applies, and `gaps`. Each step has its time, session, sub-agent, tool, command, URL or file
+(cut at 200 characters) and result.
+
+- **`link`**: what the step has in common with the one before it: same session, or another session of the same project; the
+  sub-agent and the tool call that started it; the time between them; the rule's window, counted from the first step; the
+  fields the rule groups by; a secret fingerprint already seen in the chain. A link is not a cause. Steps that are close in
+  time can be unrelated, and a rule that joins sessions by project also joins two that have nothing to do with each other.
+- **`rule_step`**: the part of the rule the step met. A `temporal_ordered` rule takes its parts in time order, so the position
+  gives it. If one step met several parts, only the first and the last step get one. A `temporal` rule takes any order, so
+  none is given. It comes from the rule as loaded now, which can be newer than the finding.
+- **`exposure`**: for rules tagged `attack.exfiltration`. `possible exposure` is the normal case, because the index records that
+  a request was made, not what it carried. `confirmed transfer` needs all of these:
+  1. The rule is `temporal_ordered` and its last step is one plain `curl` or `scp` command: no pipe, variable, redirect,
+     second command, or option that could change what is sent.
+  2. That command uploads exactly one file, to a host that is not this computer.
+  3. An earlier step names the same file, both by absolute path (or both under `~`): the file it read, or the only argument of
+     a plain command such as `cat`.
+  4. The outcome is `success` in a Codex or Antigravity session, where that means exit code 0. Claude Code also records
+     success for a command it only started in the background, so its sessions stay at `possible exposure`.
+
+  It confirms that the file was sent, not that the file still held the secret, or that the other side kept it. A step that was
+  blocked before it ran gives no exposure.
+- **`gaps`**: what the record cannot show: a step that was interrupted or has no result, steps in different sessions (the index
+  holds no parent session, and Claude Code records none), an archived transcript, a rule that is not loaded.
+
+`next_steps` is a fixed list per type of finding, taken from the first word of the rule name (`secrets_`, `injection_`,
+`control_plane_`, `blocked_`, `exec_`, `files_`, `network_`, else general steps). `rules show` prints the same list.

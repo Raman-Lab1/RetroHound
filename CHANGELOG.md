@@ -19,6 +19,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
   shell command over 64 KB as a hit (`retrohound_hook_oversize`); files written by heredoc do not count.
 
 ### Added
+- Incident packs show how the steps of a finding connect: the order, the reason for each link, what the record cannot show, and
+  whether data may have left (`possible exposure`) or a named file was sent (`confirmed transfer`). See `docs/incident.md`.
+- Incident packs and `rules show` say what to do next for each type of finding.
 - `scan` says what happened to each finding (`3 ran, 1 blocked`) and marks findings that are new since the last scan. It ends
   with a short result and the next commands to copy.
 - `scan --new` reports only what no earlier scan report of this index held, in every format, so CI can fail on new findings

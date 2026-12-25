@@ -25,12 +25,30 @@ const table = (head: string[], rows: unknown[][]) => rows.length
   : "<p>none</p>";
 /** `note`: one line for a first-time reader; our own markup, never a value. */
 const section = (title: string, body: string, note = "") => `<h2>${h(title)}</h2>${note && `<p class="mu">${note}</p>`}${body}`;
+const list = (tag: "ol" | "ul", items: string[]) => `<${tag}>${items.map((x) => `<li>${h(x)}</li>`).join("")}</${tag}>`;
 const agent = (id?: string) => (id ? `sub:${id.slice(0, 8)}` : "main");
 
 const CSS = `body{margin:24px;font:14px/1.4 system-ui,sans-serif;color:#1b1f24;background:#fff}
 h2{font-size:15px;margin:22px 0 6px}table{border-collapse:collapse;width:100%}
 th,td{border:1px solid #d0d7de;padding:3px 6px;text-align:left;vertical-align:top;overflow-wrap:anywhere}th{background:#f6f8fa;white-space:nowrap}
+h3{font-size:14px;margin:12px 0 2px}ol,ul{margin:4px 0;padding-left:22px}details{margin:10px 0}summary{font-weight:600;margin-bottom:4px}
 td span{white-space:nowrap}.mu{color:#59636e}.bad{color:#cf222e;font-weight:600}.warn{color:#9a6700}.ok{color:#1a7f37}`;
+
+const CHAIN_ROWS = 20; // a mass delete can have hundreds of steps; incident.json has them all
+const OPEN_CHAINS = 5;
+
+function chainHtml(f: Pack["findings"][number], i: number): string {
+  const c = f.chain!;
+  const cut = c.steps.length - CHAIN_ROWS;
+  const rows = c.steps.slice(0, CHAIN_ROWS).map((s, n) => [n + 1, s.ts, new Html(`<span>${h(s.session_id.slice(0, 8))}</span><br>${h(agent(s.agent_id))}`), s.action ?? s.tool_name ?? "-",
+    new Html(resultHtml(s.result)), s.rule_step ? `${s.rule_step.number ? `part ${s.rule_step.number} of ${s.rule_step.of}: ` : ""}${s.rule_step.title}` : "not certain", s.link?.join("; ") ?? "first step"]);
+  const e = c.exposure;
+  return `<details${i < OPEN_CHAINS ? " open" : ""}><summary>${h(f.level)} · ${h(f.rule_name ?? f.rule_id)} · ${count(c.steps.length, "step")} · finding ${h(f.id.slice(0, 8))}</summary>`
+    + table(["step", "time", "session, agent", "command, URL or file", "result", "matched part of the rule", "link to the step before"], rows)
+    + (cut > 0 ? `<p>${count(cut, "more step")} in incident.json.</p>` : "")
+    + (e ? `<p><b class="${e.status === "confirmed transfer" ? "bad" : "warn"}">${h(e.status[0]!.toUpperCase() + e.status.slice(1))}</b>. ${h(e.because)}</p>` : "")
+    + (c.gaps.length ? `<p>What the record does not show:</p>${list("ul", c.gaps)}` : "") + "</details>";
+}
 
 export function renderIncidentHtml(p: Pack): string {
   const o = p.counts.outcomes;
@@ -38,6 +56,8 @@ export function renderIncidentHtml(p: Pack): string {
   for (const f of p.findings) for (const id of f.event_ids) marks.set(id, [...new Set([...(marks.get(id) ?? []), `${f.level} ${f.rule_name ?? f.rule_id}`])]);
   const rank = (l: string) => LEVELS.indexOf(l as Level);
   const worstFirst = [...p.findings].sort((a, b) => rank(b.level) - rank(a.level)); // stable: time order within a level
+  const mine = (f: Pack["findings"][number]) => Number(f.id === p.selected.id);
+  const chains = worstFirst.filter((f) => f.chain).sort((a, b) => mine(b) - mine(a)); // the finding asked for comes first
   const detail = (e: Pack["timeline"][number]) => e.command_line ?? e.url ?? e.target_path;
   const at = new Map(p.timeline.map((e, i) => [e.id, i]));
   const action = (f: Pack["findings"][number]) => actionOf(p.timeline[f.event_ids.reduce((n, id) => Math.max(n, at.get(id) ?? -1), -1)] ?? {}, 200);
@@ -54,6 +74,11 @@ export function renderIncidentHtml(p: Pack): string {
       [s.session_id, s.agent, s.project_path, s.first_ts, s.last_ts, s.event_count, s.archived ? "yes: transcript gone, kept by the index" : "no"]))),
     section("Findings", table(["level", "result", "rule", "time", "session", "message", "command, URL or file", "events"], worstFirst.map((f) =>
       [whole(f.level), new Html(resultHtml(f.result)), f.rule_name ?? f.rule_id, f.ts, whole(f.session_id.slice(0, 8)), f.message, action(f) ?? "-", f.event_ids.length])), `What the detection rules flagged, worst first, and what happened to it. The command, URL or file is that of the finding's last step, cut at 200 characters; the timeline has all steps. ${RESULT_NOTE}`),
+    section("How the steps connect", chains.map(chainHtml).join("\n") || "<p>none</p>",
+      "Each finding with more than one step, in time order. A link says what the record shows two steps have in common. It does not prove that one caused the other: steps close in time can be unrelated. "
+      + "<b>Possible exposure</b>: data may have left this computer. <b>Confirmed transfer</b>: the record shows the named file being sent, with exit code 0."),
+    section("What to do next", p.next_steps.map((t) => `<h3>${h(t.title)}</h3><p class="mu">${h(t.rules.join(", "))}</p>${list("ol", t.steps)}`).join("") || "<p>none</p>",
+      "By type of finding, for the rules named under each title."),
     section("Rotate these secrets (fingerprints, not values)", table(["fingerprint", "kinds", "sessions"], p.rotate.map((r) =>
       [r.fingerprint, r.kinds.join(", ") || "secret", r.sessions])),
       "Secrets seen in these sessions. The same fingerprint means the same secret; the value itself is never shown."),

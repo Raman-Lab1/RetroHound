@@ -3,6 +3,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { parseAllDocuments } from "yaml";
 import { loadRules, type LoadResult, type Rule, type Source } from "../engine/load.ts";
+import { nextSteps } from "../incident/next-steps.ts";
 import { mask } from "../normalize/mask.ts";
 import { UsageError, type IO } from "./io.ts";
 
@@ -77,6 +78,8 @@ export function showRule(dir: string, key: string, io: IO, extras: string[] = []
   const flat = (t: string) => t.replace(/\s+/g, " ").trim();
   const meta = [rule.title, "", ...(rule.description ? [flat(rule.description), ""] : []),
     ...(rule.falsepositives.length ? ["Harmless causes:", ...rule.falsepositives.map((x) => `  - ${flat(x)}`), ""] : []),
+    // a silenced rule never reports, so there is nothing to act on
+    ...(rule.silenced ? [] : ["What to do next:", ...nextSteps(rule.name ?? rule.id).steps.map((x, i) => `  ${i + 1}. ${x}`), ""]),
     `Level: ${rule.level}. Live hook: ${rule.lane === "enforce" ? "yes, once installed (retrohound hook install)" : "no, scan only"}.`,
     `id: ${rule.id}  lane: ${rule.lane}  category: ${category(rule)}`, `file: ${rule.path}`, "", "The rule itself:", ""].join("\n");
   io.out(mask(`${meta}\n${yaml}`));
