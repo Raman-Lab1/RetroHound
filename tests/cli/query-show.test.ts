@@ -123,7 +123,7 @@ describe("show", () => {
     expect(await run("show", "abcd1", "--db", db, "--rules", join(dir, "rules"))).toBe(0);
     expect(out).toContain("Session abcd1111");
     expect(out).toContain("[sub-agent a1]");
-    expect(out).toMatch(/> 10:00:01  Bash  hitcmd .*\[no recorded result\]\n {6}HIGH  Hit command \(hit\)\n/);
+    expect(out).toMatch(/> 10:00:01  Bash  hitcmd .*\[interrupted or no recorded result\]\n {6}HIGH  Hit command \(hit\)\n/);
     expect(out).toContain("Only the flagged steps, in full: retrohound show abcd1111 --db ");
     expect(out).not.toContain("archived");
   });
@@ -176,7 +176,7 @@ describe("show", () => {
       expect(await show("--findings")).toBe(0);
       expect(out).toContain("8 events, 3 findings");
       expect(kept()).toEqual(["n1", "--", "n3", "--", "n7"]);
-      expect(out).toMatch(/Bash  \[no recorded result\]\n {6}HIGH  Hit command \(hit\)\n {6}hitcmd n1\n/);
+      expect(out).toMatch(/Bash  \[interrupted or no recorded result\]\n {6}HIGH  Hit command \(hit\)\n {6}hitcmd n1\n/);
       expect(out).toContain("retrohound rules show hit\n");
     });
 
@@ -227,8 +227,8 @@ describe("show", () => {
     test("plain show keeps the one-line form, cut at 60 characters", async () => {
       expect(await show()).toBe(0);
       expect(out.split("\n").slice(2, 5)).toEqual([
-        "  11:00:00  Bash  ls n0  [no recorded result]",
-        "> 11:00:01  Bash  hitcmd n1  [no recorded result]",
+        "  11:00:00  Bash  ls n0  [interrupted or no recorded result]",
+        "> 11:00:01  Bash  hitcmd n1  [interrupted or no recorded result]",
         "      HIGH  Hit command (hit)",
       ]);
       expect(out).not.toContain("rotate:");
@@ -266,7 +266,7 @@ describe("show", () => {
       expect(out).toContain("No findings at critical or above. 2 findings below that");
       out = "";
       expect(await show("--level", "high")).toBe(0); // the plain timeline keeps every line, only the mark goes
-      expect(out).toContain("lowcmd m1  [no recorded result]\n");
+      expect(out).toContain("lowcmd m1  [interrupted or no recorded result]\n");
       expect(out).not.toContain("(note)");
     });
 

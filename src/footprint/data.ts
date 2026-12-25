@@ -200,8 +200,9 @@ export function collectFootprint(db: Db, opts: { rules: Rule[]; retentionDays?: 
   }
   const [groups, omittedGroups] = top(groupFindings(rows.map((r) => ({ ...r, rule_id: r.rule, events: eventsOf.get(r.id) ?? [] }))), FINDING_CAP);
   // The command of the rows shown only, from the events table: the batches above stay small however long commands are.
-  const actions = new Map(all<{ id: string; command_line: string | null; url: string | null; target_path: string | null }>(`SELECT id, substr(command_line, 1, ${ACTION_READ}) AS command_line,
-    substr(url, 1, ${ACTION_READ}) AS url, substr(target_path, 1, ${ACTION_READ}) AS target_path FROM events WHERE id ${IN}`, JSON.stringify(groups.map((g) => g.id))).map((e) => [e.id, actionOf(e, 200)]));
+  // `<>`, not length(): that stops at a NUL.
+  const actions = new Map(all<{ id: string; command_line: string | null; clipped: number | null }>(`SELECT id, substr(a, 1, ${ACTION_READ}) AS command_line, substr(a, 1, ${ACTION_READ}) <> a AS clipped
+    FROM (SELECT id, COALESCE(command_line, url, target_path) AS a FROM events WHERE id ${IN})`, JSON.stringify(groups.map((g) => g.id))).map((e) => [e.id, actionOf(e, 200, Boolean(e.clipped))]));
   const groupRow = ({ id, rule_ids, event_ids, finding_ids, ...g }: (typeof groups)[number]): FindingGroupRow => {
     const titles = new Map(finding_ids.map((f) => [byId.get(f)!.rule, byId.get(f)!.message]));
     return { ...g, rules: rule_ids.map(nameOf), findings: finding_ids.length, steps: event_ids.length, project: project.get(g.session_id) ?? "-", action: actions.get(id),

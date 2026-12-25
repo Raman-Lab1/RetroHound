@@ -2,7 +2,7 @@
 // Works on archived sessions identically: it reads only the index (ADR 0008).
 import pc from "picocolors";
 import { fpKinds, mask } from "../normalize/mask.ts";
-import { arg, LABEL, plural, term } from "../outputs/table.ts";
+import { arg, LABEL, plural, resultWords, term } from "../outputs/table.ts";
 import { outcomesOf, resultOf, stepIds } from "../outputs/group.ts";
 import { LEVELS, type AgentEvent, type Finding, type Level } from "../normalize/types.ts";
 import { DEFAULT_RULES_DIR } from "../scan.ts";
@@ -21,7 +21,7 @@ type Colors = ReturnType<typeof pc.createColors>;
 type Names = Map<string, { name: string; title: string }>;
 
 /** What happened, in the words of the scan table. */
-const words = (es: AgentEvent[]) => resultOf(outcomesOf(es)).replace("unknown", "no recorded result");
+const words = (es: AgentEvent[]) => resultWords(resultOf(outcomesOf(es)));
 /** The tool, or the kind of event when no tool ran (a prompt, a settings change). */
 const toolOf = (e: AgentEvent) => term(e.tool_name ?? `(${e.category.replaceAll("_", " ")})`);
 const whoOf = (e: AgentEvent) => (e.agent_id ? ` [sub-agent ${term(e.agent_id.slice(0, 8))}]` : "");

@@ -89,13 +89,15 @@ export function groupFindings(findings: Input[]): FindingGroup[] {
     rank(b.level) - rank(a.level) || time(b.last_ts) - time(a.last_ts) || asc(a.id, b.id) || asc(a.finding_ids[0]!, b.finding_ids[0]!));
 }
 
-/** What a step did, on one line: its command, URL or file, cut at `max`. Masked before the cut, since half a secret no
- * longer looks like one. */
-export function actionOf(e: { command_line?: string | null; url?: string | null; target_path?: string | null }, max: number): string | undefined {
-  const s = mask((e.command_line ?? e.url ?? e.target_path ?? "").slice(0, ACTION_READ)).replace(/\s+/g, " ").trim();
-  return s.length > max ? `${s.slice(0, max).replace(/[\uD800-\uDBFF]$/, "")}...` : s || undefined; // never half an emoji
+/** What a step did, on one line: its command, URL or file, cut at `max` with `...`. Spaces are collapsed before the cut, so
+ * padding cannot hide the rest, and it is masked before it, since half a secret no longer looks like one. `clipped`: the
+ * caller read only the start of the text. */
+export function actionOf(e: { command_line?: string | null; url?: string | null; target_path?: string | null }, max: number, clipped = false): string | undefined {
+  const flat = (e.command_line ?? e.url ?? e.target_path ?? "").replace(/\s+/g, " ").trim();
+  const s = mask(flat.slice(0, ACTION_READ));
+  return clipped || flat.length > ACTION_READ || s.length > max ? `${s.slice(0, max).replace(/[\uD800-\uDBFF]$/, "")}...` : s || undefined; // never half an emoji
 }
-export const ACTION_READ = 2000; // characters looked at, so a huge command costs nothing
+export const ACTION_READ = 2000; // characters masked, so a huge command costs little
 
 export type Outcomes = FindingGroup["outcomes"];
 /** What happened, in plain words. "blocked" only when every step was: one step that got through must never hide. */

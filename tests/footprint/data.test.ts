@@ -148,6 +148,27 @@ describe("collectFootprint", () => {
     }
   });
 
+  test("a command longer than what is read ends in ..., also when it is padded or holds a NUL; a short one does not", () => {
+    const path = join(base, "long.db");
+    const index = open(path);
+    try {
+      migrate(index);
+      const event = index.prepare("INSERT INTO events (id, source_file, schema_version, agent, session_id, ts, seq, category, command_line, raw_file, raw_line) VALUES (?, 'x', '0.1', 'claude_code', ?, ?, ?, 'process_creation', ?, 'x', 1)");
+      const finding = index.prepare("INSERT INTO findings (id, rule_id, level, ts, session_id, message, events) VALUES (?, 'r', 'low', ?, ?, 'm', ?)");
+      const cmds = [`hitcmd${" ".repeat(3000)}tail`, `hitcmd\0${"x".repeat(3000)}`, "hitcmd  short"];
+      cmds.forEach((c, i) => {
+        event.run(`e${i}`, A, ts(i + 1), i, c);
+        finding.run(`f${i}`, ts(i + 1), A, JSON.stringify([{ id: `e${i}`, ts: ts(i + 1), seq: i, session_id: A }]));
+      });
+      const [short, nul, padded] = collectFootprint(index, { rules: [], now }).finding_groups.map((g) => g.action);
+      expect([short, padded]).toEqual(["hitcmd short", "hitcmd..."]);
+      expect(nul).toStartWith("hitcmd");
+      expect(nul).toEndWith("...");
+    } finally {
+      index.close();
+    }
+  });
+
   test("a secret is reported by fingerprint, never by value", () => {
     const fp = collect();
     expect(fp.secrets.map((s) => [s.kinds, s.sessions, s.sub_agents, s.projects, s.domains])).toEqual([

@@ -55,9 +55,9 @@ describe("toTable", () => {
     expect(out).toContain("Checked 1,284 sessions, 1,000 events in 3.0s (25% of events from sub-agents)");
     expect(out).toContain("1 session kept by RetroHound after the agent deleted the transcript");
     expect(out).toContain("3 steps blocked or interrupted");
-    expect(out).toMatch(/HIGH +1x  T\n +What happened: 1 with no recorded result\n +In session aaaaaaaa, 2026-09-14, \/work\/acme\/api\n +Rule: secret_read_then_egress\n/);
+    expect(out).toMatch(/HIGH +1x  T\n +What happened: 1 interrupted or no recorded result\n +In session aaaaaaaa, 2026-09-14, \/work\/acme\/api\n +Rule: secret_read_then_egress\n/);
     expect(out).toContain(`${FP}  github_token  In session aaaaaaaa, 2026-09-14, /work/acme/api\n`);
-    expect(out).toContain("Found: 1 high\n  High or critical: 1 with no recorded result\n");
+    expect(out).toContain("Found: 1 high\n  High or critical: 1 interrupted or no recorded result\n");
     expect(out).toContain("retrohound show aaaaaaaa --findings --level high\n");
     expect(out).toContain("retrohound rules show secret_read_then_egress\n");
     expect(out).not.toContain("attack.t1552"); // jargon stays in `rules show` and the machine formats
@@ -104,6 +104,10 @@ describe("toTable", () => {
     expect(out).toContain("Found: 3 high, 1 low\n  High or critical: 2 ran, 1 blocked\n");
     expect(toTable(report({}, [at("d", "error", { level: "low" })]), { color: false })).toContain("Nothing high or critical\n");
   });
+  test("an interrupted step is not said to have no recorded result, nor to be blocked", () => {
+    const fs = [finding({ events: [ev({ outcome: "blocked", denial_kind: "interrupted" })] }), finding({ id: "f2", events: [ev({ id: "e2" })] })];
+    expect(toTable(report({}, fs), { color: false })).toContain("High or critical: 2 interrupted or no recorded result\n");
+  });
   test("new findings: marked rows, the total, and the hint opens a new one first", () => {
     const fs = [finding(), finding({ id: "f2", session_id: "bbbbbbbb-2222" }), finding({ id: "f3", rule_id: "r3", level: "low" })];
     const seen = (finding_ids?: string[]) => {
@@ -117,6 +121,20 @@ describe("toTable", () => {
     expect(seen([])).toContain("Nothing new since the last scan (2026-11-06 09:30 UTC)\n");
     expect(seen([])).not.toContain("NEW]");
     expect(seen()).not.toContain("since the last scan"); // first scan
+  });
+  test("--new and --level never read as a clean history", () => {
+    const scan = { ...report().scan, new: { since: "2026-11-06T09:30:00.000Z", finding_ids: ["f3"] } };
+    const low = finding({ id: "f3", level: "low" });
+    const table = (fs: Finding[], o: object, s: object = scan) => toTable(report({ scan: s as typeof scan }, fs), { color: false, ...o });
+    const none = table([], { onlyNew: true });
+    expect(none).toContain("Found: no new findings\n");
+    expect(none).toContain("Nothing new since the last scan");
+    expect(table([low], { onlyNew: true })).toContain("Found: 1 low\n  No new high or critical\n");
+    expect(table([low], {})).toContain("Found: 1 low\n  Nothing high or critical\n"); // every finding was looked at
+    expect(table([], { onlyNew: true, level: "high" })).toContain("Found: no new findings at high or above (--level hides the rest)\n  Nothing new at high or above since the last scan (");
+    expect(table([], { level: "critical" })).toContain("Nothing new at critical or above since the last scan (");
+    expect(table([], { level: "informational" })).toContain("Nothing new since the last scan ("); // hides nothing
+    expect(table([], { onlyNew: true }, report().scan)).toContain("Found: no findings\n"); // first scan: nothing was left out
   });
   test("notes come before the result, and the commands to copy come last", () => {
     const out = toTable(report(), { color: false, notes: ["  a note"], reportUrl: "file:///x.html" });
@@ -161,6 +179,12 @@ describe("toTable", () => {
   test("no ANSI when color is false, ANSI when true", () => {
     expect(toTable(report(), { color: false })).not.toContain("\x1b[");
     expect(toTable(report(), { color: true })).toContain("\x1b[");
+  });
+  test("a project path that ends like a secret's name does not hide the start of the next line", () => {
+    const fs = ["--password", "TOKEN="].map((end, i) => finding({ id: `f${i}`, rule_id: `r${i}`, events: [ev({ project_path: `/w/${end}`, secret_fps: [`jwt/${i}123456789abcdef`] })] }));
+    const out = toTable(report({}, fs), { color: false });
+    expect(out.match(/^ +Rule: /gm)).toHaveLength(2);
+    for (const fp of ["0123456789abcdef", "1123456789abcdef"]) expect(out).toContain(`    ${fp}  jwt  In session`);
   });
   test("masks a planted secret", () => {
     const f = finding({ events: [ev({ project_path: `/w/${TOKEN}` })] });

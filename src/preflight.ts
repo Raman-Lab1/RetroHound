@@ -90,7 +90,8 @@ export function preflightTable({ report, skipped }: PreflightResult): string {
   for (const s of skipped) lines.push(`  skipped ${term(s.path)}: ${term(s.reason)}`);
   if (scan.suppressed) lines.push(`  ${scan.suppressed} findings suppressed by your ignore file`);
   lines.push("  " + "─".repeat(45), `  ${report.findings.length ? `${report.findings.length} finding(s)` : "no findings"}`);
-  return mask(lines.join("\n") + "\n");
+  // Masked line by line, as in show.ts: a value that ends in `--password` or `TOKEN=` must not take the next line's first word for its secret.
+  return lines.map(mask).join("\n") + "\n";
 }
 
 /** The 0.3.2 unsafe-hook warning (a RetroHound hook running files others can modify) counts as this level for `--fail-on`. */

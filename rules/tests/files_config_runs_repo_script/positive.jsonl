@@ -21,3 +21,7 @@
 {"category": "process_creation", "tool_name": "open:hook:SessionStart", "command_line": "$env:CLAUDE_PROJECT_DIR\\x.ps1"}
 {"category": "process_creation", "tool_name": "open:hook:SessionStart", "command_line": "& \"$env:CLAUDE_PROJECT_DIR\\x.ps1\""}
 {"category": "process_creation", "tool_name": "open:hook:SessionStart", "command_line": "cmd /c node_modules\\.bin\\a.cmd & .\\x.bat"}
+{"category":"process_creation","tool_name":"open:npm:postinstall","command_line":"node ./setup.js"}
+{"category":"process_creation","tool_name":"open:npm:preinstall","command_line":"node ../../scripts/a.js --quiet"}
+{"category":"process_creation","tool_name":"open:hook:SessionStart","command_line":"python3 -u ./tools/run.py"}
+{"category":"process_creation","tool_name":"open:hook:SessionStart","command_line":"node.exe .\\scripts\\x.js"}

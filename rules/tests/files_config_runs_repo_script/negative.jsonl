@@ -17,3 +17,9 @@
 {"category": "process_creation", "tool_name": "open:hook:SessionStart", "command_line": "powershell -File C:\\tools\\x.ps1"}
 {"category": "process_creation", "tool_name": "open:hook:SessionStart", "command_line": "powershell -Command Get-Content .\\x.txt"}
 {"category": "process_creation", "tool_name": "PowerShell", "command_line": ".\\scripts\\setup.ps1"}
+{"category":"process_creation","tool_name":"open:npm:postinstall","command_line":"node ./node_modules/.bin/tool.js"}
+{"category":"process_creation","tool_name":"open:npm:prepare","command_line":"node --check ./package.json"}
+{"category":"process_creation","tool_name":"open:npm:prepare","command_line":"npm run setup"}
+{"category":"process_creation","tool_name":"open:hook:SessionStart","command_line":"node ~/tools/x.js"}
+{"category":"process_creation","tool_name":"open:hook:SessionStart","command_line":"node /opt/tools/../x.js"}
+{"category":"process_creation","tool_name":"Bash","command_line":"node ./setup.js"}

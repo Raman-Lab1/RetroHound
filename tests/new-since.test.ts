@@ -114,6 +114,12 @@ test("--new reports only the new findings, --fail-on looks at those, and stderr 
   expect(commands((await scan()).report)).toEqual(["hitcmd 1", "lowcmd 1", "hitcmd 2"]);
 });
 
+test("the scan table says that --new left findings out", async () => {
+  await scan();
+  expect((await run("scan", ...common(), "--db", db, "--new")).out).toContain("Found: no new findings\n");
+  expect((await run("scan", ...common(), "--db", db)).out).toContain("Found: 1 high, 1 low\n");
+});
+
 test("--new with --no-index is a usage error; --no-index has no scan.new and records nothing", async () => {
   expect((await run("scan", ...common(), "--db", db, "--no-index", "--new")).code).toBe(2);
   expect(err).toContain("--new cannot be used with --no-index");
