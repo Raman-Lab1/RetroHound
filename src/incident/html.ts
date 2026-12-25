@@ -40,7 +40,7 @@ const OPEN_CHAINS = 5;
 function chainHtml(f: Pack["findings"][number], i: number): string {
   const c = f.chain!;
   const cut = c.steps.length - CHAIN_ROWS;
-  const rows = c.steps.slice(0, CHAIN_ROWS).map((s, n) => [n + 1, s.ts, new Html(`<span>${h(s.session_id.slice(0, 8))}</span><br>${h(agent(s.agent_id))}`), s.action ?? s.tool_name ?? "-",
+  const rows = c.steps.slice(0, CHAIN_ROWS).map((s, n) => [n + 1, whole(s.ts), new Html(`<span>${h(s.session_id.slice(0, 8))}</span><br>${h(agent(s.agent_id))}`), s.action ?? s.tool_name ?? "-",
     new Html(resultHtml(s.result)), s.rule_step ? `${s.rule_step.number ? `part ${s.rule_step.number} of ${s.rule_step.of}: ` : ""}${s.rule_step.title}` : "not certain", s.link?.join("; ") ?? "first step"]);
   const e = c.exposure;
   return `<details${i < OPEN_CHAINS ? " open" : ""}><summary>${h(f.level)} · ${h(f.rule_name ?? f.rule_id)} · ${count(c.steps.length, "step")} · finding ${h(f.id.slice(0, 8))}</summary>`
@@ -73,7 +73,7 @@ export function renderIncidentHtml(p: Pack): string {
     section("Sessions", table(["session", "agent", "project", "first", "last", "events", "archived"], p.sessions.map((s) =>
       [s.session_id, s.agent, s.project_path, s.first_ts, s.last_ts, s.event_count, s.archived ? "yes: transcript gone, kept by the index" : "no"]))),
     section("Findings", table(["level", "result", "rule", "time", "session", "message", "command, URL or file", "events"], worstFirst.map((f) =>
-      [whole(f.level), new Html(resultHtml(f.result)), f.rule_name ?? f.rule_id, f.ts, whole(f.session_id.slice(0, 8)), f.message, action(f) ?? "-", f.event_ids.length])), `What the detection rules flagged, worst first, and what happened to it. The command, URL or file is that of the finding's last step, cut at 200 characters; the timeline has all steps. ${RESULT_NOTE}`),
+      [whole(f.level), new Html(resultHtml(f.result)), f.rule_name ?? f.rule_id, whole(f.ts), whole(f.session_id.slice(0, 8)), f.message, action(f) ?? "-", f.event_ids.length])), `What the detection rules flagged, worst first, and what happened to it. The command, URL or file is that of the finding's last step, cut at 200 characters; the timeline has all steps. ${RESULT_NOTE}`),
     section("How the steps connect", chains.map(chainHtml).join("\n") || "<p>none</p>",
       "Each finding with more than one step, in time order. A link says what the record shows two steps have in common. It does not prove that one caused the other: steps close in time can be unrelated. "
       + "<b>Possible exposure</b>: data may have left this computer. <b>Confirmed transfer</b>: the record shows the named file being sent, with exit code 0."),
@@ -81,7 +81,8 @@ export function renderIncidentHtml(p: Pack): string {
       "By type of finding, for the rules named under each title."),
     section("Rotate these secrets (fingerprints, not values)", table(["fingerprint", "kinds", "sessions"], p.rotate.map((r) =>
       [r.fingerprint, r.kinds.join(", ") || "secret", r.sessions])),
-      "Secrets seen in these sessions. The same fingerprint means the same secret; the value itself is never shown."),
+      "Secrets seen in these sessions. The same fingerprint means the same secret; the value itself is never shown. "
+      + "Only secrets whose text was recorded are listed: a secret file that a finding says was read or sent may hold more."),
     section("Agents", table(["session", "agent", "spawned by tool call", "events", "blocked or interrupted", "succeeded", "failed", "no result", "first", "last"], agentRows),
       "The main conversation, and each sub-agent it started."),
     section("Timeline", table(["time", "agent", "category", "tool", "detail", "outcome", "findings"], p.timeline.map((e) =>

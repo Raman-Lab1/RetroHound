@@ -95,6 +95,7 @@ describe("a pack of a synthetic incident", () => {
     expect(html).toContain("It does not prove that one caused the other");
     expect(html).toContain(`<b class="warn">Possible exposure</b>`);
     expect(html).toContain("<h2>What to do next</h2>");
+    expect(html).toContain("Only secrets whose text was recorded are listed"); // or "none" would read as nothing to rotate
     expect(html.slice(html.indexOf("<details")).startsWith("<details open><summary>high · secrets_read_then_egress")).toBe(true); // the selected one first
   });
 
