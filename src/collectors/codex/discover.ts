@@ -24,7 +24,7 @@ function walk(dir: string, out: string[], onUnread?: OnUnread): void {
 
 /** Thread ids Codex Desktop imported from Claude Code sessions. Those rollouts repeat what the Claude
  * collector already reads, so they are skipped. Marker: `imported_thread_id` in `external_agent_session_imports.json`
- * (field names from Codex's own files; not yet seen in a real history, so unverified). */
+ * (checked on a real ledger, docs/formats/codex.md). */
 function importedThreads(base: string): Set<string> {
   try {
     const ledger = JSON.parse(readFileSync(join(base, "external_agent_session_imports.json"), "utf8"));

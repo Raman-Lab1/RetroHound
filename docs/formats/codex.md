@@ -35,6 +35,7 @@ Every line: `{ "timestamp": ISO-8601, "type": <line type>, "ordinal": <int, 0-ba
 | `session_meta` | 4 | thread header (a sub-agent file has two: its own, then the parent's, see below) |
 | `turn_context` | 4 | per turn: `cwd`, `model`, `approval_policy`, `sandbox_policy`, `permission_profile`, `turn_id` |
 | `inter_agent_communication_metadata` | 2 | `{trigger_turn}` around sub-agent messages |
+| `compacted` | 1 in 19 rollouts (2026-12-23) | the history the model keeps after a compaction (`replacement_history`), a copy of earlier lines; ignore |
 
 ## Thread header (`session_meta.payload`)
 
@@ -175,12 +176,14 @@ grouped under their root). Counts only; no real text is reproduced here or in th
   `file_access` would move every shell read into the enforce rule and report one action twice. Also, `parsed_cmd`
   entries seen carry only `{type, cmd}` (no `path`), so the path would have to be re-parsed from the command.
 - **Pre-paginated rollouts** (`history_mode` not `paginated`): shell `function_call` (`shell`, `exec_command`, ...) is
-  read with `outcome: unknown`. Untested on real data.
+  read with `outcome: unknown`; no real sample. Messages (v12) come from `event_msg` `user_message` / `agent_message`
+  (`message`), since these files have no items; checked on one real file (0.146.1, a prompt and a reply).
 - **Compressed files:** `.jsonl.zst` is read with `node:zlib` `zstdDecompressSync` (present in Bun 1.4.4 and Node 24).
   Without it `parseFile` throws "needs Node >= 22.15 to read .jsonl.zst", which the scan reports as a failed file. Ids use
   the file name without `.zst` (codex/v7 and later; v8 adds keyed secret fingerprints), so `codex archive` moving a rollout keeps its ids.
 - **Legacy Claude imports:** `discover` skips rollouts whose uuid is an `imported_thread_id` in
-  `external_agent_session_imports.json` (field names from R2; no such ledger on the local machine, so unverified).
+  `external_agent_session_imports.json` (checked 2026-12-23: the 36 records of a real ledger match the 36
+  imported rollouts, and all are skipped).
 
 ## Configuration surface (`src/footprint/config-codex.ts`, footprint "configured versus used")
 

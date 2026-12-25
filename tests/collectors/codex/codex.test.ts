@@ -230,6 +230,21 @@ describe("sub-agent thread", () => {
   });
 });
 
+describe("older rollouts without items, and compaction", () => {
+  const lines = (history_mode: string) => (ord = 0, [meta(ROOT, { history_mode }),
+    at("event_msg", { type: "user_message", message: "hello" }), at("event_msg", { type: "agent_message", message: "hi" })]);
+  test("an older rollout keeps its prompt and reply; a paginated one takes them from items only", async () => {
+    const legacy = await parseFile(write("lm/old.jsonl", lines("legacy")));
+    expect(legacy.events.map((e) => [e.category, e.text, e.prompt_source])).toEqual([["user_prompt", "hello", "typed"], ["assistant_message", "hi", undefined]]);
+    expect((await parseFile(write("lm/new.jsonl", lines("paginated")))).events).toEqual([]);
+  });
+  test("a compacted line is known and adds nothing", async () => {
+    ord = 0;
+    const { events, stats } = await parseFile(write("lm/compact.jsonl", [meta(ROOT), at("compacted", { message: "", replacement_history: [{ type: "message" }] })]));
+    expect([events.length, stats.unknown_types]).toEqual([0, {}]);
+  });
+});
+
 describe("guardian thread", () => {
   const guard = (verdict: object) => {
     ord = 0;
@@ -368,7 +383,7 @@ describe("discover", () => {
   });
 
   test("collector shape", () => {
-    expect([codex.agent, codex.parserVersion]).toEqual(["codex", "codex/v11"]);
+    expect([codex.agent, codex.parserVersion]).toEqual(["codex", "codex/v12"]);
   });
 
   test("`codex archive` moving a rollout keeps its events: same ids, no duplicate rows", async () => {

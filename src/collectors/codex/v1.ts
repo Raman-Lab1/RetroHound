@@ -10,8 +10,9 @@ import { defaultZstd, firstLine, readRollout, type Zstd } from "./read.ts";
 type Line = Record<string, any>;
 type Call = { o: Line; lineNo: number; ts: string; turn?: string; name: string; input?: string; ev?: RawEvent };
 const RUNNING = /^Script running with cell ID (\S+)/; // an exec cell that yielded before finishing
-const IGNORED = new Set("response_item event_msg token_usage_record world_state inter_agent_communication_metadata turn_context".split(" "));
+const IGNORED = new Set("response_item event_msg token_usage_record world_state inter_agent_communication_metadata turn_context compacted".split(" "));
 const LEGACY_SHELL = new Set(["shell", "exec_command", "shell_command", "container.exec"]);
+const LEGACY_MESSAGE: Record<string, string> = { user_message: "UserMessage", agent_message: "AgentMessage" }; // no items in these files
 const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
 const UUID = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl(?:\.zst)?$/i;
 
@@ -146,8 +147,10 @@ export async function parseFileWith(path: string, zstd: Zstd | null): Promise<Pa
     project ??= st.cwd;
     if (o.type === "turn_context" || p.type === "task_started") st.turn = str(p.turn_id) ?? st.turn;
     if (st.guardian) return o.type === "event_msg" ? guardian(o, lineNo, p) : undefined;
-    if (o.type === "event_msg" && p.type === "item_completed" && p.item) {
-      const fields = mapItem(p.item, st.sub, st.cwd);
+    const message = st.legacy && o.type === "event_msg" ? LEGACY_MESSAGE[p.type] : undefined;
+    const item = message ? { type: message, content: p.message } : o.type === "event_msg" && p.type === "item_completed" ? p.item : undefined;
+    if (item) {
+      const fields = mapItem(item, st.sub, st.cwd);
       for (const [n, f] of (Array.isArray(fields) ? fields : fields ? [fields] : []).entries()) emit(o, lineNo, n, f);
     } else if (o.type === "event_msg" && p.type === "turn_aborted") {
       abort(str(p.turn_id), str(p.reason) ?? "interrupted");
