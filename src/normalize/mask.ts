@@ -1,6 +1,6 @@
 // Secret masking and detection (ADR 0007). One table drives both, so they cannot drift.
 import { createHmac, randomBytes } from "node:crypto";
-import { closeSync, constants, fchmodSync, fstatSync, linkSync, lstatSync, mkdirSync, openSync, readSync, unlinkSync, writeFileSync } from "node:fs";
+import { closeSync, constants, existsSync, fchmodSync, fstatSync, linkSync, lstatSync, mkdirSync, openSync, readSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -93,9 +93,13 @@ const tokenOf = (match: string) => match.replace(/^[^\n]*?bearer\s+|\\[nr]|\s/gi
 // temp file, then hard-linked into place) so a crash or a racing hook never leaves a short key; opened without
 // following a symlink and refused unless it is a 32-byte regular file of this user's. A key that cannot be made or read
 // (read-only HOME, a symlink) warns once and yields no fingerprints; parsing, masking and detection go on.
-let fpKey: Buffer | undefined, keyWarned = false;
+let fpKey: Buffer | undefined, tmpKey: Buffer | undefined, keyWarned = false;
+let keepKey = true;
+/** `scan --no-index` writes nothing: without a key on disk it uses one of its own, and the fingerprints are good for that scan only. */
+export const setKeepKey = (on: boolean) => void (keepKey = on);
 function key(): Buffer | undefined {
   const path = join(homedir(), ".retrohound", "fp.key");
+  if (!keepKey && !fpKey && !existsSync(path)) return (tmpKey ??= randomBytes(32));
   try {
     return (fpKey ??= readKey(path));
   } catch (e) {

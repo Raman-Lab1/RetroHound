@@ -7,7 +7,7 @@ import { mask } from "./normalize/mask.ts";
 import { toStored } from "./normalize/stored.ts";
 import { LEVELS, type Finding, type Level, type RawEvent } from "./normalize/types.ts";
 import type { ScanReport } from "./outputs/report.ts";
-import { term } from "./outputs/table.ts";
+import { plural, term } from "./outputs/table.ts";
 import { reportRule } from "./scan.ts";
 import { DEFAULT_RULES_DIR, TOOL_VERSION } from "./version.ts";
 import { findingId } from "./store/index.ts";
@@ -88,7 +88,7 @@ export function preflightTable({ report, skipped }: PreflightResult): string {
     lines.push(`  ${f.level.toUpperCase().padEnd(13)}${term(f.message)}  (${term(names.get(f.rule_id) ?? f.rule_id)})`, `               ${term(e?.raw_ref.file ?? "")}${e?.command_line ? `  ${term(e.command_line.slice(0, 100))}` : ""}`);
   }
   for (const s of skipped) lines.push(`  skipped ${term(s.path)}: ${term(s.reason)}`);
-  if (scan.suppressed) lines.push(`  ${scan.suppressed} findings suppressed by your ignore file`);
+  if (scan.suppressed) lines.push(`  ${plural(scan.suppressed, "finding")} suppressed by your ignore file`);
   lines.push("  " + "─".repeat(45), `  ${report.findings.length ? `${report.findings.length} finding(s)` : "no findings"}`);
   // Masked line by line, as in show.ts: a value that ends in `--password` or `TOKEN=` must not take the next line's first word for its secret.
   return lines.map(mask).join("\n") + "\n";

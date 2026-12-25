@@ -57,6 +57,8 @@ function empty(): Footprint {
   };
 }
 
+/** The page without the markup that only says where a cell may break. */
+const plain = (page: string) => page.replaceAll("<wbr>", "").replace(/<span>([^<]*)<\/span>/g, "$1").replaceAll('<td class="l">', "<td>");
 describe("renderFootprint", () => {
   const html = renderFootprint(sample());
 
@@ -107,7 +109,7 @@ describe("renderFootprint", () => {
   });
 
   test("one findings row per action, with every rule, the count and all outcomes", () => {
-    expect(html).toContain(`<td>Cloud key in command, ${EVIL.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</td><td>6</td><td>${T0}</td><td>${T1}</td><td><span class="warn">partly blocked</span> (3 steps: 2 success, 1 blocked)</td>`);
+    expect(plain(html)).toContain(`<td>Cloud key in command, ${EVIL.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</td><td>6</td><td>${T0}</td><td>${T1}</td><td><span class="warn">partly blocked</span> (3 steps: 2 success, 1 blocked)</td>`);
     expect(html).toContain(`<td><span class="warn">unknown</span> (1 step: 1 unknown)</td>`);
     expect(html).toMatch(/3 steps: 2 success, 1 blocked\)<\/td><td>.*?<\/td><td>sub-agent .*?a1b2c3d4/);
     expect(html).toMatch(/1 step: 1 unknown\)<\/td><td>.*?<\/td><td>main<\/td>/);
@@ -129,7 +131,7 @@ describe("renderFootprint", () => {
   test("a finding shows its command, masked and escaped, or a dash", () => {
     const d = sample();
     d.finding_groups[0]!.action = `echo ${KEY} ${EVIL}`;
-    const page = renderFootprint(d);
+    const page = plain(renderFootprint(d));
     expect(page).toContain("…[masked] &lt;/details&gt;&lt;script&gt;alert(1)&lt;/script&gt;</td></tr>");
     expect(page).not.toContain(KEY);
     expect(page).toContain("<td>ok</td><td>-</td></tr>");

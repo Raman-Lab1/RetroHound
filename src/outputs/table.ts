@@ -4,6 +4,7 @@ import { LEVELS, type AgentEvent, type Finding, type Level } from "../normalize/
 import { fpKinds, mask } from "../normalize/mask.ts";
 import { groupFindings, outcomesOf, resultOf, type Result } from "./group.ts";
 import type { ScanReport } from "./report.ts";
+import { self } from "../version.ts";
 
 type Colors = ReturnType<typeof pc.createColors>;
 /** A transcript- or repo-controlled value made safe for a terminal or CI log: C0/C1 controls (ESC, BEL, CR, LF, ...)
@@ -133,8 +134,9 @@ function nextLines(report: ScanReport, opts: TableOptions): string[] {
   const level = !top || rank(top.level) < rank("medium") ? "" : ` --level ${isSerious(top) ? "high" : "medium"}`;
   const steps = [
     ...(top ? [
-      `    See what the agent did:     retrohound show ${short(top.session_id)}${db} --findings${level}`,
-      `    What the finding means:     retrohound rules show ${arg(term(report.rules.find((r) => r.id === top.rule_id)?.name ?? top.rule_id))}`,
+      opts.noIndex ? `    See what the agent did:     scan without --no-index, then ${self()} show ${short(top.session_id)} --findings${level}`
+        : `    See what the agent did:     ${self()} show ${short(top.session_id)}${db} --findings${level}`,
+      `    What the finding means:     ${self()} rules show ${arg(term(report.rules.find((r) => r.id === top.rule_id)?.name ?? top.rule_id))}`,
     ] : []),
     ...(opts.reportUrl ? [`    Full report, in a browser:  ${opts.reportUrl}`] : []),
   ];
@@ -142,8 +144,9 @@ function nextLines(report: ScanReport, opts: TableOptions): string[] {
 }
 
 /** `agent`: the --agent value; `db`: the --db path when it is not the default, so the hint's command finds the same index;
- * `level`: the --level value; `onlyNew`: --new was given; `filter`: the options that chose sessions, for the empty state; `notes`: lines printed above the result. */
-type TableOptions = { color: boolean; agent?: string; db?: string; level?: Level; onlyNew?: boolean; filter?: string; notes?: string[]; reportUrl?: string };
+ * `level`: the --level value; `onlyNew`: --new was given; `filter`: the options that chose sessions, for the empty state; `notes`: lines printed above the result;
+ * `noIndex`: nothing was stored, so `show` has nothing to read. */
+type TableOptions = { color: boolean; agent?: string; db?: string; level?: Level; onlyNew?: boolean; filter?: string; notes?: string[]; reportUrl?: string; noIndex?: boolean };
 
 /** A scan that could not read some files must not look clean. Undefined when all were read. */
 export function unreadWarning(scan: ScanReport["scan"]): string | undefined {
@@ -161,8 +164,8 @@ function emptyState({ scan }: ScanReport, opts: TableOptions): string {
   if (found) return head + mask([`Found ${plural(found, "transcript file")} at ${term(scan.root)}, but no session in them that RetroHound understands.`,
     ...skippedLines(scan.lines), "A newer version may read them: npm install -g retrohound@latest", ""].join("\n"));
   const names = scan.agents ? Object.keys(scan.agents) : [agent];
-  const elsewhere = names.includes("claude_code") ? "If Claude Code keeps them in another folder: retrohound scan --root <the .claude folder>\n" : "";
-  const all = scan.agents ? "" : "All agents, in their usual folders: retrohound scan\n";
+  const elsewhere = names.includes("claude_code") ? `If Claude Code keeps them in another folder: ${self()} scan --root <the .claude folder>\n` : "";
+  const all = scan.agents ? "" : `All agents, in their usual folders: ${self()} scan\n`;
   return head + mask(`No ${names.map((a) => AGENT_LABEL[a] ?? a).join(", ")} sessions found at ${term(scan.root)}\n${elsewhere}${all}`);
 }
 
@@ -182,7 +185,7 @@ export function toTable(report: ScanReport, opts: TableOptions): string {
     ...Object.entries(scan.agents ?? {}).filter(([, k]) => k.sessions).map(([a, k]) => `    ${a.padEnd(12)} ${plural(k.sessions, "session")} · ${plural(k.events, "event")} · ${plural(k.findings, "finding")}`),
     ...(archived ? [`  ${plural(archived, "session")} kept by RetroHound after the agent deleted the transcript`] : []),
     ...skippedLines(scan.lines),
-    ...(scan.suppressed ? [`  ${scan.suppressed} findings suppressed by your ignore file`] : []),
+    ...(scan.suppressed ? [`  ${plural(scan.suppressed, "finding")} suppressed by your ignore file`] : []),
     ...(report.findings.length ? ["", ...findingLines(report, c)] : []),
     ...rotateLines(report),
     "",

@@ -6,6 +6,7 @@ import { arg, LABEL, plural, resultWords, term } from "../outputs/table.ts";
 import { outcomesOf, resultOf, stepIds } from "../outputs/group.ts";
 import { LEVELS, type AgentEvent, type Finding, type Level } from "../normalize/types.ts";
 import { DEFAULT_RULES_DIR } from "../scan.ts";
+import { self } from "../version.ts";
 import { defaultDbPath, openReadOnly, rowToEvent, rowToFinding, rowToSession, SESSION_SELECT, type SessionRow } from "../store/index.ts";
 import { dbFlag, requireIndex } from "./db.ts";
 import { oneOf, UsageError, useColor, type IO, type Registrar } from "./io.ts";
@@ -53,8 +54,8 @@ function eventBlock(e: AgentEvent, marks: Finding[], names: Names, c: Colors, ti
 function hint(id: string, db: string, top: string | undefined, onlyFindings: boolean): string[] {
   if (!top) return [];
   return ["", onlyFindings
-    ? `  What a finding means, and harmless causes: retrohound rules show ${arg(term(top))}`
-    : `  Only the flagged steps, in full: retrohound show ${arg(term(id.slice(0, 8)))}${dbFlag(db)} --findings`];
+    ? `  What a finding means, and harmless causes: ${self()} rules show ${arg(term(top))}`
+    : `  Only the flagged steps, in full: ${self()} show ${arg(term(id.slice(0, 8)))}${dbFlag(db)} --findings`];
 }
 
 /** `--findings [context]`: undefined when absent, 0 when given bare, else a non-negative integer. */

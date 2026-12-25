@@ -32,7 +32,7 @@ const CSS = `body{margin:0;background:#0f1115;color:#e8e8ea;font:16px/1.4 system
 h1{margin:0 0 4px}h2{font-size:14px;text-transform:uppercase;color:#8b93a7;margin:22px 0 6px}
 .g{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}
 .s{background:#222632;border-radius:10px;padding:12px}.s b{display:block;font-size:26px}.s span{color:#8b93a7;font-size:13px}
-code{display:block;background:#0f1115;padding:10px;border-radius:8px;overflow-wrap:anywhere}ol{margin:0;padding-left:20px}`;
+code{display:block;background:#0f1115;padding:10px;border-radius:8px;overflow-wrap:anywhere}ol{margin:0;padding-left:20px}a{color:#8ab4ff}`;
 
 // SVG share card, 1200x630: system fonts only, no scripts/images, no links except the fixed project credit (plain text here, not clickable). Convert to PNG with any tool you like.
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);

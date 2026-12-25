@@ -10,7 +10,7 @@ import { snapshotConfig } from "./footprint/snapshot.ts";
 import { isMissing } from "./normalize/paths.ts";
 import { type Rejection, type Rule } from "./engine/load.ts";
 import { loadSources, requireRules, ruleSources } from "./cli/rules.ts";
-import { mask, maskEntropy, setMaskEntropy } from "./normalize/mask.ts";
+import { mask, maskEntropy, setKeepKey, setMaskEntropy } from "./normalize/mask.ts";
 import { toStored } from "./normalize/stored.ts";
 import { LEVELS, type Finding, type Level, type ParsedFile, type RawEvent } from "./normalize/types.ts";
 import type { BlockedBreakdown, ReportRule, ScanReport } from "./outputs/report.ts";
@@ -324,7 +324,14 @@ export async function runScan(opts: ScanOptions = {}): Promise<ScanReport> {
   };
   const root = roots.join(", ");
   const agents = all ? collectors.map((c) => c.agent as string) : undefined;
-  if (opts.noIndex) return report(await scanMemory(jobs, rules));
+  if (opts.noIndex) {
+    setKeepKey(false);
+    try {
+      return report(await scanMemory(jobs, rules));
+    } finally {
+      setKeepKey(true);
+    }
+  }
   const store = openStore(opts.dbPath);
   try {
     const view = await scanIndexed(jobs, store, rules, hash, opts.dbPath);

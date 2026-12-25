@@ -146,7 +146,7 @@ describe("incident", () => {
     const p = readPack(first), f = p.findings[0]!;
     const page = renderIncidentHtml({ ...p, findings: [{ ...f, level: "low", rule_name: "minor" }, f, { ...f, id: "again" }] });
     expect(page.indexOf("<span>high</span>")).toBeLessThan(page.indexOf("<span>low</span>"));
-    expect(page).toContain("<td>hitcmd https://example.invalid/x</td><td>1</td>");
+    expect(page.replaceAll("<wbr>", "")).toContain('<td class="l">hitcmd https://example.invalid/x</td><td>1</td>');
     expect(page).toContain("<td>low minor; high hit</td>");
   });
 

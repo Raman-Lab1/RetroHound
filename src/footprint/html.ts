@@ -2,17 +2,14 @@
 // Same guarantees as src/incident/html.ts: no scripts, fonts or images, no links except the fixed project credit, a CSP that loads nothing, every value
 // masked then escaped by the same h() (attributes too). No whole-page mask pass: a secret pattern run over markup can
 // swallow tags (`token=abc</td></tr>...`), and every value is already masked. Interactivity is <details> and CSS only.
-import { CREDIT, Html, RESULT_NOTE, count, h, resultHtml } from "../incident/html.ts";
+import { CREDIT, Html, RESULT_NOTE, TABLE_CSS, count, h, resultHtml, table as sharedTable } from "../incident/html.ts";
 import { LEVELS, type Level } from "../normalize/types.ts";
 import { resultOf } from "../outputs/group.ts";
 import type { FindingGroupRow, Footprint, Seen, SessionNode } from "./types.ts";
 
 const raw = (s: string) => new Html(s);
 const NONE = `<p class="mu">none</p>`;
-const table = (head: string[], rows: unknown[][]) => rows.length
-  ? `<div class="w"><table><tr>${head.map((c) => `<th>${h(c)}</th>`).join("")}</tr>${rows.map((r) =>
-    `<tr>${r.map((c) => `<td>${c instanceof Html ? c.s : h(c)}</td>`).join("")}</tr>`).join("")}</table></div>`
-  : NONE;
+const table = (head: string[], rows: unknown[][]) => sharedTable(head, rows, NONE);
 const section = (title: string, body: string) => `<section><h2>${h(title)}</h2>${body}</section>`;
 const id8 = (id: string) => `<code title="${h(id)}">${h(id.slice(0, 8))}</code>`;
 const badge = (l?: string) => (l ? `<span class="b ${h(l)}">${h(l)}</span>` : "");
@@ -26,11 +23,11 @@ const risky = (mode: string) => /bypass|danger/i.test(mode) || mode.toLowerCase(
 
 const CSS = `:root{--bg:#fff;--fg:#1f2328;--mu:#59636e;--bd:#d1d9e0;--sf:#f6f8fa;--ac:#0969da;--bad:#cf222e;--warn:#9a6700;--ok:#1a7f37}
 @media (prefers-color-scheme:dark){:root{--bg:#0d1117;--fg:#e6edf3;--mu:#9198a1;--bd:#3d444d;--sf:#151b23;--ac:#4493f8;--bad:#f85149;--warn:#d29922;--ok:#3fb950}}
-*{box-sizing:border-box}body{margin:0 auto;max-width:1200px;padding:16px;font:14px/1.45 system-ui,sans-serif;color:var(--fg);background:var(--bg);overflow-wrap:anywhere}
+*{box-sizing:border-box}body{margin:0 auto;max-width:1500px;padding:16px;font:14px/1.45 system-ui,sans-serif;color:var(--fg);background:var(--bg);overflow-wrap:anywhere}
 h1{font-size:20px;margin:0}h2{font-size:16px;margin:28px 0 8px}h3{font-size:14px;margin:14px 0 4px}ul{margin:4px 0;padding-left:20px}
 .mu{color:var(--mu)}.bad{color:var(--bad);font-weight:600}.warn{color:var(--warn)}.ok{color:var(--ok)}
-.w{overflow-x:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
-th,td{border:1px solid var(--bd);padding:3px 6px;text-align:left;vertical-align:top}th{background:var(--sf);white-space:nowrap}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{border:1px solid var(--bd);padding:3px 6px;text-align:left;vertical-align:top}th{background:var(--sf)}
 .g{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
 .t{border:1px solid var(--bd);border-radius:6px;padding:8px;color:var(--mu)}.t b{display:block;font-size:20px;color:var(--fg)}
 .t.hot{border-color:var(--bad)}.t.hot b{color:var(--bad)}
@@ -38,7 +35,7 @@ th,td{border:1px solid var(--bd);padding:3px 6px;text-align:left;vertical-align:
 .b.critical,.b.high{background:var(--bad)}.b.medium{background:var(--warn)}
 details details{margin-left:18px}summary{cursor:pointer;padding:2px 0}
 svg.a{display:block;width:100%;height:64px;background:var(--sf)}svg.a rect{fill:var(--ac)}svg.a .x{fill:var(--ok)}svg.a .f{fill:var(--warn)}
-.bw{width:120px;background:var(--sf)}.bar{height:10px;background:var(--ac)}code{font:12px ui-monospace,monospace}footer{margin-top:32px;color:var(--mu)}`;
+.bw{width:120px;background:var(--sf)}.bar{height:10px;background:var(--ac)}code{font:12px ui-monospace,monospace}footer{margin-top:32px;color:var(--mu)}a{color:var(--ac)}${TABLE_CSS}`;
 
 function trust(t: Footprint["trust"]): string {
   const c = t.chain;

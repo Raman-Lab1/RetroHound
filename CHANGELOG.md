@@ -5,6 +5,19 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- `scan` reads every supported agent by default (Claude Code, Codex CLI and Antigravity CLI), not only Claude Code. The first
+  scan after the upgrade shows the findings of the added agents as new. With `--root` it still reads that folder as Claude
+  Code. For the old behaviour: `retrohound scan --agent claude_code`.
+- `wrapped` hides project names, user names, host names and the command by default. `--anonymize` is still accepted and is now
+  the default; it no longer shows the command with the names replaced. For the old page: `retrohound wrapped --show-details`.
+- `scan --fail-on` exits 3 when some transcripts could not be read and no finding already gave exit 1, so CI does not pass on
+  files it never read. Without `--fail-on` the exit code stays 0. There is no option for the old behaviour; in a shell script,
+  `retrohound scan --fail-on high || [ $? -eq 3 ]` accepts exit 3, but it also accepts other runtime failures.
+- The scan table and `show` have a new, plainer layout without ATT&CK tags; use `scan --format json` in scripts.
+- `--help` has shorter descriptions, shows default paths by a short name and starts new users off with three commands.
+- The Homebrew formula and the Velociraptor artifact pin the published 0.3.5 tarball and its SHA-256.
+
 ### Security
 - Windows: the live hook's tamper guard now stops writes to the rules folder and to `~/.retrohound` made with PowerShell or
   cmd (`Set-Content`, `Remove-Item`, `del`, ...) or named with backslashes. Before, a path written with backslashes was
@@ -112,8 +125,14 @@ and versions follow [Semantic Versioning](https://semver.org/).
   re-reads all sessions once (`claude-code/v6`, `codex/v12`, `antigravity/v6`).
 - Windows: rules missed PowerShell and cmd commands that name a file with backslashes (`scp $HOME\.ssh\id_rsa host:`,
   `Get-Content $HOME\.codex\auth.json`), because `command_line_unquoted` dropped them as Bash escapes.
-- Codex: a web search that ran several queries was indexed with only the first; all are kept now (`codex/v9`, so the next
-  scan re-reads Codex sessions once).
+- Codex: a web search that ran several queries was indexed with only the first; all are kept now.
+- After `npx retrohound scan`, the commands to copy start with `npx`; without a global install the others did not exist.
+- `scan --no-index` wrote a fingerprint key to `~/.retrohound` when it met a secret. It writes nothing now, so without that key its
+  fingerprints differ from scan to scan. It also no longer suggests a `show` command that has no index to read.
+- `hook install --dry-run` shows the change also where a real install would be refused, with the reason.
+- Times, rule names and paths no longer break in the middle on the footprint and incident pages, which scroll sideways on a
+  narrow screen. The links on the `wrapped` page can be read.
+- `incident` and `wrapped` print a link to the page they wrote.
 - Windows: `incident` packs recorded no `rule_set_hash`.
 - Windows: the footprint report missed local-scope MCP servers and read your home folder again as a project; `preflight`
   skipped every file of a repo at the root of a drive.
@@ -122,19 +141,6 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - `scan` no longer reports lines of current Claude Code (`call-started`, `api-request-route`) and Antigravity's
   `send_message` as unknown types. None held an action that was missed. A `call-started`
   line with no matching tool call is still reported.
-
-### Changed
-- `scan` reads every supported agent by default (Claude Code, Codex CLI and Antigravity CLI), not only Claude Code. The first
-  scan after the upgrade shows the findings of the added agents as new. With `--root` it still reads that folder as Claude
-  Code. For the old behaviour: `retrohound scan --agent claude_code`.
-- `wrapped` hides project names, user names, host names and the command by default. `--anonymize` is still accepted and is now
-  the default; it no longer shows the command with the names replaced. For the old page: `retrohound wrapped --show-details`.
-- `scan --fail-on` exits 3 when some transcripts could not be read and no finding already gave exit 1, so CI does not pass on
-  files it never read. Without `--fail-on` the exit code stays 0. There is no option for the old behaviour; in a shell script,
-  `retrohound scan --fail-on high || [ $? -eq 3 ]` accepts exit 3, but it also accepts other runtime failures.
-- The scan table and `show` have a new, plainer layout without ATT&CK tags; use `scan --format json` in scripts.
-- `--help` has shorter descriptions, shows default paths by a short name and starts new users off with three commands.
-- The Homebrew formula and the Velociraptor artifact pin the published 0.3.5 tarball and its SHA-256.
 
 ## [0.3.5] - 2026-12-02
 

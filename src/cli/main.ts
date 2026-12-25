@@ -96,7 +96,7 @@ async function scanCommand(f: ScanFlags, io: IO): Promise<number> {
     }
     const filter = [f.since && `--since ${f.since}`, f.project && `--project ${f.project}`].filter(Boolean).join(" ");
     const db = f.index && f.db && resolve(f.db) !== resolve(defaultDbPath()) ? f.db : undefined; // `show` needs the same index
-    io.out(toTable(report, { color: useColor(io), agent, db, level, onlyNew: f.new, filter, notes: summary, reportUrl }));
+    io.out(toTable(report, { color: useColor(io), agent, db, level, onlyNew: f.new, filter, notes: summary, reportUrl, noIndex: !f.index }));
   }
   const shown = format === "attack-layer" ? { ...report, findings: inLayer(report) } : report;
   if (f.index && (await io.delivered?.()) !== false) markReported(shown, f.db); // last: only what the reader got counts as seen

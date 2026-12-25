@@ -2,13 +2,14 @@
 // Read-only on the index, so it works the same on archived sessions (ADR 0008).
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { renderIncidentHtml } from "../incident/html.ts";
 import { buildPack, type Selection } from "../incident/pack.ts";
 import { mask } from "../normalize/mask.ts";
 import { defaultDbPath, openReadOnly } from "../store/index.ts";
 import type { Db } from "../store/sqlite.ts";
-import { term } from "../outputs/table.ts";
+import { plural, term } from "../outputs/table.ts";
 import { DEFAULT_RULES_DIR } from "../version.ts";
 import { requireIndex } from "./db.ts";
 import { UsageError, type IO, type Registrar } from "./io.ts";
@@ -55,7 +56,7 @@ function incident(prefix: string, f: Flags, io: IO): number {
     files.push(["manifest.json", JSON.stringify(manifest, null, 2) + "\n"]);
     mkdirSync(out, { recursive: true, mode: 0o700 }); // masked evidence: private like the index (0008)
     for (const [name, text] of files) writeFileSync(join(out, name), text, { mode: 0o600, flag: "wx" });
-    io.out(mask(`wrote ${term(out)}: ${pack.sessions.length} session(s), ${pack.counts.events} events, ${pack.findings.length} findings\n`));
+    io.out(mask(`wrote ${term(out)}: ${plural(pack.sessions.length, "session")}, ${plural(pack.counts.events, "event")}, ${plural(pack.findings.length, "finding")}\n  Open it in a browser:  ${pathToFileURL(resolve(out, "index.html")).href}\n`));
     return 0;
   } finally {
     db.close();
