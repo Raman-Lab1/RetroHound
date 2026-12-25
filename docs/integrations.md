@@ -95,7 +95,7 @@ previous release.
 ## GitHub Action
 
 The composite action in `action.yml` sets up Node 24 for this and later steps of the job.
-It installs `retrohound@0.3.5` from `$RUNNER_TEMP` with npm lifecycle scripts disabled, keeping the checkout's
+It installs `retrohound@0.4.0` from `$RUNNER_TEMP` with npm lifecycle scripts disabled, keeping the checkout's
 `.npmrc` out of the install. Setup needs package access. The CLI then runs offline under Node in the workspace.
 
 | Input | Default | Meaning |
@@ -105,13 +105,13 @@ It installs `retrohound@0.3.5` from `$RUNNER_TEMP` with npm lifecycle scripts di
 | `args` | | extra arguments, split on spaces (`--format json`, a directory, `--root dir`) |
 | `output` | | write the report to this file instead of the log |
 
-Output `exit-code`: 0 ok, 1 findings at or above `fail-on`, 2 bad input, 3 runtime failure. After 0.3.5 `scan` with
+Output `exit-code`: 0 ok, 1 findings at or above `fail-on`, 2 bad input, 3 runtime failure. Since 0.4.0 `scan` with
 `fail-on` also gives 3 when some transcripts could not be read, and reads every agent unless `args` names one
 (`--agent claude_code`). The CI side downloads the package from npm; RetroHound makes no network calls itself.
 
 ```yaml
 - uses: actions/checkout@v5
-- uses: Raman-Lab1/RetroHound@v0.3.5
+- uses: Raman-Lab1/RetroHound@v0.4.0
   with:
     command: preflight
 ```
@@ -122,7 +122,7 @@ always works:
 
 ```yaml
 - id: rh
-  uses: Raman-Lab1/RetroHound@v0.3.5
+  uses: Raman-Lab1/RetroHound@v0.4.0
   with:
     command: scan
     args: --root transcripts --format sarif
@@ -139,7 +139,7 @@ Verified against: [metadata syntax](https://docs.github.com/en/actions/reference
 
 To publish: the repo must be public with one `action.yml` at the root (this one); accept the Marketplace Developer
 Agreement, use 2FA, check the name `RetroHound` is free, then draft a release with "Publish this Action to the GitHub
-Marketplace" ticked and a `v0.3.5` tag. Bump the pinned version with each npm release (the test enforces it).
+Marketplace" ticked and a `v0.4.0` tag. Bump the pinned version with each npm release (the test enforces it).
 
 ## Homebrew
 

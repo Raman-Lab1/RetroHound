@@ -133,8 +133,8 @@ describe("scan", () => {
     putCodex();
     expect(await run("scan", ...own())).toBe(0);
     expect(out).toContain("Checked 2 sessions");
-    expect(out).toMatch(/claude_code +1 sessions/);
-    expect(out).toMatch(/codex +1 sessions/);
+    expect(out).toMatch(/claude_code +1 session /);
+    expect(out).toMatch(/codex +1 session /);
     expect(out).not.toMatch(/antigravity +\d/);
     expect(out).toContain("History window: 30 days");
   });
@@ -237,7 +237,7 @@ describe("scan", () => {
   test("history.jsonl sessions without a transcript are counted from sessionId only", async () => {
     writeFileSync(join(dir, "claude", "history.jsonl"), `{"sessionId":"gone1","display":"prompt text"}\n{"sessionId":"abcdef123456"}\n`);
     await run("scan", ...common());
-    expect(out).toContain("1 sessions in history.jsonl have no transcript");
+    expect(out).toContain("1 session in history.jsonl has no transcript");
     expect(out).not.toContain("prompt text");
   });
 });

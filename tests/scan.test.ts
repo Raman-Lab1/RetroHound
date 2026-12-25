@@ -316,7 +316,7 @@ describe("runScan --agent all", () => {
     });
     expect(r.scan).toMatchObject({ sessions: 3, events: 12, subagent_events: 2, files: { indexed: 5, skipped: 0, gone: 0, failed: 0 } });
     expect(new Set(r.findings.map((f) => f.events[0]!.agent))).toEqual(new Set(["claude_code", "codex", "antigravity"]));
-    expect(toTable(r, { color: false })).toContain("codex        1 sessions · 3 events · 1 findings");
+    expect(toTable(r, { color: false })).toContain("codex        1 session · 3 events · 1 finding");
     expect((await runScan(all)).scan.files).toEqual({ indexed: 0, skipped: 5, gone: 0, failed: 0 });
   });
 

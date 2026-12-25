@@ -321,7 +321,7 @@ describe("scan summary (Claude Code)", () => {
     expect(await run("scan", "--root", join(dir, "claude", "projects"), "--db", db, "--rules", join(dir, "rules"), "--no-index")).toBe(0);
     expect(out).toContain("History window: 90 days");
     expect(out).not.toContain("3650");
-    expect(out).toContain("1 sessions in history.jsonl have no transcript");
+    expect(out).toContain("1 session in history.jsonl has no transcript");
   });
 
   test("the default root follows CLAUDE_CONFIG_DIR", () => {

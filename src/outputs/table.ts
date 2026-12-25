@@ -179,7 +179,7 @@ export function toTable(report: ScanReport, opts: TableOptions): string {
     `  Checked ${plural(scan.sessions, "session")}${scan.new ? " (earlier scans included)" : ""}, ${plural(scan.events, "event")} in ${secs}s (${pct}% of events from sub-agents)`,
     ...(warning ? [`  ${c.bold(c.yellow(warning))}`] : []),
     ...(read ? [] : [`  No transcripts at ${term(scan.root)}: these results come from earlier scans, kept in the index`]),
-    ...Object.entries(scan.agents ?? {}).filter(([, k]) => k.sessions).map(([a, k]) => `    ${a.padEnd(12)} ${n(k.sessions)} sessions · ${n(k.events)} events · ${n(k.findings)} findings`),
+    ...Object.entries(scan.agents ?? {}).filter(([, k]) => k.sessions).map(([a, k]) => `    ${a.padEnd(12)} ${plural(k.sessions, "session")} · ${plural(k.events, "event")} · ${plural(k.findings, "finding")}`),
     ...(archived ? [`  ${plural(archived, "session")} kept by RetroHound after the agent deleted the transcript`] : []),
     ...skippedLines(scan.lines),
     ...(scan.suppressed ? [`  ${scan.suppressed} findings suppressed by your ignore file`] : []),

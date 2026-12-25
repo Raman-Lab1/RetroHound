@@ -31,7 +31,7 @@ calls that were blocked and then retried. It runs offline and makes no network c
 each tool call before it runs and asks you first when one looks dangerous.
 
 <p align="center">
-  <img src="docs/assets/demo.gif" alt="retrohound scan lists findings by severity, retrohound show prints the session timeline, and the hook denies a curl | sh before it runs" width="100%">
+  <img src="docs/assets/demo.gif" alt="retrohound scan lists the high findings and what happened to each, retrohound show prints the flagged steps, and the hook denies a git push --force before it runs" width="100%">
 </p>
 <p align="center"><sub>Recorded on a synthetic history (<code>scripts/demo-history.ts</code>, <code>docs/demo/demo.tape</code>), not a real one.</sub></p>
 
