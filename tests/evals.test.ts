@@ -37,8 +37,9 @@ test("100 labelled positives and 500 controls through native collectors", async 
     // Permit known noise to decrease without accepting new sources.
     expect(r.falseAlarms.filter(s =>
       !/^authorized-settings-\w+\/hunt\/control_plane_agent_config_write$/.test(s))).toEqual([]);
-    // Known failures of the unseen phrasings (docs/evals.md): fewer is fine, a new one is not.
-    expect(r.unseen.controls).toBe(10);
-    expect(r.unseen.falseAlarms.filter(s => !/^unseen-[3489]\/secrets_read_secret_file_shell$/.test(s))).toEqual([]);
+    // Known failures of the second set (docs/evals.md): fewer is fine, a new one is not.
+    expect([r.unseen.controls, r.unseen2.controls]).toEqual([10, 10]);
+    expect(r.unseen.falseAlarms).toEqual([]);
+    expect(r.unseen2.falseAlarms.filter(s => !/^unseen2-[245789]\/secrets_read_secret_file_shell$/.test(s))).toEqual([]);
   }
 }, 20_000);

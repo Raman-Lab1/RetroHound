@@ -306,20 +306,70 @@ const PY_LITERAL = (() => {
   return new RegExp(`^(?:[ \\t]*#(?!.*coding).*|[A-Za-z_]\\w* = (?:${text}|\\d+)|print\\((?:${arg}(?:, ?${arg})*)?\\))?\\r?$`);
 })();
 
-// Messages git and gh only store. All other commands of the line must be in STORES: another one could be an alias or
-// function that runs the message, or run the file git keeps it in.
-const STORES = new Set(["cd", "git", "gh", "tail", "head"]);
+// Text that is only stored (a git or gh message), printed (`echo`, a heredoc to `cat`) or searched for (`rg`, `grep`) runs
+// only if another command of the line runs it. So every command must be one of these: any other could be an alias or
+// function, or run the output or the file that git keeps a message in.
+const PLAIN = new Set(["cd", "tail", "head", "echo", "cat"]);
+// Built-in verbs, which no git or gh alias can replace. `git -c alias.x=!sh x`, `git config` and `git rebase --exec` are not here.
+const VERBS = new Map([
+  ["git", new Set("add branch checkout cherry-pick commit describe diff fetch log ls-files merge mv pull push remote reset restore rev-parse revert rm show stash status switch tag worktree".split(" "))],
+  ["gh", new Set(["issue", "label", "pr", "release", "run"])],
+]);
+// Hands text to an editor (`-e`, `--edit`), another program (`--exec`, `--receive-pack`, `--upload-pack`) or a file (`--output`);
+// git takes any unique start of a long option.
+const HANDS_ON = /^(?:-[a-zA-Z]*e|--(?:e|rec|upl|ou))/;
+// Options after which the first operand is still the pattern. Not `-e`, `-f`, `--files` (it is a file then) or `--pre` (it runs).
+const SEARCH_FLAG = /^-(?:[nrRiIlLcwovFPhHsS]+|-(?:hidden|line-number|ignore-case|fixed-strings|no-heading|include=.*))$/;
+
+function plain(cmd: string[]): boolean {
+  const name = cmd[0]!;
+  if (cmd.some((w) => w.includes("$") && w.includes("-"))) return false; // `--r$unset"eceive-pack"`: an option in disguise
+  if (name === "rg" || name === "grep") return cmd.every((w) => !w.startsWith("-") || SEARCH_FLAG.test(w));
+  return PLAIN.has(name) || (!!VERBS.get(name)?.has(cmd[1] ?? "") && !cmd.some((w) => HANDS_ON.test(w)));
+}
+
 const MESSAGE = [
   { cmd: /^git (?:commit|tag)(?: |$)/, opt: /^(?:-[a-zA-Z]*m|--message=?)$/ },
   { cmd: /^gh (?:pr|issue|release) (?:create|edit|merge|comment|close|review)(?: |$)/, opt: /^(?:-[bnt]|--(?:body|title|subject|notes)=?)$/ },
 ];
-const EDITOR = /^(?:-[a-zA-Z]*e|--edit)/; // hands the message to an editor, which may be a shell
+
+/** Whether a quoted word after `cmd` (and right after `word`) is a message, `echo` text or a search pattern. */
+function isText(cmd: string[], word: string, inWord: boolean): boolean {
+  const name = cmd[0];
+  if (name === "echo") return true;
+  if (name === "rg" || name === "grep") return !inWord && cmd.length < 9 && cmd.every((w, i) => !i || SEARCH_FLAG.test(w));
+  const opt = inWord ? (word.endsWith("=") ? word : "") : (cmd[cmd.length - 1] ?? "");
+  const head = cmd.slice(0, 3).join(" ");
+  return opt.startsWith("-") && MESSAGE.some((m) => m.opt.test(opt) && m.cmd.test(head));
+}
+
+const CAT_ARG = /"\$\(cat[ \t]+<<[ \t]*(['"])(\w+)\1(?=\n)/y; // `--body "$(cat <<'EOF'`
+const CAT_ARG_END = /[ \t\n]*\)"/y;
+// Only to a prose file: a script or a dotfile may run later.
+const CAT_TEE = /<<[ \t]*(['"])(\w+)\1[ \t]*(?:\|[ \t]*tee[ \t]+(?:-a[ \t]+)?[\w./-]*\w\.(?:md|txt|rst)[ \t]*)?(?=\n)/y;
+
+/** The body of a quoted heredoc whose header `re` matches at `i`: `to` is the newline before the tag line, `end` is after the tag. */
+function heredoc(re: RegExp, line: string, i: number): { from: number; to: number; end: number } | undefined {
+  re.lastIndex = i;
+  const m = re.exec(line);
+  if (!m) return undefined;
+  const from = re.lastIndex;
+  const to = line.indexOf(`\n${m[2]}`, from);
+  const end = to + 1 + m[2]!.length;
+  return to >= 0 && /^\n?$/.test(line[end] ?? "") ? { from, to, end } : undefined; // `EOF)` ends it in some shells: not followed
+}
+
+/** Whether bash 3.2 (macOS), which counts the parentheses of a heredoc inside `$(…)`, could end the substitution in `body`. */
+const closesEarly = (body: string) => body.replace(/(^|[^\\])\([^()'"`\\\n]*\)/g, "$1").includes(")");
+
 const TO_NULL = /^>{1,2}[ \t]*(?:\/dev\/null|&\d)(?=[\s;&|]|$)/;
 
 /**
  * A POSIX shell line without the text no shell runs: comments, the literal message of `git commit -m` or `gh pr create
- * --body`, and a Python heredoc that only prints literals. Substitutions, subshells, functions, `{`, `[[`, `$'…'` and
- * other heredocs are not followed: a line with one is returned whole, so nothing that may run is hidden. One linear pass.
+ * --body` (also as `"$(cat <<'EOF' … EOF)"`), text for `echo`, an `rg` or `grep` pattern, a quoted heredoc that `cat` prints
+ * or pipes to `tee` into a prose file, and a Python heredoc that only prints literals. Other substitutions and heredocs,
+ * subshells, functions, `{`, `[[` and `$'…'` are not followed: a line with one is returned whole, so nothing that may run is
+ * hidden. One linear pass.
  */
 export function runnable(line: string): string {
   const py = PY_HEREDOC.exec(line);
@@ -327,12 +377,11 @@ export function runnable(line: string): string {
     const body = line.slice(py[0].length).trimEnd().split("\n");
     return body.pop() === py[2] && body.every((l) => PY_LITERAL.test(l)) ? py[0] : line;
   }
-  const cuts: { from: number; to: number; message: boolean }[] = [];
+  const cuts: { from: number; to: number; text: boolean }[] = [];
   let cmd: string[] = [];
   let word = "";
   let inWord = false; // apart from `word`: `''` is an empty word, and a `#` after it is no comment
-  let stored = true; // nothing in the line can run a message
-  let messageCmd = false;
+  let inert = true; // nothing in the line can run its text
   const endWord = () => {
     if (inWord) cmd.push(word);
     word = "";
@@ -340,15 +389,21 @@ export function runnable(line: string): string {
   };
   const endCmd = () => {
     endWord();
-    if (cmd.length && !STORES.has(cmd[0]!)) stored = false;
-    if (messageCmd && cmd.some((w) => EDITOR.test(w))) stored = false;
+    if (cmd.length && !plain(cmd)) inert = false;
     cmd = [];
-    messageCmd = false;
   };
   for (let i = 0; i < line.length; i++) {
     const c = line[i]!;
     const next = line[i + 1];
-    if (c === "'" || c === '"') {
+    if (c === '"' && next === "$" && line[i + 2] === "(") {
+      const doc = heredoc(CAT_ARG, line, i);
+      if (!doc || !isText(cmd, word, inWord) || closesEarly(line.slice(doc.from, doc.to))) return line;
+      CAT_ARG_END.lastIndex = doc.end;
+      if (!CAT_ARG_END.test(line) || !/^[\s;&|]?$/.test(line[CAT_ARG_END.lastIndex] ?? "")) return line;
+      cuts.push({ from: doc.from, to: doc.to, text: true });
+      inWord = true;
+      i = CAT_ARG_END.lastIndex - 1;
+    } else if (c === "'" || c === '"') {
       let end = i + 1;
       let literal = true;
       for (; end < line.length && line[end] !== c; end++) {
@@ -358,34 +413,32 @@ export function runnable(line: string): string {
         if (line[end] === "\\") end++;
       }
       if (end >= line.length) return line;
-      const opt = inWord ? (word.endsWith("=") ? word : "") : (cmd[cmd.length - 1] ?? "");
-      if (literal && opt.startsWith("-") && /^[\s;&|]?$/.test(line[end + 1] ?? "")) {
-        const head = cmd.slice(0, 3).join(" ");
-        if (MESSAGE.some((m) => m.opt.test(opt) && m.cmd.test(head))) {
-          cuts.push({ from: i + 1, to: end, message: true });
-          messageCmd = true;
-        }
-      }
-      word += messageCmd && cuts[cuts.length - 1]?.to === end ? "" : line.slice(i + 1, end);
+      if (literal && /^[\s;&|]?$/.test(line[end + 1] ?? "") && isText(cmd, word, inWord)) cuts.push({ from: i + 1, to: end, text: true });
+      else word += c === "'" ? line.slice(i + 1, end) : line.slice(i + 1, end).replaceAll("\\\n", "");
       inWord = true;
       i = end;
     } else if (c === "\\") {
-      word += next ?? "";
+      if (next !== "\n") word += next ?? ""; // a line continuation, also in the middle of a word
       inWord = true;
       i++;
     } else if (c === " " || c === "\t") endWord();
     else if (c === "#" && !inWord) {
       const len = line.slice(i).search(/[\r\n]/); // bash ends a comment at \n only; the text after a \r stays visible
       const to = len < 0 ? line.length : i + len;
-      cuts.push({ from: i, to, message: false });
+      cuts.push({ from: i, to, text: false });
       i = to - 1;
+    } else if (c === "<" && next === "<" && !inWord && cmd.length === 1 && cmd[0] === "cat") {
+      const doc = heredoc(CAT_TEE, line, i);
+      if (!doc) return line;
+      cuts.push({ from: doc.from, to: doc.to, text: true });
+      i = doc.end - 1;
     } else if ("`(){}".includes(c) || (c === "$" && (next === "'" || next === '"')) || (c === "<" && next === "<")) return line;
     else if (c === "[" && next === "[" && !inWord) return line;
     else if (c === ">") {
       endWord();
       const ok = TO_NULL.exec(line.slice(i, i + 40));
       if (ok) i += ok[0].length - 1;
-      else stored = false; // the output, with the message in it, may land in a file that runs
+      else inert = false; // the output, with the text in it, may land in a file that runs
     } else if (";&|\n".includes(c)) endCmd();
     else {
       word += c;
@@ -396,7 +449,7 @@ export function runnable(line: string): string {
   let out = "";
   let last = 0;
   for (const cut of cuts) {
-    if (cut.message && !stored) continue;
+    if (cut.text && !inert) continue;
     out += line.slice(last, cut.from);
     last = cut.to;
   }

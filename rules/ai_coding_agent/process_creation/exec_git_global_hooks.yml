@@ -19,4 +19,7 @@ detection:
     command_line_unquoted|re|i: '\bgit\b[^;&|\n]{0,200}\sconfig\b[^;&|\n]{0,300}\s--(?:global|system)\b'
   key:
     command_line_unquoted|contains: ['init.templatedir', 'core.hookspath']
-  condition: scope and key
+  # A line that only reads the key; any other word, quote or command keeps the rule on.
+  filter_read:
+    command_line|re|i: '^(?:\w{1,30}=\$\()?git(?: -C [\w./~-]{1,200})? config (?:--(?:global|system) --get(?:-all)?|--get(?:-all)? --(?:global|system)) (?:core\.hookspath|init\.templatedir)(?: 2>/dev/null)?\)?(?: \|\| true)?$'
+  condition: scope and key and not filter_read
