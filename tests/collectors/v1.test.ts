@@ -338,14 +338,20 @@ describe("parseFile", () => {
     expect(stats.unknown_types).toEqual(Object.fromEntries([["brand-new", 2], ["__proto__", 1], ["undefined", 1]]));
   });
 
+  test("a command that goes on in the background has no known outcome: its result only says that it started", async () => {
+    const { events } = await parse([use("a", "Bash", { command: "1" }), result("a", { toolUseResult: { backgroundTaskId: "b1" } }),
+      use("b", "Bash", { command: "2" }), result("b", { toolUseResult: { backgroundTaskId: "b2" } }, { is_error: true })]);
+    expect(events.map((e) => e.outcome)).toEqual(["unknown", "error"]);
+  });
+
   test("malformed lines are counted and the rest still parses", async () => {
     const { events, stats } = await parse(['{"type":"assistant"', "null", "[1]", "42", "", use("a", "Bash", { command: "ls" })]);
     expect(stats).toMatchObject({ lines: 5, malformed: 4 });
     expect(events[0]?.raw_ref.line).toBe(6);
   });
 
-  test("a missing file does not throw", async () => {
-    expect((await parseFile(join(dir, "gone.jsonl"))).events).toEqual([]);
+  test("a file that cannot be read throws, so the scan can count it", async () => {
+    await expect(parseFile(join(dir, "gone.jsonl"))).rejects.toThrow("ENOENT");
   });
 
   test("CRLF gives the same events as LF", async () => {

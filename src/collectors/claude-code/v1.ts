@@ -35,7 +35,11 @@ const MAX_HEREDOCS = 64; // beyond this a command stays whole: visible to rules,
 // The body may be empty, and a terminator followed by `)`, `;` or a space also ends it: ending early only leaves more
 // text visible, while ending late would swallow the commands in between.
 // `(?!\w)`: a tag that shrinks on backtracking would rescan an unterminated body once per character of the tag.
-const HEREDOC = /(?<!<)<<-?\s*(['"]?)(\w+)(?!\w)\1([^\n]*)\n(?:([\s\S]*?)\n)??[ \t]*\2(?=[\s);&|]|$)/g;
+const HEREDOC = /(?<!<)<<-?\s*(['"]?)(\w+)(?!\w)\1(?=[\s;&|<>()])([^\n]*)\n(?:([\s\S]*?)\n)??[ \t]*\2(?=[\s);&|]|$)/g;
+// A heredoc HEREDOC does not read, such as `<<EOF-1` or `<<\EOF`: where it ends is not known, so nothing after it is taken for a body.
+const ODD_HEREDOC = /(?<!<)<<(?!<)(?!-?\s*(['"]?)\w+(?!\w)\1(?:[\s;&|<>()]|$))/;
+// The shell runs this in a body whose tag has no quotes, before the reader gets it. `\\$(` and `` \\` `` are plain text.
+const SUBSTITUTION = /(?<!\\)(?:\\\\)*(?:\$\(|`)/;
 // Commands that only store their stdin. Any other reader (a shell, python, node, ssh, sudo, a script...) may run it.
 // Only the system cat/tee: `/tmp/x/cat` may be anything. `git commit -e` hands the message to an editor, which may be sh.
 const DATA_READER = /^(?:\/(?:usr\/)?bin\/)?(?:cat|tee)(?=[\s<>]|$)|^(?:git\s+(?:commit|tag)|gh\s+(?:pr|issue|release))\b(?!.*\s(?:-[a-zA-Z]*e|--edit))/;
@@ -62,7 +66,7 @@ function defined<T extends object>(o: T): T {
  * `git commit -m "$(cat <<E`. Every command enclosing the heredoc on its line must be a data reader.
  */
 function isData(before: string, after: string): boolean {
-  if (PIPED_ON.test(after) || /\\\s*$/.test(after)) return false; // `cat <<E \` continues the header: `| sh` may follow
+  if (ODD_HEREDOC.test(before) || PIPED_ON.test(after) || /\\\s*$/.test(after)) return false; // `cat <<E \` continues the header: `| sh` may follow
   // A `<<` in quotes or a comment is no heredoc, so the shell runs the lines below it. Counting quotes is crude, but
   // erring keeps the body in command_line, the safe side.
   if (/[#']/.test(before) || (before.replaceAll('"$(', "").replaceAll(')"', "").split('"').length - 1) % 2) return false;
@@ -80,13 +84,19 @@ function splitHeredocs(cmd: string): [string, string | undefined] {
   let line = ""; // the command so far, without stored bodies: what the shell runs before this heredoc
   let last = 0;
   for (const m of cmd.matchAll(HEREDOC)) {
-    const [whole, , tag, rest = "", body = ""] = m;
+    const [whole, quote, tag, rest = "", body = ""] = m;
     line += cmd.slice(last, m.index);
     last = m.index + whole.length;
-    if (isData(line, rest)) {
+    // The end is certain when the tag is alone on its line, no second heredoc shares the first line, and, for a tag without
+    // quotes, no line continuation can make or eat a tag line. If not, all from here on stays visible.
+    const end = whole.slice(whole.lastIndexOf("\n") + 1), next = cmd[last];
+    const certain = !rest.includes("<<") && (quote || !/\\\r?$/m.test(body)) &&
+      (end === tag || (whole.startsWith("<<-") && end.trimStart() === tag && !end.includes(" "))) && (next === undefined || next === "\n" || next === "\r");
+    if (certain && (quote || !SUBSTITUTION.test(body)) && isData(line, rest)) {
       if (body) bodies.push(body);
       line += `<<${tag}${rest}`;
     } else line += whole;
+    if (!certain) break;
   }
   line += cmd.slice(last);
   return [line, bodies.length ? bodies.join("\n") : undefined];
@@ -330,7 +340,7 @@ function spawnLinkFromParent(parentFile: string, agentId: string): string | unde
   return undefined;
 }
 
-type Result = { id: string; kind?: string; rejected: boolean; category?: string; isError: boolean; text?: string; spill?: string };
+type Result = { id: string; kind?: string; rejected: boolean; category?: string; isError: boolean; started: boolean; text?: string; spill?: string };
 
 /** Parses one transcript. Never throws. `id` is stable across runs and shared with set-aside copies; `raw_ref` names the
  * file actually read. */
@@ -401,7 +411,7 @@ export async function parseFile(path: string): Promise<ParsedFile & { sha256?: s
           if (str(t?.agentId)) spawnLinks.set(t.agentId, b.tool_use_id);
           results.push({
             id: b.tool_use_id, kind: str(o.toolDenialKind), rejected: o.permissionDecision?.decision === "reject",
-            category: str(o.permissionDecision?.classifierCategory), isError: !!b.is_error, text: textOf(b.content),
+            category: str(o.permissionDecision?.classifierCategory), isError: !!b.is_error, started: !!t?.backgroundTaskId, text: textOf(b.content),
             spill: t?.persistedOutputPath,
           });
         }
@@ -425,44 +435,38 @@ export async function parseFile(path: string): Promise<ParsedFile & { sha256?: s
   };
 
   const hash = createHash("sha256");
-  let read = false; // sha256 is returned only when the whole file was read
-  try {
-    let lineNo = 0;
-    for (const line of lines(path, hash)) {
-      lineNo++;
-      if (!line.trim()) continue;
-      stats.lines++;
-      const l = parseLine(line);
-      if (!l) {
-        stats.malformed++;
-        continue;
-      }
-      carry.ts = str(l.timestamp) ?? carry.ts;
-      firstTs ??= carry.ts;
-      carry.session_id = str(l.sessionId) ?? carry.session_id;
-      if (str(l.cwd)) {
-        carry.cwd = normalizeSlashes(l.cwd);
-        carry.project_path ??= carry.cwd;
-      }
-      carry.agent_version = str(l.version) ?? carry.agent_version;
-      carry.entrypoint = str(l.entrypoint) ?? carry.entrypoint;
-      carry.permission_mode = str(l.permissionMode) ?? carry.permission_mode;
-      try {
-        handle(l, lineNo, line);
-      } catch {
-        stats.malformed++; // e.g. nesting deep enough to overflow the stack: only this line is lost
-      }
+  let lineNo = 0;
+  for (const line of lines(path, hash)) {
+    lineNo++;
+    if (!line.trim()) continue;
+    stats.lines++;
+    const l = parseLine(line);
+    if (!l) {
+      stats.malformed++;
+      continue;
     }
-    read = true;
-  } catch {
-    stats.malformed++; // unreadable, or removed by Claude Code's cleanup mid-scan
+    carry.ts = str(l.timestamp) ?? carry.ts;
+    firstTs ??= carry.ts;
+    carry.session_id = str(l.sessionId) ?? carry.session_id;
+    if (str(l.cwd)) {
+      carry.cwd = normalizeSlashes(l.cwd);
+      carry.project_path ??= carry.cwd;
+    }
+    carry.agent_version = str(l.version) ?? carry.agent_version;
+    carry.entrypoint = str(l.entrypoint) ?? carry.entrypoint;
+    carry.permission_mode = str(l.permissionMode) ?? carry.permission_mode;
+    try {
+      handle(l, lineNo, line);
+    } catch {
+      stats.malformed++; // e.g. nesting deep enough to overflow the stack: only this line is lost
+    }
   }
 
   for (const r of results) {
     const ev = toolEvents.get(r.id);
     if (!ev) continue;
     const denied = !!r.kind || r.rejected;
-    ev.outcome = denied ? "blocked" : r.isError ? "error" : "success";
+    ev.outcome = denied ? "blocked" : r.isError ? "error" : r.started ? "unknown" : "success"; // in the background: only started
     if (r.kind) ev.denial_kind = r.kind;
     if (r.category) ev.denial_category = r.category;
     const response = readSpill(sessionDir, r.spill) ?? r.text;
@@ -491,7 +495,7 @@ export async function parseFile(path: string): Promise<ParsedFile & { sha256?: s
     if (parent) ev.parent_tool_use_id = parent;
   }
   stats.unknown_types = Object.fromEntries(unknown);
-  return { events, stats, sha256: read ? hash.digest("hex") : undefined };
+  return { events, stats, sha256: hash.digest("hex") };
 }
 
 function fileTime(path: string): string {

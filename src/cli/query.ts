@@ -4,6 +4,7 @@ import { mask } from "../normalize/mask.ts";
 import { term } from "../outputs/table.ts";
 import { defaultDbPath, openReadOnly } from "../store/index.ts";
 import type { Row } from "../store/sqlite.ts";
+import { requireIndex } from "./db.ts";
 import { oneOf, UsageError, type IO, type Registrar } from "./io.ts";
 
 const cell = (v: Row[string]): string | number | null =>
@@ -13,6 +14,7 @@ function runQuery(sql: string, format: string, dbPath: string, io: IO): number {
   const fmt = oneOf("format", format, ["table", "json"] as const);
   // prepare() compiles only the first statement, so a leading SELECT/WITH also stops `VACUUM INTO` (it writes a file).
   if (!/^\s*(?:select|with)\b/i.test(sql)) throw new UsageError("only a SELECT or WITH query is allowed");
+  requireIndex(dbPath);
   let rows: Record<string, string | number | null>[];
   try {
     const db = openReadOnly(dbPath);
@@ -22,7 +24,7 @@ function runQuery(sql: string, format: string, dbPath: string, io: IO): number {
       db.close();
     }
   } catch (e) {
-    throw new UsageError(`query failed: ${mask((e as Error).message)}`); // a missing index lands here too
+    throw new UsageError(`query failed: ${mask((e as Error).message)}`);
   }
   if (fmt === "json") return io.out(JSON.stringify(rows, null, 2) + "\n"), 0;
   const cols = [...new Set(rows.flatMap((r) => Object.keys(r)))];
@@ -34,7 +36,7 @@ function runQuery(sql: string, format: string, dbPath: string, io: IO): number {
 }
 
 export const registerQuery: Registrar = (program, run, io) => {
-  program.command("query <sql>").description("Run read-only SQL over the index (tables: events, sessions, findings, files_indexed, chain)")
+  program.command("query <sql>").description("Run read-only SQL on the index (tables: events, sessions, findings, files_indexed, chain)")
     .option("--format <format>", "table or json", "table")
     .option("--db <path>", "index database", defaultDbPath())
     .action((sql: string, f: { format: string; db: string }) => run(() => runQuery(sql, f.format, f.db, io)));

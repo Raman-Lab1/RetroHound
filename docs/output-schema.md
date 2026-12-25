@@ -18,20 +18,30 @@ type ScanReport = {
       top_projects: { project_path: string; blocked: number }[]; // the session's project, at most 5; "-" when none
     };
     subagent_events: number;                       // events that carry agent_id
-    files: { indexed: number; skipped: number; gone: number; failed: number };
+    files: { indexed: number; skipped: number; gone: number; failed: number;
+             first_error?: string };               // failed: transcripts that could not be read, so their sessions may be
+                                                   // missing here, and folders that could not be opened (one
+                                                   // each); first_error: why the first one failed, masked, one
+                                                   // line, absent when failed is 0 (added to 0.1, additive)
+    new?: { since: string; finding_ids: string[] }; // findings[].id that no earlier scan report of this index held, in
+                                                   // findings order, [] when none; since: when the last earlier scan
+                                                   // finished. Absent on an index's first scan and with --no-index (added
+                                                   // to 0.1, additive)
     suppressed?: number;                           // findings hidden by an ignore file; omitted when 0; still in the index
     lines?: { malformed: number; unknown_types: Record<string, number> }; // lines skipped in files parsed this run;
                                                    // unchanged files are not re-read, so a warm run reports 0
     archived_sessions: string[];                   // transcripts Claude Code deleted, still in the index (ADR 0008)
-    root: string;                                  // where transcripts were looked for, masked; --agent all: every
+    root: string;                                  // where transcripts were looked for, masked; all agents: every
                                                    // agent's default root, joined with ", "
     agents?: Record<string, { sessions: number; events: number; findings: number }>;
-                                                   // --agent all only: per-agent counts after --since/--project/--level
-                                                   // and the ignore file; absent for a single-agent scan. Each finding's
-                                                   // agent is also in its events[].agent
+                                                   // scans of all agents (the default) only: per-agent counts
+                                                   // after --since/--project/--level and the ignore file; absent
+                                                   // for a single-agent scan. Each finding's agent is also in its
+                                                   // events[].agent
   };
   rules: ReportRule[];                             // only rules that fired
   findings: Finding[];
+  groups: FindingGroup[];                          // the findings by agent action (added to 0.1, additive)
 };
 
 type ReportRule = {
@@ -44,8 +54,32 @@ type Finding = {
   id: string;            // sha256(rule_id + sorted event ids)
   rule_id: string; level: Level; ts: string; session_id: string;
   message: string;       // masked, one line
+  result: Result;        // what happened, over all its events (added to 0.1, additive)
   events: AgentEvent[];  // events[0] is the primary event, the rest are related events of a correlation
 };
+
+// One agent action and every rule that fired on it. A finding's action is its latest event by time (the step that
+// completed it), so a correlation groups with the other findings on its last step. Highest level first, then newest.
+type FindingGroup = {
+  id: string;            // the action's event id; the finding's id when it has no events
+  level: Level;          // the highest of its findings
+  rule_ids: string[];    // distinct, highest level first
+  outcomes: { success?: number; error?: number; blocked?: number; unknown?: number };  // one count per event in event_ids
+  first_ts: string;      // the first event's time
+  last_ts: string;       // the action's time
+  session_id: string;    // the action's session
+  agent_id?: string;     // set = a sub-agent did the action; absent = the main conversation
+  event_ids: string[];   // every distinct event of its findings, in time order; the last is the action; [] without events
+  finding_ids: string[]; // findings[].id, oldest first; every finding is in exactly one group
+  result: Result;        // the same, from `outcomes` (added to 0.1, additive)
+};
+
+type Result = "ran"      // every step went through
+  | "failed"             // every step ended in an error
+  | "blocked"            // every step was stopped before it ran
+  | "partly blocked"     // some steps were blocked; at least one was not, or has no known result
+  | "partly failed"      // some steps went through, others failed
+  | "unknown";           // a step was interrupted or has no recorded result, so it may have run; always so for `preflight`
 
 type AgentEvent = {
   id: string; schema_version: "0.1"; agent: "claude_code" | "codex" | "antigravity" | "gemini_cli" | "cursor"; agent_version?: string;
@@ -72,8 +106,26 @@ type AgentEvent = {
 - The match-only fields `content`, `tool_input`, `tool_response` and `text` never appear (ADR 0006), even if a caller
   left them on an event object.
 - Event list fields (`secret_kinds`, `result_secret_kinds`, `secret_fps`) are absent, not `[]`, when empty. Document
-  lists (`scan.archived_sessions`, `rules`, `findings`) are always present and can be `[]`.
+  lists (`scan.archived_sessions`, `rules`, `findings`, `groups`) are always present and can be `[]`.
 - The scan makes no network calls.
+
+An interrupted step counts as `unknown` in `result` and `groups[].outcomes`, because part of it may have run: a `blocked`
+event keeps that word there only when its `denial_kind` is `permission-rule`, `automode-blocked`, `user-rejected`, `declined`
+or `deny`, or absent. `events[].outcome` and `scan.blocked` still say `blocked` for it.
+
+## Known limit of `groups`
+
+For an unordered correlation rule (`type: temporal`) the latest event may not be the harmful one: a blocked call can come
+after the send that succeeded. Two findings that end on the same later event then share a group. Nothing is hidden: the
+group lists all its rules, events and outcomes. Read `outcomes` for the whole group, never as the result of its last event.
+
+## Known limits of `scan.new`
+
+- A finding counts as reported once the CLI has written out a report that holds it, with the same time, command, path
+  and tool. Findings left out by a filter or the ignore file stay new until a report shows them.
+- The first scan after upgrading an older index is a first scan: `scan.new` is absent.
+- Rules that count events (`event_count`) give one finding per session, so a second burst in a session that already has
+  one is not a new finding.
 
 ## Stability
 
@@ -121,7 +173,7 @@ Known limits:
   Use the output for local viewers and CI artifacts. SARIF for repo files (`preflight`) is not built yet: `preflight`
   outputs only `table` and `json`.
 - `originalUriBaseIds` is omitted on purpose: it would publish the home directory. The encoded project directory still
-  contains the user name, and SARIF has no `--anonymize` step yet (`wrapped` and `incident` do).
+  contains the user name, and SARIF has no `--anonymize` step yet (`incident` has one, and `wrapped` hides names by default).
 - `primaryLocationLineHash` uses the CodeQL-like `<hex>:1` shape in case GitHub checks it; not verified.
 - A finding whose rule is missing from `rules[]` gets a stub rule so `ruleIndex` always resolves.
 - No limit handling (GitHub keeps the top 5,000 results by severity, 10 MB gzipped).

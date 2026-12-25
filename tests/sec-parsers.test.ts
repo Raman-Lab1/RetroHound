@@ -67,12 +67,11 @@ describe("a deeply nested line loses only itself", () => {
 test("a .zst rollout is decompressed with an output cap", async () => {
   const path = put("codex/rollout-z-11111111-1111-4111-8111-111111111111.jsonl.zst", ["x"]);
   let cap: number | undefined;
-  const r = await parseFileWith(path, (_b, opts) => {
+  await expect(parseFileWith(path, (_b, opts) => {
     cap = opts?.maxOutputLength;
     throw new RangeError("Cannot create a Buffer larger than the cap");
-  });
+  })).rejects.toThrow("larger than the cap"); // the scan counts it as failed
   expect(cap).toBe(MAX_ZSTD_BYTES);
-  expect(r.stats.malformed).toBe(1);
 });
 
 describe("heredoc readers that may not be cat", () => {

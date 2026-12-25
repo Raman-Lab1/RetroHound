@@ -1,19 +1,21 @@
 // The footprint's data (src/footprint/types.ts): aggregates over the whole index, read-only and index-only like the
 // incident pack, so archived sessions count (ADR 0008). Columns are named, never `*`; counting is SQL GROUP BY, so no
-// event list is loaded into JS. Every list is sorted and capped, and every string is masked again on the way out (0007).
+// event list is loaded into JS, except in batches to group findings: SQL's json_extract per event is far slower.
+// Every list is sorted and capped, and every string is masked again on the way out (0007).
 import type { Rule } from "../engine/load.ts";
 import { fpKinds, mask } from "../normalize/mask.ts";
-import { LEVELS, type Level } from "../normalize/types.ts";
+import { LEVELS, type AgentEvent, type Level } from "../normalize/types.ts";
+import { ACTION_READ, actionOf, groupFindings } from "../outputs/group.ts";
 import { GENESIS } from "../store/chain.ts";
 import type { Db, SqlValue } from "../store/sqlite.ts";
 import { TOOL_VERSION } from "../version.ts";
 import { snapshotDiff } from "./snapshot.ts";
 import type {
-  AgentNode, ConfigFootprint, ConfigItem, ConfigRead, FindingRow, Footprint, ProjectNode, SecretReach, Seen, SessionNode, SubAgentNode,
+  AgentNode, ConfigFootprint, ConfigItem, ConfigRead, FindingGroupRow, FindingRow, Footprint, ProjectNode, SecretReach, Seen, SessionNode, SubAgentNode,
 } from "./types.ts";
 
 const SESSION_CAP = 200; // sessions listed in the agent tree, across all projects
-const FINDING_CAP = 500; // finding rows
+const FINDING_CAP = 500; // finding rows, and finding group rows
 const DOMAIN_CAP = 100; // domains
 const SECRET_CAP = 200; // secret fingerprints
 const TOOL_CAP = 100; // rows in each of the three tool lists
@@ -182,10 +184,30 @@ export function collectFootprint(db: Db, opts: { rules: Rule[]; retentionDays?: 
 
   // Findings, highest level first, then newest. agent_id is the primary event's (events[0]).
   const loaded = new Map(opts.rules.map((r) => [r.id, r.name ?? r.title]));
-  const [findings, omittedFindings] = top(all<FindingRow & { id: string }>(`SELECT f.id, f.level, f.rule_id AS rule, f.ts,
+  const nameOf = (id: string) => loaded.get(id) ?? id;
+  const rows = all<FindingRow & { id: string }>(`SELECT f.id, f.level, f.rule_id AS rule, f.ts,
       f.session_id, COALESCE(s.project_path, '-') AS project, json_extract(f.events, '$[0].agent_id') AS agent_id, f.message
-    FROM findings f LEFT JOIN sessions s ON s.session_id = f.session_id`), FINDING_CAP,
-  (a, b) => rank(b.level) - rank(a.level) || asc(b.ts, a.ts) || asc(a.id, b.id));
+    FROM findings f LEFT JOIN sessions s ON s.session_id = f.session_id`);
+  const [findings, omittedFindings] = top(rows, FINDING_CAP,
+    (a, b) => rank(b.level) - rank(a.level) || asc(b.ts, a.ts) || asc(a.id, b.id));
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const eventsOf = new Map<string, AgentEvent[]>();
+  for (let last = "", batch: { id: string; events: string }[]; ; last = batch.at(-1)!.id) {
+    batch = all("SELECT id, events FROM findings WHERE id > ? ORDER BY id LIMIT 500", last);
+    if (!batch.length) break;
+    for (const r of batch) eventsOf.set(r.id, (JSON.parse(r.events) as AgentEvent[]).map(({ id, ts, seq, session_id, agent_id, outcome, denial_kind }) =>
+      ({ id, ts, seq, session_id, agent_id, outcome, denial_kind }) as AgentEvent));
+  }
+  const [groups, omittedGroups] = top(groupFindings(rows.map((r) => ({ ...r, rule_id: r.rule, events: eventsOf.get(r.id) ?? [] }))), FINDING_CAP);
+  // The command of the rows shown only, from the events table: the batches above stay small however long commands are.
+  // `<>`, not length(): that stops at a NUL.
+  const actions = new Map(all<{ id: string; command_line: string | null; clipped: number | null }>(`SELECT id, substr(a, 1, ${ACTION_READ}) AS command_line, substr(a, 1, ${ACTION_READ}) <> a AS clipped
+    FROM (SELECT id, COALESCE(command_line, url, target_path) AS a FROM events WHERE id ${IN})`, JSON.stringify(groups.map((g) => g.id))).map((e) => [e.id, actionOf(e, 200, Boolean(e.clipped))]));
+  const groupRow = ({ id, rule_ids, event_ids, finding_ids, ...g }: (typeof groups)[number]): FindingGroupRow => {
+    const titles = new Map(finding_ids.map((f) => [byId.get(f)!.rule, byId.get(f)!.message]));
+    return { ...g, rules: rule_ids.map(nameOf), findings: finding_ids.length, steps: event_ids.length, project: project.get(g.session_id) ?? "-", action: actions.get(id),
+      message: [...new Set(rule_ids.map((r) => titles.get(r)!))].join(" · ") };
+  };
   const byLevel = Object.fromEntries(LEVELS.map((l) => [l, 0])) as Record<Level, number>;
   for (const r of all<{ level: Level; n: number }>("SELECT level, COUNT(*) AS n FROM findings GROUP BY level")) byLevel[r.level] = r.n;
 
@@ -249,11 +271,12 @@ export function collectFootprint(db: Db, opts: { rules: Rule[]; retentionDays?: 
       categories: count(`SELECT denial_category AS name, COUNT(*) AS count FROM events WHERE outcome = 'blocked'
         AND denial_category IS NOT NULL GROUP BY name ORDER BY count DESC, name`),
     },
-    findings: findings.map(({ id, ...f }) => ({ ...f, rule: loaded.get(f.rule) ?? f.rule })),
+    findings: findings.map(({ id, ...f }) => ({ ...f, rule: nameOf(f.rule) })),
+    finding_groups: groups.map(groupRow),
     ...(configured ? { configured } : {}),
     ...(changes ? { config_changes: changes } : {}),
     omitted: {
-      sessions: omittedSessions, findings: omittedFindings, domains: omittedDomains, secrets: omittedSecrets,
+      sessions: omittedSessions, findings: omittedFindings, finding_groups: omittedGroups, domains: omittedDomains, secrets: omittedSecrets,
       tools: cutMcp + cutHooks + cutAttr + cutConfig + cutChanges, // configured-versus-used and config-change rows count as tools
     },
   };

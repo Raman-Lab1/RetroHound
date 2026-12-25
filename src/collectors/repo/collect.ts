@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { parse } from "yaml";
 import { isInside } from "../../normalize/paths.ts";
 import type { Category, RawEvent } from "../../normalize/types.ts";
-import { openCommands } from "./open-commands.ts";
+import { openCommands, parseJsonc } from "./open-commands.ts";
 
 export const MAX_FILE_BYTES = 1_048_576;
 export const MAX_PACKAGES = 500; // workspace package.json files per repo
@@ -87,7 +87,7 @@ function workspaceGlobs(root: string): string[] {
  * Codex's Windows-only override (`commandWindows`) is listed as well, on every OS, like a VS Code task's OS overrides. */
 export function hookCommands(text: string): [string, string][] {
   try {
-    const hooks = (JSON.parse(text) as { hooks?: Record<string, unknown> }).hooks ?? {};
+    const hooks = (parseJsonc(text) as { hooks?: Record<string, unknown> }).hooks ?? {};
     return Object.entries(hooks).flatMap(([name, groups]) =>
       (Array.isArray(groups) ? groups : []).flatMap((g: { hooks?: { command?: unknown; commandWindows?: unknown; command_windows?: unknown; args?: unknown }[] }) =>
         (g?.hooks ?? []).flatMap((h) => {
@@ -128,7 +128,9 @@ export function collectRepo(dir: string, now = new Date()): Collected {
     } catch {
       return skip(rel, "unreadable");
     }
-    out.scanned++;
+    // the rules still search its text below, but no server, hook or command can be listed from it
+    if (rel.endsWith(".json") && text.trim() && parseJsonc(text) === undefined) skip(rel, "not valid JSON, so its servers, hooks and commands could not be checked");
+    else out.scanned++;
     const abs = fwd(full);
     const n = out.events.length;
     out.events.push({ ...event(rel, abs, category, n, ts), content: text, ...(category === "file_event" ? { tool_name: "Write" } : {}) });

@@ -11,6 +11,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, win32 } from "node:path";
 import type { Agent } from "./agents.ts";
 import type { Mode } from "./run.ts";
+import { inNpxCache } from "../version.ts";
 
 export type Scope = "user" | "project" | "local";
 /** The settings scopes an agent has: only Claude Code has a `local` file. */
@@ -337,22 +338,25 @@ function change(o: InstallOpts, build: (orig: Json) => Json, countOurs: number):
   throw new Error(`${path} keeps changing; giving up without writing`);
 }
 
-/** npx runs packages from its cache (`<npm cache>/_npx/<hash>/...`), which `npm cache clean` deletes: the hook would break. */
-export const inNpxCache = (entry: string): boolean => /(^|[\\/])_npx([\\/]|$)/.test(entry);
+/** What to do about a refused path. Windows has no `chmod`: there the check is only about where the files are. */
+const unsafePathFix = (platform: NodeJS.Platform): string => platform === "win32"
+  ? "  - move what is listed under your user profile or Program Files, outside the temp directory: `npm install -g retrohound` normally installs under your user profile, and Node's installer uses Program Files; then run `retrohound hook install` again. Move an extra rules folder the same way;\n"
+  : "  - fix each path listed: `chmod go-w <path>` for a group- or world-writable one you own; a path owned by another user or in the temp directory needs moving;\n" +
+    "  - or run RetroHound with a node or bun and from an install that only you or root can write (for example under your home directory);\n";
 
 export function install(o: InstallOpts): Outcome {
   if (inNpxCache(o.entry)) throw new InstallUsageError(`refusing to install: RetroHound is running from the npx cache (${o.entry}), which npm deletes when it cleans its cache, and the hook would then fail on every tool call. Nothing was written. Install the package first (\`npm install -g retrohound\`, or \`npm install --save-dev retrohound\` in the project), then run \`retrohound hook install\` (or \`npx retrohound hook install\` inside that project).`);
   const h = handlerFor(o);
   const bad = checkPaths(o.command, o.entry, o.safety, [...(o.rulesDir ? [o.rulesDir] : []), ...(o.extraRules ?? [])]);
-  if (bad.length && !o.allowUnsafePath) throw new UnsafePathError(
-    `refusing to install: the hook would run ${o.command} ${o.entry} on every tool call, and these paths may be modifiable by others:\n${bad.map((x) => `  ${x.path}: ${x.reason}\n`).join("")}` +
+  const refusal = () => `refusing to install: the hook would run ${o.command} ${o.entry} on every tool call, and these paths may be modifiable by others:\n${bad.map((x) => `  ${x.path}: ${x.reason}\n`).join("")}` +
     "Nothing was written. Options:\n" +
-    "  - fix each path listed: `chmod go-w <path>` for a group- or world-writable one you own; a path owned by another user or in the temp directory needs moving;\n" +
-    "  - or run RetroHound with a node or bun and from an install that only you or root can write (for example under your home directory);\n" +
-    `  - or pass ${UNSAFE_FLAG} to install anyway: \`hook status\` keeps warning about these paths.`);
+    unsafePathFix(o.safety?.platform ?? process.platform) +
+    `  - or pass ${UNSAFE_FLAG} to install anyway: \`hook status\` keeps warning about these paths.`;
+  if (bad.length && !o.allowUnsafePath && !o.dryRun) throw new UnsafePathError(refusal());
   const root = rootOf(o.agent);
   const out = change(o, (orig) => withInstalled(orig, h, root), oursIn(readSettings(o.path, root).obj, root).length);
-  if (bad.length) out.warnings.push(`${UNSAFE_FLAG}: installed despite unsafe paths (${describe(bad)}); \`hook status\` keeps reporting this`);
+  if (bad.length) out.warnings.push(!o.allowUnsafePath ? `without --dry-run this stops here: ${refusal()}`
+    : `${UNSAFE_FLAG}: ${o.dryRun ? "this would install" : "installed"} despite unsafe paths (${describe(bad)}); \`hook status\` keeps reporting this`);
   if (o.failClosed) out.warnings.push("--fail-closed: if retrohound is missing or crashes, Claude Code BLOCKS every tool call until you run `retrohound hook uninstall`");
   return out;
 }

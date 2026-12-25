@@ -31,7 +31,7 @@ calls that were blocked and then retried. It runs offline and makes no network c
 each tool call before it runs and asks you first when one looks dangerous.
 
 <p align="center">
-  <img src="docs/assets/demo.gif" alt="retrohound scan lists findings by severity, retrohound show prints the session timeline, and the hook denies a curl | sh before it runs" width="100%">
+  <img src="docs/assets/demo.gif" alt="retrohound scan lists the high findings and what happened to each, retrohound show prints the flagged steps, and the hook denies a git push --force before it runs" width="100%">
 </p>
 <p align="center"><sub>Recorded on a synthetic history (<code>scripts/demo-history.ts</code>, <code>docs/demo/demo.tape</code>), not a real one.</sub></p>
 
@@ -40,24 +40,37 @@ each tool call before it runs and asks you first when one looks dangerous.
 Needs Node.js 22.13 or later (22.15 to read Codex's compressed older logs).
 
 ```sh
-npx retrohound scan               # try it
+npx retrohound scan               # try it: reads Claude Code, Codex CLI and Antigravity CLI
 npm install -g retrohound         # keep it
 ```
 
-Each row of the result is one rule: its level, how many times it fired, its name, and a plain title. Start with the
-high rows, then dig in:
+Each entry says what was found, whether it ran, failed or was blocked, where, and which rule found it. From the second
+scan on, findings you have not seen before are marked `NEW`:
+
+```text
+  HIGH        4x  Secret file read followed by network egress  [1 NEW]
+                  What happened: 3 ran, 1 failed (3 of 4 by sub-agents)
+                  In session 000017a9, 2026-10-07, /Users/user1/Desktop/proj18
+                  Rule: secrets_read_then_egress
+```
+
+The scan ends with a short result and the next commands to copy. Start with the high entries, then dig in:
 
 ```sh
-retrohound show 7f3c --findings 3       # the flagged steps of a session, three lines of context each
-retrohound rules show <rule>            # what a rule looks for and what sets it off by mistake
+retrohound show <session> --findings 3  # the flagged steps of a session, three steps of context each
+retrohound rules show <rule>            # what a finding means, and harmless causes
 ```
+
+If `rules show` lists your case under harmless causes, you can [ignore it](#your-own-rules-and-ignores). If the scan
+lists a secret under "Rotate these secrets", create a new key and revoke the old one.
 
 `scan` keeps a masked index in `~/.retrohound/index.db` and writes `~/.retrohound/index.footprint.html`, an offline
 page with everything the index knows about the agents on this machine. Add `--no-index` to write nothing.
+On Windows `~` is your user folder, `C:\Users\<you>`.
 
 ## What it catches
 
-**113 rules** (Sigma v2.1 on an `ai_coding_agent` logsource), tagged with MITRE ATT&CK and the
+**92 detection rules** (Sigma v2.1 on an `ai_coding_agent` logsource), tagged with MITRE ATT&CK and the
 [OWASP Top 10 for Agentic Applications](docs/owasp-asi.md).
 
 | Area | Examples |
@@ -79,7 +92,7 @@ retrohound rules test      # run every rule's positive and negative tests
 
 ## Live hook
 
-The hook runs the 31 high-precision `enforce` rules on each Claude Code tool call before it runs. When a
+The hook runs the 32 high-precision `enforce` rules on each Claude Code tool call before it runs. When a
 call matches, you see why:
 
 ```text
@@ -124,13 +137,13 @@ retrohound hook uninstall
 | Command | What it does |
 |---|---|
 | `retrohound scan --since 7d --level high` | recent high and critical findings only |
-| `retrohound scan --agent codex` | another agent (`antigravity`, or `all`) |
-| `retrohound show <session>` | one session as a timeline (a session id prefix from the scan) |
+| `retrohound scan --agent codex` | one agent only (`claude_code`, `codex` or `antigravity`); without it `scan` reads all three |
+| `retrohound show <session>` | everything the agent did in one session (the scan prints the ids; the first characters are enough) |
 | `retrohound show <session> --findings --level high` | the high findings: full masked command, keys to rotate |
 | `retrohound incident <session>` | a folder to hand over: `incident.json`, `index.html`, `manifest.json` |
 | `retrohound preflight <dir>` | check a cloned repo's hooks, MCP config, CLAUDE.md, skills and npm scripts before you open it |
 | `retrohound git-secrets` | secrets an agent saw that were then committed to the project's git history |
-| `retrohound wrapped --anonymize` | a shareable summary page, or `--out card.svg` for an image |
+| `retrohound wrapped` | a summary page to share, or `--out card.svg` for an image; names and commands are hidden unless you add `--show-details` |
 
 `preflight` reads the repo's agent config (`.claude/`, `.mcp.json`, `.gemini/`, `.cursor/mcp.json`, `.codex/`,
 `.vscode/`), CLAUDE.md and AGENTS.md up to four folders deep, Copilot instruction files, skills, `.envrc`, husky hooks,
@@ -145,7 +158,7 @@ retrohound scan --format json          # schema retrohound.scan/0.1
 retrohound scan --format sarif         # SARIF 2.1.0, URIs relative to the transcript root
 retrohound scan --format ndjson-ecs    # one line per finding; also ndjson-ocsf
 retrohound scan --format attack-layer  # MITRE ATT&CK Navigator layer
-retrohound scan --no-index --fail-on high   # exit 1 on a high or critical finding, for CI
+retrohound scan --no-index --fail-on high   # for CI: exit 1 on a high or critical finding, 3 if transcripts could not be read
 ```
 
 - **Field mappings:** [docs/output-schema.md](docs/output-schema.md).
@@ -197,8 +210,8 @@ secrets longer too.
 ## Limits
 
 - It reads history. The live hook is optional, decides only on `enforce` rules, and fails open.
-- Gemini CLI, Cursor and Copilot CLI are not parsed yet. Codex and Antigravity do not record their own approval
-  prompts, so a command you denied there leaves no trace.
+- Gemini CLI, Cursor and Copilot CLI are not parsed yet. Antigravity does not record its own approval prompts, so a
+  command you denied there leaves no trace. Codex records a declined command (seen with 0.180), but not who declined it.
 - No sandboxing, MCP server scanning, fleet console or auto-remediation.
 - On a synthetic 1,000-session history a warm scan takes about 0.14 s and a cold one about 6 s ([docs/perf.md](docs/perf.md)).
 

@@ -61,13 +61,7 @@ export async function parseFile(path: string): Promise<ParsedFile & { sha256?: s
   const events: RawEvent[] = [];
   const unknown = new Map<string, number>(); // a Map: names come from the transcript
   const stats: ParsedFile["stats"] = { lines: 0, malformed: 0, unknown_types: {} };
-  let bytes: Buffer;
-  try {
-    bytes = readFileSync(path);
-  } catch {
-    stats.malformed++; // unreadable or removed mid-scan
-    return { events, stats };
-  }
+  const bytes = readFileSync(path);
   const count = (k: string) => unknown.set(k, (unknown.get(k) ?? 0) + 1);
   let pending: RawEvent[] = []; // calls awaiting their GENERIC result, in order
 

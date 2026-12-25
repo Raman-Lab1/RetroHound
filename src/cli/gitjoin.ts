@@ -1,13 +1,13 @@
 // `retrohound git-secrets`: secrets an agent saw that are also in a project's local history. Exit 1 when any is.
-import { existsSync } from "node:fs";
 import { joinSecrets } from "../gitjoin.ts";
 import { mask } from "../normalize/mask.ts";
 import { defaultDbPath } from "../store/index.ts";
+import { requireIndex } from "./db.ts";
 import { oneOf, UsageError, type IO, type Registrar } from "./io.ts";
 
 async function gitSecrets(f: { project?: string; db: string; format: string }, io: IO): Promise<number> {
   const fmt = oneOf("format", f.format, ["table", "json"] as const);
-  if (!existsSync(f.db)) throw new UsageError(`no index at ${f.db}, run \`retrohound scan\` first`);
+  requireIndex(f.db);
   const r = await joinSecrets(f.db, f.project);
   // fingerprints, kinds, short shas and dates carry no secret; paths and file names are masked like everywhere else
   const hits = r.hits.map((h) => ({ ...h, project: mask(h.project), file: mask(h.file) }));
@@ -23,7 +23,7 @@ async function gitSecrets(f: { project?: string; db: string; format: string }, i
 }
 
 export const registerGitSecrets: Registrar = (program, run, io) => {
-  program.command("git-secrets").description("Find secrets an agent saw that were committed to the project's local history")
+  program.command("git-secrets").description("Find secrets the agent saw that were then committed to git; exits 1 when there are any")
     .option("--project <substr>", "only sessions whose project path contains this")
     .option("--db <path>", "index database", defaultDbPath())
     .option("--format <format>", "table or json", "table")

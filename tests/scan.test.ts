@@ -102,8 +102,8 @@ describe("runScan", () => {
     expect((await runScan({ ...opts, noIndex: true })).scan.blocked_breakdown).toEqual(want);
     expect(toTable(indexed, { color: false })).toContain([
       "    by kind: permission-rule 2 (1 sub-agent) · automode-blocked 1 · user-rejected 1",
-      "    by category: credential_materialization 1",
-      "    by attribution: skill:deploy 1",
+      "    reason given: credential_materialization 1",
+      "    while using: skill:deploy 1",
       "    top projects: /home/x/acme 4\n",
     ].join("\n"));
     expect("blocked_breakdown" in (await runScan({ ...opts, project: "elsewhere" })).scan).toBe(false);
@@ -181,7 +181,7 @@ describe("runScan", () => {
     // The v4 shape, its last run under RULE(9): the state a scan of another root left behind before this fix.
     const db = open(opts.dbPath!);
     db.exec(`UPDATE rule_runs SET rule_set_hash = (SELECT rule_set_hash FROM rule_runs ORDER BY id LIMIT 1);
-      ALTER TABLE rule_runs DROP COLUMN scope; PRAGMA user_version = 4`);
+      ALTER TABLE rule_runs DROP COLUMN scope; DROP TABLE reported_findings; DROP TABLE scan_reports; DROP TABLE unchecked_scopes; DROP TABLE step_hits; PRAGMA user_version = 4`);
     db.close();
     writeFileSync(join(dir, "rules", "r.yml"), HIT + RULE(9));
     expect((await runScan(opts)).findings).toEqual([]);
@@ -272,8 +272,9 @@ describe("runScan", () => {
     expect((await runScan(opts)).scan.lines).toEqual({ malformed: 0, unknown_types: {} });
   });
 
-  test("a missing rules dir or transcript root is an empty scan, not an error", async () => {
-    const r = await runScan({ ...opts, rulesDir: join(dir, "nope"), root: join(dir, "nowhere") });
+  test("a missing transcript root is an empty scan; a missing rules dir is an error", async () => {
+    await expect(runScan({ ...opts, rulesDir: join(dir, "nope") })).rejects.toThrow("not a directory");
+    const r = await runScan({ ...opts, root: join(dir, "nowhere") });
     expect(r.findings).toEqual([]);
     expect(r.scan.sessions).toBe(0);
   });
@@ -315,7 +316,7 @@ describe("runScan --agent all", () => {
     });
     expect(r.scan).toMatchObject({ sessions: 3, events: 12, subagent_events: 2, files: { indexed: 5, skipped: 0, gone: 0, failed: 0 } });
     expect(new Set(r.findings.map((f) => f.events[0]!.agent))).toEqual(new Set(["claude_code", "codex", "antigravity"]));
-    expect(toTable(r, { color: false })).toContain("codex        1 sessions · 3 events · 1 findings");
+    expect(toTable(r, { color: false })).toContain("codex        1 session · 3 events · 1 finding");
     expect((await runScan(all)).scan.files).toEqual({ indexed: 0, skipped: 5, gone: 0, failed: 0 });
   });
 

@@ -10,8 +10,9 @@ import { defaultZstd, firstLine, readRollout, type Zstd } from "./read.ts";
 type Line = Record<string, any>;
 type Call = { o: Line; lineNo: number; ts: string; turn?: string; name: string; input?: string; ev?: RawEvent };
 const RUNNING = /^Script running with cell ID (\S+)/; // an exec cell that yielded before finishing
-const IGNORED = new Set("response_item event_msg token_usage_record world_state inter_agent_communication_metadata turn_context".split(" "));
+const IGNORED = new Set("response_item event_msg token_usage_record world_state inter_agent_communication_metadata turn_context compacted".split(" "));
 const LEGACY_SHELL = new Set(["shell", "exec_command", "shell_command", "container.exec"]);
+const LEGACY_MESSAGE: Record<string, string> = { user_message: "UserMessage", agent_message: "AgentMessage" }; // no items in these files
 const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
 const UUID = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl(?:\.zst)?$/i;
 
@@ -47,8 +48,8 @@ export function groupKey(path: string, zstd: Zstd | null = defaultZstd): string 
   return key;
 }
 
-/** Parses one rollout. Never throws for bad content; throws only when a .zst cannot be read on this runtime (the scan
- * reports that as a failed file with the message). */
+/** Parses one rollout. Never throws for a bad line; throws when the file cannot be read, a corrupt or oversized .zst
+ * included (the scan reports that as a failed file with the message). */
 export async function parseFileWith(path: string, zstd: Zstd | null): Promise<ParsedFile & { sha256?: string }> {
   const file = normalizeSlashes(path);
   // ids must not change when Codex compresses the file (R2) or `codex archive` moves it to archived_sessions/
@@ -56,14 +57,7 @@ export async function parseFileWith(path: string, zstd: Zstd | null): Promise<Pa
   const stats: ParsedFile["stats"] = { lines: 0, malformed: 0, unknown_types: {} };
   const events: RawEvent[] = [];
   const unknown = new Map<string, number>();
-  let rollout: ReturnType<typeof readRollout>;
-  try {
-    rollout = readRollout(path, zstd);
-  } catch (e) {
-    if (path.endsWith(".zst") && !zstd) throw e;
-    stats.malformed++; // unreadable or a corrupt archive
-    return { events, stats };
-  }
+  const rollout = readRollout(path, zstd);
 
   const st = { session: UUID.exec(file)?.[1] ?? "", agent: undefined as string | undefined, version: undefined as string | undefined,
     cwd: undefined as string | undefined, ts: "", start: 0, guardian: false, legacy: false, sub: false, parentTurn: undefined as string | undefined,
@@ -146,8 +140,10 @@ export async function parseFileWith(path: string, zstd: Zstd | null): Promise<Pa
     project ??= st.cwd;
     if (o.type === "turn_context" || p.type === "task_started") st.turn = str(p.turn_id) ?? st.turn;
     if (st.guardian) return o.type === "event_msg" ? guardian(o, lineNo, p) : undefined;
-    if (o.type === "event_msg" && p.type === "item_completed" && p.item) {
-      const fields = mapItem(p.item, st.sub, st.cwd);
+    const message = st.legacy && o.type === "event_msg" ? LEGACY_MESSAGE[p.type] : undefined;
+    const item = message ? { type: message, content: p.message } : o.type === "event_msg" && p.type === "item_completed" ? p.item : undefined;
+    if (item) {
+      const fields = mapItem(item, st.sub, st.cwd);
       for (const [n, f] of (Array.isArray(fields) ? fields : fields ? [fields] : []).entries()) emit(o, lineNo, n, f);
     } else if (o.type === "event_msg" && p.type === "turn_aborted") {
       abort(str(p.turn_id), str(p.reason) ?? "interrupted");

@@ -2,7 +2,7 @@
 // here, once. The returned closures run per event, so they use string methods where they can and lowercase a field
 // at most once per event, however many rules read it.
 import { isInside } from "../normalize/paths.ts";
-import { codeOf, downloadExecuted, localVariableRequest, resetDerived, unquotedOf } from "./derived.ts";
+import { codeOf, codeUnquotedOf, downloadExecuted, localVariableRequest, resetDerived, unquotedOf } from "./derived.ts";
 import { firstSeen } from "./first-seen.ts";
 import { instructionNamed } from "./provenance.ts";
 import type { RawEvent } from "../normalize/types.ts";
@@ -31,7 +31,7 @@ const FIELD_TABLE = {
 
 // Fields the engine computes, so they work on raw parser events and DB rows alike. They are not in the contract.
 // The booleans take only true or false; the STRINGS, all read from command_line, take every string modifier.
-const STRINGS = new Map([["command_line_unquoted", unquotedOf], ["command_line_code", codeOf]]);
+const STRINGS = new Map([["command_line_unquoted", unquotedOf], ["command_line_code", codeOf], ["command_line_code_unquoted", codeUnquotedOf]]);
 const BOOLEANS = new Map<string, { reads: string[]; test: (ev: Row) => boolean }>([
   ["target_outside_project", { reads: ["target_path", "project_path"], test: (ev) => outsideProject(ev) }],
   ["local_variable_request", { reads: ["command_line"], test: (ev) => typeof ev.command_line === "string" && localVariableRequest(ev.command_line) }],

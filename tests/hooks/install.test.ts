@@ -7,7 +7,8 @@ import { join } from "node:path";
 import { Command } from "commander";
 import { registerHook } from "../../src/cli/hook.ts";
 import type { IO } from "../../src/cli/io.ts";
-import { checkPaths, handlerFor, inNpxCache, install, InstallUsageError, isOurs, realSafetyEnv, settingsPath, status, uninstall, type InstallOpts, type SafetyEnv } from "../../src/hooks/install.ts";
+import { inNpxCache } from "../../src/version.ts";
+import { checkPaths, handlerFor, install, InstallUsageError, isOurs, realSafetyEnv, settingsPath, status, uninstall, type InstallOpts, type SafetyEnv } from "../../src/hooks/install.ts";
 import { UsageError } from "../../src/cli/io.ts";
 
 setDefaultTimeout(60_000);
@@ -82,6 +83,15 @@ describe("install", () => {
     const r = install(opts(p, { failClosed: true }));
     expect(read(p).hooks.PreToolUse[0].hooks[0].onFailure).toBe("block");
     expect(r.warnings.join()).toContain("BLOCKS");
+  });
+  test("a dry run shows the change and the reason where a real install is refused", () => {
+    const p = file(), unsafe = { ...opts(p).safety!, stat: () => ({ uid: 501, mode: 0o40777 }) } as never;
+    expect(() => install(opts(p, { safety: unsafe }))).toThrow(/refusing to install/);
+    const r = install(opts(p, { safety: unsafe, dryRun: true }));
+    expect(r.diff).toContain("retrohound");
+    expect(r.warnings.join()).toMatch(/without --dry-run this stops here: refusing to install/);
+    expect(install(opts(p, { safety: unsafe, dryRun: true, allowUnsafePath: true })).warnings.join()).toContain("this would install despite unsafe paths");
+    expect(() => readFileSync(p)).toThrow();
   });
   test("creates a missing file; dry-run writes nothing", () => {
     const p = file();
@@ -187,6 +197,20 @@ describe("path safety", () => {
     const s = status(p, [], unsafe);
     expect(s).toMatchObject({ installed: true, allowUnsafePath: true });
     expect(s.unsafe?.length).toBe(1);
+  });
+  test("Windows: a refusal gives advice that works there, not chmod", () => {
+    const p = file(USER);
+    const win = world({ "D:\\tools\\node.exe": [0, 0], "D:\\tools\\cli.mjs": [0, 0] }, { platform: "win32", uid: undefined, home: "C:\\Users\\me", tmp: "C:\\Temp", programDirs: ["C:\\Program Files"] });
+    let m = "";
+    try {
+      install(opts(p, { command: "D:\\tools\\node.exe", entry: "D:\\tools\\cli.mjs", safety: win }));
+    } catch (e) {
+      m = (e as Error).message;
+    }
+    expect(m).toContain("D:\\tools\\cli.mjs: is not under your user profile or a Program Files directory");
+    for (const way of ["npm install -g retrohound", "under your user profile", "--allow-unsafe-path"]) expect(m).toContain(way);
+    expect(m).not.toMatch(/chmod|root|group-/);
+    expect(readFileSync(p, "utf8")).toBe(USER);
   });
   test("an entry in the npx cache is refused (exit 2), even with --allow-unsafe-path; installed copies pass", () => {
     for (const e of ["/home/me/.npm/_npx/0a1b2c3d/node_modules/retrohound/dist/cli.mjs", "/Users/me/.npm/_npx/0a1b2c3d/node_modules/.bin/retrohound",

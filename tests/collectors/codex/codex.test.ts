@@ -177,6 +177,28 @@ describe("FileChange (apply_patch)", () => {
   });
 });
 
+describe("a declined approval", () => {
+  test("the command or patch did not run: blocked, whoever declined it", async () => {
+    const change = { type: "FileChange", id: "p1", changes: { "C:/w/a.txt": { type: "add", content: "hi" } }, status: "declined" };
+    const p = write("declined.jsonl", [...rootThread().slice(0, 3), cmd(["pwsh.exe", "-Command", "Set-Content a.txt hi"], { status: "declined", exit_code: undefined, aggregated_output: undefined }), item(change)]);
+    const blocked = (await parseFile(p)).events.filter((e) => e.outcome === "blocked");
+    expect(blocked.map((e) => [e.category, e.denial_kind, e.command_line ?? e.target_path])).toEqual([
+      ["process_creation", "declined", "Set-Content a.txt hi"], ["file_event", "declined", "C:/w/a.txt"]]);
+  });
+});
+
+describe("ImageView (view_image)", () => {
+  test("is a file_access of the decoded path; the record has no status, so the outcome is unknown", async () => {
+    const view = (path?: unknown) => item({ type: "ImageView", id: "i1", path });
+    const p = write("image.jsonl", [...rootThread().slice(0, 3), view("file:///C:/w/my%20proj/a.png"), view("shots/b.png"), view(), view("file://%")]);
+    const { events, stats } = await parseFile(p);
+    const seen = events.filter((e) => e.tool_name === "view_image");
+    expect(seen.map((e) => [e.category, e.target_path, e.outcome])).toEqual([
+      ["file_access", "C:/w/my proj/a.png", "unknown"], ["file_access", expect.stringMatching(/\/shots\/b\.png$/), "unknown"]]);
+    expect(stats.malformed).toBe(0);
+  });
+});
+
 describe("sub-agent thread", () => {
   const sub = () => {
     ord = 0;
@@ -205,6 +227,21 @@ describe("sub-agent thread", () => {
     expect(groupKey(c)).toBe(groupKey(r));
     expect(groupKey(r)).toBe(`codex:${ROOT}`);
     expect(codex.groupKey(c)).toBe(`codex:${ROOT}`);
+  });
+});
+
+describe("older rollouts without items, and compaction", () => {
+  const lines = (history_mode: string) => (ord = 0, [meta(ROOT, { history_mode }),
+    at("event_msg", { type: "user_message", message: "hello" }), at("event_msg", { type: "agent_message", message: "hi" })]);
+  test("an older rollout keeps its prompt and reply; a paginated one takes them from items only", async () => {
+    const legacy = await parseFile(write("lm/old.jsonl", lines("legacy")));
+    expect(legacy.events.map((e) => [e.category, e.text, e.prompt_source])).toEqual([["user_prompt", "hello", "typed"], ["assistant_message", "hi", undefined]]);
+    expect((await parseFile(write("lm/new.jsonl", lines("paginated")))).events).toEqual([]);
+  });
+  test("a compacted line is known and adds nothing", async () => {
+    ord = 0;
+    const { events, stats } = await parseFile(write("lm/compact.jsonl", [meta(ROOT), at("compacted", { message: "", replacement_history: [{ type: "message" }] })]));
+    expect([events.length, stats.unknown_types]).toEqual([0, {}]);
   });
 });
 
@@ -310,13 +347,12 @@ describe(".jsonl.zst", () => {
     expect(groupKey(z, null)).toBe(`codex:${ROOT}`);
   });
 
-  test("a corrupt archive counts as malformed", async () => {
+  test("a corrupt archive throws, so the scan counts it as failed", async () => {
     const z = join(dir, "z/bad.jsonl.zst");
     writeFileSync(z, "x");
-    const r = await parseFileWith(z, () => {
+    await expect(parseFileWith(z, () => {
       throw new Error("bad frame");
-    });
-    expect(r.stats.malformed).toBe(1);
+    })).rejects.toThrow("bad frame");
   });
 
   const real = (zlib as unknown as { zstdCompressSync?: (b: Buffer) => Buffer }).zstdCompressSync;
@@ -346,7 +382,7 @@ describe("discover", () => {
   });
 
   test("collector shape", () => {
-    expect([codex.agent, codex.parserVersion]).toEqual(["codex", "codex/v10"]);
+    expect([codex.agent, codex.parserVersion]).toEqual(["codex", "codex/v12"]);
   });
 
   test("`codex archive` moving a rollout keeps its events: same ids, no duplicate rows", async () => {

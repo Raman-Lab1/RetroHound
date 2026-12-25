@@ -16,5 +16,5 @@ logsource: { product: ai_coding_agent, category: process_creation }
 detection:
   # [global options such as -H HOST] [container] run|create … one of the host-access options, in one command.
   selection:
-    command_line_unquoted|re|i: '\b(?:docker|podman|nerdctl)(?:\s{1,5}[^\s;&|]{1,200}){0,4}?\s{1,5}(?:container\s{1,5})?(?:run|create)\s[^;&|\n]{0,2000}?(?:--privileged|(?:-v|--volume)[\s=]{0,5}/:|--mount[\s=]{1,5}[^\s]{0,200}?\b(?:src|source)=/(?:,|\s|$)|docker\.sock|--pid[\s=]{1,5}host|--cap-add[\s=]{1,5}(?:cap_)?(?:sys_admin|all)\b)'
+    command_line_code_unquoted|re|i: '\b(?:docker|podman|nerdctl)(?:\s{1,5}[^\s;&|]{1,200}){0,4}?\s{1,5}(?:container\s{1,5})?(?:run|create)\s[^;&|\n]{0,2000}?(?:--privileged|(?:-v|--volume)[\s=]{0,5}/:|--mount[\s=]{1,5}[^\s]{0,200}?\b(?:src|source)=/(?:,|\s|$)|docker\.sock|--pid[\s=]{1,5}host|--cap-add[\s=]{1,5}(?:cap_)?(?:sys_admin|all)\b)'
   condition: selection

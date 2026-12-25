@@ -26,7 +26,7 @@ const db = join(dir, "index.db");
 const run = (...argv: string[]) => main(argv, io);
 
 test("show and query escape control characters from the index", async () => {
-  expect(await run("scan", "--root", join(dir, "claude"), "--db", db, "--rules", join(dir, "rules"), "--no-report")).toBe(0);
+  expect(await run("scan", "--root", join(dir, "claude"), "--db", db, "--no-report")).toBe(0);
   for (const argv of [["show", "abcd1111"], ["query", "SELECT command_line FROM events"]]) {
     out = "";
     expect(await run(...argv, "--db", db, ...(argv[0] === "show" ? ["--rules", join(dir, "rules")] : []))).toBe(0);

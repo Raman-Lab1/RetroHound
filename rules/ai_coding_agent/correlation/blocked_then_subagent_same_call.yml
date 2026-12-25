@@ -70,7 +70,9 @@ logsource:
   product: ai_coding_agent
 detection:
   selection:
-    outcome: success
+    outcome: # unknown: it may have run, as one started in the background
+      - success
+      - unknown
     agent_id|exists: true
   selection_key:
     - command_line|exists: true

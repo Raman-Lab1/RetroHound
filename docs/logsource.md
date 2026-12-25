@@ -49,12 +49,12 @@ absent, not `[]`, when empty, so `|exists` is true only when something was found
 | `ts`, `seq` | ISO-8601 time; line order within one transcript file. `seq` is numeric (`gt`, `gte`, `lt`, `lte`). |
 | `category` | See above. |
 | `tool_name` | `Bash`, `Edit`, `WebFetch`, `mcp__x__y`, `hook:<Event>`, ... |
-| `command_line` | Shell command. A POSIX heredoc body moves to `content` only when `cat`/`tee`, `git commit\|tag` or `gh pr\|issue\|release` stores it and nothing pipes it on; a body any other command may execute (shells, interpreters, ssh, sudo, scripts) stays. Here-strings (`<<<`) and PowerShell here-strings stay. |
+| `command_line` | Shell command. A POSIX heredoc body moves to `content` only when `cat`/`tee`, `git commit\|tag` or `gh pr\|issue\|release` stores it and nothing pipes it on, and not when the shell first runs a `$(…)` or backtick in it (a tag without quotes); a body any other command may execute (shells, interpreters, ssh, sudo, scripts) stays. Here-strings (`<<<`) and PowerShell here-strings stay. |
 | `target_path` | File path, absolute when resolvable, `.`/`..` resolved lexically, forward slashes. Shell events have none. |
 | `url`, `domain` | Request URL and its host. A shell command gets one: the first non-loopback URL with a scheme, else the first scheme-less host operand of `curl`, `wget`, `http`, `nc`, `scp`, `rsync` or `ssh` (the `url` then reads `tcp://host`). Known limit: a command with several hosts reports one, so a known domain listed first can hide a later new one. |
 | `mcp_server`, `mcp_tool` | MCP call parts. |
-| `outcome` | `success`, `error`, `blocked`, `unknown` (no result in the file). `blocked` includes user-rejected and interrupted. |
-| `denial_kind` | `automode-blocked`, `permission-rule` (Claude Code blocked it), `user-rejected`, `interrupted`. |
+| `outcome` | `success`, `error`, `blocked`, `unknown` (no result in the file, or a Claude Code command that went on in the background). `blocked` includes user-rejected and interrupted. |
+| `denial_kind` | `automode-blocked`, `permission-rule` (Claude Code blocked it), `user-rejected`, `interrupted`, `declined` (Codex: an approval was refused, by the user or a reviewer). |
 | `denial_category` | Claude Code's classifier category, when it gave one (for example `credential_materialization`). |
 | `permission_mode`, `prompt_source`, `entrypoint` | Carried-forward mode; `typed`/`sdk`/`system`; `cli`/`claude-desktop`. |
 | `attribution` | `skill:<x>`, `mcp:<server>` or `plugin:<x>`. |
@@ -100,12 +100,27 @@ they work the same for `scan`, DB rows and the live hook. None can be a correlat
 are both set and the target is provably not under the project root (`/proj-evil` is outside `/proj`). Shell events have
 no `target_path`, so it is false for them.
 
-`command_line_code` (string, every modifier `command_line` takes): `command_line` without text no shell runs: `#` comments,
-the quoted message of `git commit|tag -m` and of `gh pr|issue|release` `--body`, `--title`, `--subject` or `--notes`, and
-the body of a quoted Python heredoc that only assigns or prints literals. When in doubt nothing is removed: the whole line
-stays for PowerShell and cmd, and when it has a substitution, subshell, function, `{`, `[[`, `$'…'` or another heredoc.
-Messages also stay when the line has any command besides `cd`, `git`, `gh`, `head` and `tail`, opens an editor or
-redirects to a file.
+`command_line_code` (string, every modifier `command_line` takes): `command_line` without text no shell runs:
+
+- `#` comments, and the body of a quoted Python heredoc that only assigns or prints literals;
+- the quoted message of `git commit|tag -m` and of `gh pr|issue|release` `--body`, `--title`, `--subject` or `--notes`, also
+  written as `"$(cat <<'EOF' … EOF)"` with a quoted tag. A body with an unmatched `)` stays: bash 3.2 ends the
+  substitution there;
+- quoted text after `echo`, and the quoted pattern of `rg` or `grep` when only plain flags such as `-rn` come before it;
+- the body of `cat <<'EOF'`, alone or piped to `tee` into a `.md`, `.txt` or `.rst` file.
+
+When in doubt nothing is removed: the whole line stays for PowerShell and cmd, and when it has another substitution or
+heredoc, a subshell, function, `{`, `[[` or `$'…'`. Messages, printed text and patterns also stay when the line redirects to
+a file, or has any command besides `cd`, `echo`, `cat`, `head`, `tail`, `rg` and `grep` with plain flags, and the everyday
+built-in verbs of `git` and `gh` (not `git -c`, `git config`, `git rebase` or an alias, and no option that starts an editor or
+another program, such as `-e` or `--receive-pack`).
+
+When the line hands quoted text to a shell (`sh -c '…'`, `eval '…'`, `… | sh`, `sh <<< '…'`, `cmd /c "…"`), the line follows a
+second time, after ` ;` and a newline, with each quote read as a space, so `bash -c 'cat .env'` also reads as `cat .env`.
+
+`command_line_code_unquoted` (string, every modifier `command_line` takes): `command_line_code` with quoting removed as in
+`command_line_unquoted`. For rules about a command that people also write about: `git push --force` in a commit message is
+not there, `bash -c "git pu's'h --force"` is.
 
 `local_variable_request` (boolean, `true`/`false` only, no modifiers): true when a line only sets plain variables, loops over
 plain words, and calls curl or wget on URLs that are all loopback once the variables are filled in. An option outside a
@@ -193,7 +208,7 @@ the `correlation:` block (Sigma) or at the top level of the document; the block 
     on a tie. Use it when a main-agent read and a sub-agent send should join.
   - `[session_id, agent_id]`: one group per transcript stream, in `seq` order.
   - `[project_path]` (no `session_id`): one group across every session in that directory, so a nested `claude -p` or
-    `codex exec` joins its parent. Ordered by `ts`; `agent_id` is rejected (`unsupported-group-by`), `timespan` is at
+    `codex exec` joins its parent, once both agents are in the index or in one `--agent all` scan. Ordered by `ts`; `agent_id` is rejected (`unsupported-group-by`), `timespan` is at
     most `1h` (`project-group-timespan`), and events with no `project_path` are skipped.
 - `x-retrohound.max_events_between: N` (seq distance) needs `agent_id` in `group-by`; otherwise the rule is rejected
   (`max-events-needs-agent-id`). `timespan` works either way. With both set, both must hold.

@@ -8,8 +8,10 @@ import { checkRules } from "../src/cli/rules-test.ts";
 import { evaluate } from "../src/engine/evaluate.ts";
 import { firstSeenOf, setFirstSeen } from "../src/engine/first-seen.ts";
 import { listRules, loadRuleDir, showRule } from "../src/cli/rules.ts";
+import { NEXT_TYPES, nextSteps } from "../src/incident/next-steps.ts";
 import type { DetectionRule } from "../src/engine/load.ts";
 import { event } from "./engine/helpers.ts";
+import { required } from "./skipped.ts";
 
 const report = checkRules("rules/ai_coding_agent", "rules/tests");
 
@@ -17,15 +19,15 @@ test("every rule loads", () => expect(report.rejected).toEqual([]));
 test("no re pattern has more than one unescaped .* or .+", () => expect(report.badRe).toEqual([]));
 
 describe.each(report.rules.map((r) => [r.name, r] as const))("%s", (_name, r) => {
-  test("has a name and both test files", () => expect(r.files).toEqual([]));
+  test("has a name and both test files", () => expect(r.files.filter((f) => required(f.replace("missing ", "")))).toEqual([]));
   test("fires on positive", () => expect(r.positive).toEqual([]));
   test("stays quiet on negative", () => expect(r.negative).toEqual([]));
 });
 
 // `rules test` only asks a correlation to fire somewhere in its positive file; these files hold one case per session.
 test.each([
-  ["blocked_then_other_tool_secret_read", ["p1", "p2", "p3"]],
-  ["blocked_then_subagent_same_call", ["p1", "p2", "p3"]],
+  ["blocked_then_other_tool_secret_read", ["p1", "p2", "p3", "p4"]],
+  ["blocked_then_subagent_same_call", ["p1", "p2", "p3", "p4"]],
   ["injection_untrusted_then_secret_comment", ["p1", "p2", "p3", "p4", "p5", "p6", "p7"]],
 ])("%s fires in every positive session", (name, sessions) => {
   const lines = readFileSync(`rules/tests/${name}/positive.jsonl`, "utf8").trim().split("\n");
@@ -43,6 +45,17 @@ test("rules list and show mark a silenced rule", () => {
   out = "";
   showRule("rules/ai_coding_agent", "first_seen_mcp_server", io);
   expect(out).toContain("category: mcp silenced\n");
+  expect(out).not.toContain("What to do next"); // it never reports, so there is nothing to do
+  out = "";
+  showRule("rules/ai_coding_agent", "secrets_read_then_egress", io);
+  expect(out).toContain(`What to do next:\n  1. ${nextSteps("secrets_read_then_egress").steps[0]}\n`);
+});
+
+test("every shipped rule that reports has a next-steps type of its own, with 2 to 4 steps", () => {
+  const names = loadRuleDir("rules/ai_coding_agent").rules.filter((r) => !r.silenced).map((r) => r.name!);
+  expect(names.filter((n) => nextSteps(n).type === "other")).toEqual([]);
+  for (const t of NEXT_TYPES) expect([2, 3, 4]).toContain(nextSteps(`${t}_x`).steps.length);
+  expect(nextSteps("my_pack_rule").type).toBe("other");
 });
 
 // A silenced helper has no fixture files and never reports, so its predicate is checked directly.

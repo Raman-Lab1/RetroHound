@@ -2,3 +2,5 @@
 {"category":"process_creation","tool_name":"Bash","command_line":"git config --global user.name x"}
 {"category":"process_creation","tool_name":"Bash","command_line":"git config --global core.editor vim"}
 {"category":"process_creation","tool_name":"Bash","command_line":"git -C x config --local core.hooksPath .githooks"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "git config --global --get core.hooksPath"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "H=$(git config --get --global core.hooksPath 2>/dev/null)"}

@@ -22,11 +22,16 @@ All labelled positives matched. Each collector had zero enforce false alarms and
 language settings edits explicitly requested by the user. These match the configuration inventory rule as written.
 The tests reject any new source of noise, including shell comments mentioning a credential file.
 
-Ten more harmless commands per collector are scored apart, under `unseen`. They were written before the
-`command_line_code` field, by the same author, and the field was not adjusted to them afterwards. Six raised
-`secrets_read_secret_file_shell` before it and four do now: `echo "… cat .env …"`, a search for that text with `rg`, a
-pull request body passed as `"$(cat <<'EOF' …)"`, and a heredoc piped to `tee`. The rule reads quoted text there because
-the same shapes can run a command.
+Twenty more harmless commands per collector are scored apart, in two sets of ten. Both were written by the author of the
+rules and of the field.
+
+- `unseen` is no longer unseen. Four of its commands raised `secrets_read_secret_file_shell` (`echo "… cat .env …"`, a
+  search for that text with `rg`, a pull request body passed as `"$(cat <<'EOF' …)"`, and a heredoc piped to `tee`), and
+  `command_line_code` was then changed for exactly those shapes. None does now, which only shows that the change works.
+- `unseen2` was written and scored before that change, and nothing was adjusted to it afterwards. Seven of ten raised the
+  rule before and six do now: `echo "…" >> NOTES.md`, `git log --grep="…"`, `gh issue create --body-file - <<'EOF'` after a
+  quoted title, `npm test && git commit -m "…"`, `printf … > todo.txt` and `jq --arg body "…"`. The field keeps text when
+  output goes to a file or when the line has a command it does not know, because either may run the text.
 
 These are repeated variations of labelled templates covering eight positive rules. They measure regressions
 on this synthetic set only. They do not exercise first-seen history, cross-session joins or index replay.

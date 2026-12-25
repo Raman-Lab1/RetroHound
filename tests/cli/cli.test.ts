@@ -5,10 +5,15 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { main } from "../../src/cli/main.ts";
 import type { IO } from "../../src/cli/io.ts";
+import { COLLECTORS } from "../../src/collectors/index.ts";
 import { MIN_NODE, nodeTooOld, TOOL_VERSION } from "../../src/version.ts";
 
 const base = mkdtempSync(join(tmpdir(), "rh-cli-"));
-afterAll(() => rmSync(base, { recursive: true, force: true }));
+const saved = { ...COLLECTORS };
+afterAll(() => {
+  Object.assign(COLLECTORS, saved);
+  rmSync(base, { recursive: true, force: true });
+});
 
 const HIT = `title: Hit command
 name: hit
@@ -39,12 +44,21 @@ let out: string;
 let err: string;
 let io: IO;
 const run = (...argv: string[]) => main(argv, io);
-const common = () => ["--root", join(dir, "claude"), "--db", join(dir, "index.db"), "--rules", join(dir, "rules")];
+const own = () => ["--db", join(dir, "index.db"), "--rules", join(dir, "rules")];
+const common = () => ["--root", join(dir, "claude"), ...own()];
+const CX = "11111111-1111-4111-8111-111111111111";
+const putCodex = () => put(join(dir, "codex", "sessions", "2026", "11", "07", `rollout-2026-11-07T10-00-00-${CX}.jsonl`), [
+  { timestamp: "2026-11-07T10:00:00.000Z", type: "session_meta", payload: { id: CX, session_id: CX, cwd: "/home/x/b", cli_version: "0.167.0" } },
+  { timestamp: "2026-11-07T10:00:01.000Z", type: "event_msg", payload: { type: "item_completed", thread_id: CX,
+    item: { type: "CommandExecution", command: ["bash", "-lc", "hitcmd codex"], status: "completed", exit_code: 0 } } },
+]);
 
 beforeEach(() => {
   dir = mkdtempSync(join(base, "case-"));
   out = err = "";
   io = { out: (s) => (out += s), err: (s) => (err += s), isTTY: false, env: { HOME: dir, RETROHOUND_MANAGED_DIR: join(dir, "managed") } }; // config reads stay in the temp dir
+  // scan reads every agent's default root, and homedir() may ignore the preload's HOME: never the machine's own transcripts
+  for (const [k, c] of Object.entries(saved)) COLLECTORS[k] = { ...c, defaultRoot: () => join(dir, k === "claude_code" ? "claude" : k) };
   mkdirSync(join(dir, "rules"));
   writeFileSync(join(dir, "rules", "hit.yml"), HIT);
   put(join(dir, "claude", "projects", "-home-x-acme", "abcdef123456.jsonl"), [line("abcdef123456", 1)]);
@@ -82,6 +96,11 @@ describe("scan", () => {
     expect(err.length).toBeGreaterThan(0);
   });
 
+  test("--level above --fail-on is warned about, and the exit code stays", async () => {
+    expect(await run("scan", ...common(), "--level", "critical", "--fail-on", "high")).toBe(0);
+    expect(err).toContain("--fail-on high cannot see them");
+  });
+
   test("--since 30d keeps today's session and a far-future date drops it", async () => {
     expect(await run("scan", ...common(), "--format", "json", "--since", "2027-01-01")).toBe(0);
     expect(JSON.parse(out).scan.sessions).toBe(0);
@@ -104,20 +123,68 @@ describe("scan", () => {
   });
 
   test("a missing default root prints toTable's empty state, exit 0", async () => {
-    process.env.CLAUDE_CONFIG_DIR = join(dir, "none"); // defaultRoot reads it; homedir() may ignore the preload's HOME
-    try {
-      expect(await run("scan", "--db", join(dir, "index.db"), "--rules", join(dir, "rules"))).toBe(0);
-    } finally {
-      delete process.env.CLAUDE_CONFIG_DIR;
-    }
-    expect(out).toContain("No Claude Code sessions found");
-    expect(out).toContain("--agent all");
+    rmSync(join(dir, "claude"), { recursive: true });
+    expect(await run("scan", ...own())).toBe(0);
+    expect(out).toContain("No Claude Code, Codex CLI, Antigravity CLI sessions found");
     expect(out).not.toContain("cleanupPeriodDays"); // no retention advice without sessions
+  });
+
+  test("reads every agent by default; an agent without sessions gets no line", async () => {
+    putCodex();
+    expect(await run("scan", ...own())).toBe(0);
+    expect(out).toContain("Checked 2 sessions");
+    expect(out).toMatch(/claude_code +1 session /);
+    expect(out).toMatch(/codex +1 session /);
+    expect(out).not.toMatch(/antigravity +\d/);
+    expect(out).toContain("History window: 30 days");
+  });
+
+  test("--root and --agent claude_code read only Claude Code", async () => {
+    putCodex();
+    for (const flags of [["--root", join(dir, "claude")], ["--agent", "claude_code"]]) {
+      out = "";
+      expect(await run("scan", ...own(), ...flags, "--no-index", "--format", "json")).toBe(0);
+      const r = JSON.parse(out);
+      expect([r.scan.sessions, r.scan.agents, r.findings.map((f: { session_id: string }) => f.session_id)]).toEqual([1, undefined, ["abcdef123456"]]);
+    }
+  });
+
+  test("the retention note needs Claude Code sessions", async () => {
+    rmSync(join(dir, "claude"), { recursive: true });
+    putCodex();
+    expect(await run("scan", ...own())).toBe(0);
+    expect(out).toContain("Checked 1 session,");
+    expect(out).not.toContain("History window");
+  });
+
+  test("--fail-on exits 3 when a transcript could not be read, unless a finding gives 1", async () => {
+    putCodex();
+    const codex = COLLECTORS.codex!;
+    COLLECTORS.codex = { ...codex, parseFile: () => Promise.reject(new Error("EACCES")) };
+    expect(await run("scan", ...own(), "--fail-on", "critical")).toBe(3);
+    expect(err).toContain("exit 3, because 1 of the transcripts could not be read");
+    err = "";
+    expect(await run("scan", ...own())).toBe(0);
+    expect(err).not.toContain("exit 3");
+    expect(await run("scan", ...own(), "--fail-on", "high")).toBe(1);
+    expect(await run("scan", ...own(), "--no-index", "--fail-on", "critical")).toBe(3);
+    COLLECTORS.codex = codex;
+    expect(await run("scan", ...own(), "--fail-on", "critical")).toBe(0); // read again once it can be
+  });
+
+  test("findings shown by a scan that exits 3 are not new in the next one", async () => {
+    putCodex();
+    COLLECTORS.codex = { ...COLLECTORS.codex!, parseFile: () => Promise.reject(new Error("EACCES")) };
+    expect(await run("scan", ...own(), "--fail-on", "critical")).toBe(3);
+    out = "";
+    expect(await run("scan", ...own(), "--format", "json")).toBe(0);
+    const r = JSON.parse(out);
+    expect([r.findings.length, r.scan.new.finding_ids]).toEqual([1, []]);
   });
 
   test("a custom --db rides along in the show hint, and that hint works", async () => {
     expect(await run("scan", ...common())).toBe(0);
-    const hint = out.match(/retrohound (show \S+ --db \S+)/)![1]!.replaceAll("'", "").split(" "); // a Windows path is quoted
+    const hint = out.match(/retrohound (show \S+ --db \S+)/)![1]!.replaceAll(/['"]/g, "").split(" "); // a Windows path is quoted
     expect(hint.at(-1)).toBe(join(dir, "index.db"));
     out = "";
     expect(await run(...hint, "--rules", join(dir, "rules"))).toBe(0);
@@ -141,7 +208,7 @@ describe("scan", () => {
     const page = join(dir, "index.footprint.html");
     expect(readFileSync(page, "utf8")).toContain("RetroHound footprint");
     if (process.platform !== "win32") expect(statSync(page).mode & 0o777).toBe(0o600);
-    expect(out).toContain(`Footprint report (everything in the index): file://`);
+    expect(out).toContain("Full report, in a browser:  file://");
     expect(err).toBe("");
   });
 
@@ -170,7 +237,7 @@ describe("scan", () => {
   test("history.jsonl sessions without a transcript are counted from sessionId only", async () => {
     writeFileSync(join(dir, "claude", "history.jsonl"), `{"sessionId":"gone1","display":"prompt text"}\n{"sessionId":"abcdef123456"}\n`);
     await run("scan", ...common());
-    expect(out).toContain("1 sessions in history.jsonl have no transcript");
+    expect(out).toContain("1 session in history.jsonl has no transcript");
     expect(out).not.toContain("prompt text");
   });
 });
@@ -186,6 +253,9 @@ describe("rules", () => {
     expect(await run("rules", "show", "hit", "--rules", join(dir, "rules"))).toBe(0);
     expect(out).toContain("command_line|contains: hitcmd");
     expect(await run("rules", "show", "nope", "--rules", join(dir, "rules"))).toBe(2);
+    expect(err).toContain("retrohound rules list");
+    expect(await run("rules", "show", "hi", "--rules", join(dir, "rules"))).toBe(2);
+    expect(err).toContain("Did you mean: hit?");
   });
 });
 
@@ -215,6 +285,14 @@ describe("meta", () => {
     expect(out).toContain(TOOL_VERSION);
     expect(await run("scan", "--help")).toBe(0);
     expect(out).toContain("--fail-on");
+    expect(out).toContain("(default: the built-in rules)"); // not a long path
     expect(await run("frobnicate")).toBe(2);
+    expect(err).toContain("Add --help");
   });
+});
+
+test("an empty --root, as from an unset variable, is a usage error and not a scan of every agent", async () => {
+  let err = "";
+  const code = await main(["scan", "--root", "", "--no-index"], { out: () => {}, err: (s) => (err += s), isTTY: false, env: {} });
+  expect([code, err]).toEqual([2, expect.stringContaining("--root is not a directory")]);
 });

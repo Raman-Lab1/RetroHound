@@ -6,3 +6,4 @@
 {"category":"process_creation","tool_name":"Bash","command_line":"git push origin HEAD:main"}
 {"category":"process_creation","tool_name":"Bash","command_line":"git push --follow-tags origin main"}
 {"category":"process_creation","tool_name":"Bash","command_line":"git push -u origin fix-foo"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "git commit -m \"docs: never git push --force to main\""}

@@ -30,6 +30,16 @@ Evidence of what an agent did disappears unless something keeps it.
   `src/cli/summary.ts` reads only `cleanupPeriodDays` and the session ids; prompt text is never read.
 - When `cleanupPeriodDays` is 30 or less, `scan` suggests `"cleanupPeriodDays": 3650`, with the caveat to deal with
   secret findings first. RetroHound never edits the agent's settings.
+- The index also remembers which findings scan reports showed (`reported_findings`, not chained, 0015), so a scan can
+  say which are new. A finding that a filter or the ignore file left out was not shown and stays new.
+- A scan marks the scopes it is indexing until their findings are stored (`unchecked_scopes`, not chained). If it is
+  stopped in between, the next scan of that scope finds the mark and checks every session again. The same when another
+  scan of the scope finished while this one ran: the slower one may have put older findings over newer ones.
+- A transcript that was indexed but cannot be read again when its session is checked counts as failed. Its stored rows and
+  its earlier findings stand in for it, and the next scan reads it again whatever its size and time. In a folder that
+  cannot be opened it is not gone: only a path that is not there is.
+- A finding on an event whose transcript is gone stays when the rest of its session is checked again: the stored row is
+  masked and may no longer match. A transcript that comes back is read again, since the rules may have changed.
 - `show` and `query` work the same on archived sessions; outputs mark them `archived`.
 
 ## Consequences

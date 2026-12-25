@@ -106,6 +106,8 @@ A `user` line with array content containing `tool_result`:
 
 - Join to the call by `tool_use_id`. `permissionDecision.decision == "reject"` or `toolDenialKind` present ⇒ the call was **blocked** (did not run). Seen: 27 subcommandResults rejects, 7 auto-mode classifier rejects (categories `credential_materialization`, `irreversible_local_destruction`, `unauthorized_persistence`), 1 `safetyCheck` (`circuitBreaker: dangerousRemoval`), 1 user-rejected.
 - `is_error`: `true` / `false` / absent.
+- `toolUseResult.backgroundTaskId`: the command goes on in the background (asked for, or moved there after its timeout). The
+  result comes at once and says nothing about how it ended, so the outcome is `unknown` (v6).
 - `toolUseResult` shape depends on tool: Bash `{stdout,stderr,interrupted,isImage,noOutputExpected,returnCodeInterpretation?,backgroundTaskId?,bashEditDiff?}`;
   Write/Edit `{filePath,content|oldString/newString,originalFile,structuredPatch,userModified}`; Read `{type,file}`; Agent `{agentId,status,outputFile,…}`.
   **Results contain raw file contents and command output** (secrets possible) - never store unmasked.

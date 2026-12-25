@@ -35,6 +35,7 @@ Every line: `{ "timestamp": ISO-8601, "type": <line type>, "ordinal": <int, 0-ba
 | `session_meta` | 4 | thread header (a sub-agent file has two: its own, then the parent's, see below) |
 | `turn_context` | 4 | per turn: `cwd`, `model`, `approval_policy`, `sandbox_policy`, `permission_profile`, `turn_id` |
 | `inter_agent_communication_metadata` | 2 | `{trigger_turn}` around sub-agent messages |
+| `compacted` | 1 in 19 rollouts (2026-12-23) | the history the model keeps after a compaction (`replacement_history`), a copy of earlier lines; ignore |
 
 ## Thread header (`session_meta.payload`)
 
@@ -63,6 +64,7 @@ text is not a stable structure. The structured record of what ran is `event_msg.
 | `FileChange` | 15 in 48 rollouts (later look, macOS) | `changes` (object: absolute native path -> `{type: add, content}` or `{type: update, unified_diff, move_path}`; `move_path` always null so far), `status` (`completed`), `stdout`, `stderr` | `file_event`, one per changed path |
 | `McpToolCall` | 11 in 48 rollouts (later look) | `server`, `tool`, `arguments` (object), `status` (`completed`, `failed`), `result {content[] {type: text, text}, isError}`, `duration {secs, nanos}` | `mcp` (or `web_request` with a URL argument) |
 | `Extension` (`kind: web.search`) | 1 | `query`, `action` (`{type: openPage, url}`, `{type: findInPage, url, pattern}`, `{type: search, query}`, `{type: search, queries[]}` or `{type: other}`), `results[] {domain, title, ref_id, snippet}`. With `queries[]`, `query` is only `<first query> ...` (3 of 3 seen) | `web_request` (`url`, `domain`), or `tool_call` `WebSearch` when there is no `url` |
+| `ImageView` (`view_image` tool) | 1, seen 2026-12-24 | `id`, `path` (a percent-encoded `file:///` URI); no status or result | `file_access`, `tool_name` `view_image`, `target_path` the decoded path, `outcome` unknown |
 | `SubAgentActivity` | 2 | `kind` (`started`, `completed`), `agent_thread_id`, `agent_path`, `model`, `reasoning_effort` | links parent and child thread |
 | `UserMessage` | 1 | `content[] {type: text, text}` | `user_prompt` (`text_excerpt` masked) |
 | `AgentMessage` | 10 | `content`, `phase` | `assistant_text` (match-only) |
@@ -83,11 +85,10 @@ Seen 2026-12-22, no event of their own:
 
 ## What is not in the rollout
 
-- **Approvals and denials.** 0 approval records in 278 lines. The TUI's "You approved codex to run …" lines and the
-  approval mode chosen per command are not persisted. The model's request for escalation is visible
-  only inside the `exec` script text (`sandbox_permissions: "require_escalated"`). A denied command that never ran
-  leaves no trace. (Checked again 2026-12-22: every `Script failed` "denied" text was Windows refusing to start the
-  sandboxed process, `exit_code: -1`, not a user's refusal.) `outcome: blocked` for Codex needs the hook (R2), not the transcript.
+- **Approvals.** The TUI's "You approved codex to run …" lines and the approval mode chosen per command are not persisted.
+  The model's request for escalation is visible only inside the `exec` script text
+  (`sandbox_permissions: "require_escalated"`). A refusal is recorded, see "Declined approvals" below; earlier runs had none.
+  A `Script failed` "denied" text with `exit_code: -1` is Windows refusing to start the sandboxed process, not a refusal.
 - **File writes as structured items (first run).** That run wrote files through shell commands (`Set-Content`,
   `New-Item`) and had no file-change item. The later look found 15 `FileChange` items (the `apply_patch` tool): 26
   paths, 10 `add` and 16 `update`. Shell writes stay shell commands.
@@ -128,7 +129,6 @@ Code (ADR 0006, 0007).
 ## Open questions (need more runs)
 
 - `FileChange` `status` other than `completed`, a `delete` change and a set `move_path`; `.jsonl.zst` files (after 7 days).
-- Whether a denied escalation writes anything when the user picks "No" in the approval prompt (this run had none).
 - The Codex Desktop "legacy" imports of Claude Code sessions must be skipped to avoid double counting.
 
 ## Collector mapping (`codex/v9`, src/collectors/codex)
@@ -176,12 +176,14 @@ grouped under their root). Counts only; no real text is reproduced here or in th
   `file_access` would move every shell read into the enforce rule and report one action twice. Also, `parsed_cmd`
   entries seen carry only `{type, cmd}` (no `path`), so the path would have to be re-parsed from the command.
 - **Pre-paginated rollouts** (`history_mode` not `paginated`): shell `function_call` (`shell`, `exec_command`, ...) is
-  read with `outcome: unknown`. Untested on real data.
+  read with `outcome: unknown`; no real sample. Messages (v12) come from `event_msg` `user_message` / `agent_message`
+  (`message`), since these files have no items; checked on one real file (0.146.1, a prompt and a reply).
 - **Compressed files:** `.jsonl.zst` is read with `node:zlib` `zstdDecompressSync` (present in Bun 1.4.4 and Node 24).
   Without it `parseFile` throws "needs Node >= 22.15 to read .jsonl.zst", which the scan reports as a failed file. Ids use
   the file name without `.zst` (codex/v7 and later; v8 adds keyed secret fingerprints), so `codex archive` moving a rollout keeps its ids.
 - **Legacy Claude imports:** `discover` skips rollouts whose uuid is an `imported_thread_id` in
-  `external_agent_session_imports.json` (field names from R2; no such ledger on the local machine, so unverified).
+  `external_agent_session_imports.json` (checked 2026-12-23: the 36 records of a real ledger match the 36
+  imported rollouts, and all are skipped).
 
 ## Configuration surface (`src/footprint/config-codex.ts`, footprint "configured versus used")
 
@@ -215,12 +217,20 @@ from any string in `tool_input` and hands them to the rollout's FileChange mappi
 Hooks, skills and plugins: checked, not recorded in rollouts (see "What is not in the rollout"), so the collector fills
 no `attribution` or `hook:` event for Codex and the page says their use is not recorded.
 
+### Declined approvals (codex-cli 0.180.0, 2026-12-24)
+
+Recorded on purpose through `codex app-server`: two harmless escalation requests, one answered `decline`, one `cancel`.
+
+- Both left a `CommandExecution` item with `status: "declined"`, the usual `command`, `cwd`, `parsed_cmd` and `source`, and no
+  `exit_code`, `aggregated_output` or `duration`. The command did not run. After `cancel` a `turn_aborted`
+  (`reason: "interrupted"`) follows.
+- The item does not say who refused. Only the free text of the `exec` output does (`rejected by user`, `aborted by user`).
+  Codex can also send approvals to an automatic reviewer. So: `outcome: blocked`, `denial_kind: declined`.
+- `FileChange` has the same `declined` value in Codex's generated protocol types and is mapped the same way; it has not been
+  seen in a rollout. `McpToolCall` has no such status.
+
 ### Local format check (2026-12-24)
 
-Across 18 local JSONL rollouts, including copied fork history, 158 `CommandExecution` items had
-status `completed` (138) or `failed` (20). None had status `declined`. No structured image-view
-item or `view_image` function call appeared. The sample contained no compressed or archived
-rollouts. These counts describe records at inspection time, including duplicates.
-
-The shape of a declined command and the fields identifying a viewed image remain unverified
-on this machine. A failed command alone does not establish that approval was declined.
+Before that recording, the local JSONL rollouts, including copied fork history, held 222 `CommandExecution` items with status
+`completed` (193) or `failed` (29). One `ImageView` item was recorded on purpose and is mapped (see the table); a view that
+failed has not been seen. The sample contained no compressed or archived rollouts.
