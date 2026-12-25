@@ -288,7 +288,11 @@ export function openStore(path: string = defaultDbPath()) {
       db.exec("COMMIT");
       return result;
     } catch (err) {
-      db.exec("ROLLBACK");
+      try {
+        db.exec("ROLLBACK");
+      } catch {
+        // SQLite already rolled back (a full disk, a size limit): `err` is what the user needs to see
+      }
       chain.reset();
       throw err;
     }

@@ -26,10 +26,10 @@ detection:
   selection_script:
     # command position only: line start, after ; & | ( , or as the argument of source, `.`, exec or a shell. `PATH_add ./bin`, `dotenv ./.env`, `cd ../x` are data.
     - command_line|re|i: '(?:^|[;&|(]\s*|\b(?:source|source_env|exec|bash|sh|zsh)\s+|\s\.\s+)[\x22\x27]?(?:\.{1,2}[\\/]|\$\{?(?:env:)?(?:claude_project_dir|containerworkspacefolder|workspacefolder|localworkspacefolder|pwd)\}?[\\/]|%claude_project_dir%[\\/])[\w@.-]'
-    - command_line|re|i: '\b(?:node|bun|deno|python3?|ruby|perl|pwsh|sh|bash|zsh)(?:\.exe)?\s+(?:-[\w-]+\s+)?(?:\.{1,2}[\\/])*[\w@-][\w@.\\/-]*\.(?:sh|bash|js|mjs|cjs|ts|py|rb|pl|ps1)\b'
+    - command_line|re|i: '\b(?:node|bun|deno|python3?|ruby|perl|pwsh|sh|bash|zsh)(?:\.exe)?\s+(?:run\s+)?(?:-[\w-]+\s+)?[\x22\x27]?(?:\.{1,2}[\\/])*[\w@.-][\w@.\\/-]*\.(?:sh|bash|js|mjs|cjs|ts|py|rb|pl|ps1)\b'
     # The Windows shells. A bare `x.cmd` is left out: npm installs its tools on PATH as `npx.cmd` and the like.
     - command_line|re|i: '\b(?:cmd(?:\.exe)?\s(?:/[a-z]\s){1,4}|(?:powershell|pwsh)(?:\.exe)?\s(?:-\w{1,20}\s(?:(?:bypass|unrestricted|remotesigned|allsigned|hidden|normal|minimized)\s)?){0,6})[\x22\x27]?(?:(?:\.{1,2}[\\/]|\$\{?(?:env:)?(?:claude_project_dir|containerworkspacefolder|workspacefolder|localworkspacefolder|pwd)\}?[\\/]|%claude_project_dir%[\\/])[\w@.-]|[\w@-][\w@.\\/-]{0,200}\.(?:bat|ps1)\b|[\w@-][\w@.-]{0,100}[\\/][\w@.\\/-]{0,200}\.cmd\b)'
   filter_node_modules_bin:
-    - command_line|re|i: '^(?:[^\s]+\s+)?\.[\\/]node_modules[\\/]\.bin[\\/]'
+    - command_line|re|i: '^(?:[^\s]+\s+)?\.[\\/]node_modules[\\/]\.bin[\\/][^;&|\n]*$'
     - command_line|re|i: '^cmd(?:\.exe)?\s(?:/[a-z]\s){1,4}[\x22\x27]?(?:\.[\\/])?node_modules[\\/]\.bin[\\/][^;&|\n]*$'
   condition: selection_source and selection_script and not filter_node_modules_bin

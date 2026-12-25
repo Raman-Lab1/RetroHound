@@ -60,6 +60,7 @@ function linkOf(prev: AgentEvent, e: AgentEvent, first: AgentEvent, rule: Rule |
 function words(line = ""): string[] | undefined {
   const re = /[ \t]*((?:[\w@%+=:,./~-]|"[^"`$\\\n]*"|'[^'\n]*')+)(?=[ \t]|$)/y;
   const s = line.trim(), out: string[] = [];
+  if (/["'=@]~/.test(s)) return undefined; // the shell keeps this `~` as it is, so it names no file under home
   while (re.lastIndex < s.length) {
     const m = re.exec(s);
     if (!m) return undefined;
@@ -68,7 +69,7 @@ function words(line = ""): string[] | undefined {
   return out;
 }
 
-const LOCAL = /^(?:localhost|.*\.localhost|127\..*|0\.0\.0\.0|\[?::1\]?)$/i;
+const LOCAL = /^(?:localhost|.*\.localhost|127\..*|0\.0\.0\.0|\[?::1\]?)\.?$/i;
 /** The one file a plain curl or scp command sends to another host. An option not listed here could change what is sent (or
  * send nothing, as --help does), so it gives no answer. */
 export function uploadedFile(line?: string): string | undefined {

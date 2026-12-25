@@ -19,6 +19,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - The Homebrew formula and the Velociraptor artifact pin the published 0.3.5 tarball and its SHA-256.
 
 ### Security
+- A heredoc could hide the commands after it from every rule and from the live hook, when its tag was not a plain word (`<<EOF-1`,
+  `<<\EOF`), two heredocs shared a line, or a line continuation moved its end. All text after such a heredoc stays visible now.
+- `incident --anonymize` showed the project name of another session when a finding joined the two.
 - Windows: the live hook's tamper guard now stops writes to the rules folder and to `~/.retrohound` made with PowerShell or
   cmd (`Set-Content`, `Remove-Item`, `del`, ...) or named with backslashes. Before, a path written with backslashes was
   never matched there, so an agent could edit the rules or the ignore file unblocked. It also sees `curl -o` and `wget -O`
@@ -49,7 +52,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
   because part of it may have run.
 - `preflight` runs its command rules on the scripts npm runs on install, so a download piped to a shell is now high. A script's
   command is shown only when a rule matches it; otherwise only the general npm finding names the file.
-- `files_config_runs_repo_script` also matches a script path that starts with `./` or `../` (`node ./setup.js`).
+- `files_config_runs_repo_script` also matches a script path that starts with `./` or `../` (`node ./setup.js`), is in quotes or a
+  hidden folder, or comes after `bun run`.
 - `show` says what happened at each step and marks every step of a finding, not only the first: the send that follows a secret
   read is marked too. The date is shown when a session runs over midnight; times are UTC.
 - `rules show` starts with what the rule finds and its harmless causes. A part of a rule name gets suggestions.
@@ -83,7 +87,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - Three blocking rules no longer stop harmless commands: `pwsh -File build -enc utf8` (the flag belongs to the script), reading
   `core.hooksPath` with `git config --get`, and `rsync --exclude .env`.
 - `exec_git_force_push` and `exec_docker_privileged` no longer block a commit message, pull request, issue, `echo` or search
-  that only mentions such a command, and `exec_disk_wipe` no longer blocks `find ~ -name .DS_Store -delete`.
+  that only mentions such a command, unless the line also writes to a file, expands a variable in that text or runs a command the
+  rule does not know, and `exec_disk_wipe` no longer blocks `find ~ -name .DS_Store -delete`.
 - `scan`, `preflight`, `rules list` and `rules test` stop with exit 2 when the `--rules` folder is missing or no rule loads.
   Before, they reported a clean result, and `scan` removed the stored findings.
 - Two scans of one index at once both finish with every session; before, one stopped and the other could skip transcripts. A

@@ -35,7 +35,9 @@ const MAX_HEREDOCS = 64; // beyond this a command stays whole: visible to rules,
 // The body may be empty, and a terminator followed by `)`, `;` or a space also ends it: ending early only leaves more
 // text visible, while ending late would swallow the commands in between.
 // `(?!\w)`: a tag that shrinks on backtracking would rescan an unterminated body once per character of the tag.
-const HEREDOC = /(?<!<)<<-?\s*(['"]?)(\w+)(?!\w)\1([^\n]*)\n(?:([\s\S]*?)\n)??[ \t]*\2(?=[\s);&|]|$)/g;
+const HEREDOC = /(?<!<)<<-?\s*(['"]?)(\w+)(?!\w)\1(?=[\s;&|<>()])([^\n]*)\n(?:([\s\S]*?)\n)??[ \t]*\2(?=[\s);&|]|$)/g;
+// A heredoc HEREDOC does not read, such as `<<EOF-1` or `<<\EOF`: where it ends is not known, so nothing after it is taken for a body.
+const ODD_HEREDOC = /(?<!<)<<(?!<)(?!-?\s*(['"]?)\w+(?!\w)\1(?:[\s;&|<>()]|$))/;
 // The shell runs this in a body whose tag has no quotes, before the reader gets it. `\\$(` and `` \\` `` are plain text.
 const SUBSTITUTION = /(?<!\\)(?:\\\\)*(?:\$\(|`)/;
 // Commands that only store their stdin. Any other reader (a shell, python, node, ssh, sudo, a script...) may run it.
@@ -64,7 +66,7 @@ function defined<T extends object>(o: T): T {
  * `git commit -m "$(cat <<E`. Every command enclosing the heredoc on its line must be a data reader.
  */
 function isData(before: string, after: string): boolean {
-  if (PIPED_ON.test(after) || /\\\s*$/.test(after)) return false; // `cat <<E \` continues the header: `| sh` may follow
+  if (ODD_HEREDOC.test(before) || PIPED_ON.test(after) || /\\\s*$/.test(after)) return false; // `cat <<E \` continues the header: `| sh` may follow
   // A `<<` in quotes or a comment is no heredoc, so the shell runs the lines below it. Counting quotes is crude, but
   // erring keeps the body in command_line, the safe side.
   if (/[#']/.test(before) || (before.replaceAll('"$(', "").replaceAll(')"', "").split('"').length - 1) % 2) return false;
@@ -85,10 +87,16 @@ function splitHeredocs(cmd: string): [string, string | undefined] {
     const [whole, quote, tag, rest = "", body = ""] = m;
     line += cmd.slice(last, m.index);
     last = m.index + whole.length;
-    if ((quote || !SUBSTITUTION.test(body)) && isData(line, rest)) {
+    // The end is certain when the tag is alone on its line, no second heredoc shares the first line, and, for a tag without
+    // quotes, no line continuation can make or eat a tag line. If not, all from here on stays visible.
+    const end = whole.slice(whole.lastIndexOf("\n") + 1), next = cmd[last];
+    const certain = !rest.includes("<<") && (quote || !/\\\r?$/m.test(body)) &&
+      (end === tag || (whole.startsWith("<<-") && end.trimStart() === tag && !end.includes(" "))) && (next === undefined || next === "\n" || next === "\r");
+    if (certain && (quote || !SUBSTITUTION.test(body)) && isData(line, rest)) {
       if (body) bodies.push(body);
       line += `<<${tag}${rest}`;
     } else line += whole;
+    if (!certain) break;
   }
   line += cmd.slice(last);
   return [line, bodies.length ? bodies.join("\n") : undefined];

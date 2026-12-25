@@ -70,8 +70,16 @@ function build(db: Db, sel: Selection, rules: Rule[], anonymize: boolean) {
   const sessionRows = db.prepare(`SELECT session_id, agent, project_path, first_ts, last_ts, event_count, ${ARCHIVED}
     FROM sessions s WHERE session_id ${IN} ORDER BY first_ts, session_id`).all(ids);
   const isArchived = db.prepare(`SELECT ${ARCHIVED} FROM sessions s WHERE session_id = ?`); // a chain may leave the pack's sessions
-  const projects = sessionRows.flatMap((s) => (typeof s.project_path === "string" ? [s.project_path] : []));
-  const fix = anonymize ? anonymizer(files.map((f) => ({ raw_ref: { file: String(f.path), line: 0 } })), projects) : Object.assign((s: string) => s, { path: (s: string) => s });
+  // a finding can span sessions of one project: also those stored under another session with a step in one of these
+  const findingRows = db.prepare(`SELECT id, rule_id, level, ts, session_id, message, events FROM findings WHERE session_id ${IN}
+      OR EXISTS (SELECT 1 FROM json_each(findings.events) e WHERE json_extract(e.value, '$.session_id') ${IN})
+    ORDER BY ts, id`).all(ids, ids).map((r) => ({ ...r, steps: JSON.parse(String(r.events)) as AgentEvent[] })); // [0] = primary event
+  // A chain prints steps of those other sessions too, so their names are hidden like the pack's own.
+  const shown = JSON.stringify([...new Set([...sel.sessions, ...findingRows.flatMap((r) => r.steps.map((e) => e.session_id))])]);
+  const column = (sql: string) => db.prepare(sql).all(shown).flatMap((r) => (typeof r.v === "string" ? [r.v] : []));
+  const names = () => anonymizer(column(`SELECT DISTINCT source_file AS v FROM events WHERE session_id ${IN}`).map((file) => ({ raw_ref: { file, line: 0 } })),
+    ["events", "sessions"].flatMap((t) => column(`SELECT DISTINCT project_path AS v FROM ${t} WHERE session_id ${IN}`)));
+  const fix = anonymize ? names() : Object.assign((s: string) => s, { path: (s: string) => s });
 
   const sessions = sessionRows.map((r) => ({ ...clean<Session>(r, fix), archived: Boolean(r.archived) }));
   const timeline = db.prepare(`SELECT id, session_id, ts, seq, agent_id, parent_tool_use_id, category, tool_name, command_line,
@@ -83,13 +91,9 @@ function build(db: Db, sel: Selection, rules: Rule[], anonymize: boolean) {
     const c = clean<Partial<PackEvent>>({ tool_name: e.tool_name ?? null, command_line: e.command_line ?? null, url: e.url ?? null, target_path: e.target_path ?? null }, fix);
     return { tool_name: c.tool_name, action: actionOf(c, 200) };
   };
-  // a finding can span sessions of one project: also those stored under another session with a step in one of these
-  const findings = db.prepare(`SELECT id, rule_id, level, ts, session_id, message, events FROM findings WHERE session_id ${IN}
-      OR EXISTS (SELECT 1 FROM json_each(findings.events) e WHERE json_extract(e.value, '$.session_id') ${IN})
-    ORDER BY ts, id`).all(ids, ids).map((r): PackFinding => {
+  const findings = findingRows.map(({ steps, ...r }): PackFinding => {
     const f = clean<Omit<PackFinding, "event_ids" | "result">>({ ...r, events: null }, fix);
     const rule = loaded.get(f.rule_id);
-    const steps = JSON.parse(String(r.events)) as AgentEvent[]; // [0] = primary event
     return { ...f, rule_name: rule?.name ?? rule?.title, result: resultOf(outcomesOf(steps)), event_ids: steps.map((e) => mask(e.id)),
       chain: chainOf(steps.map((e) => (e.agent_id ? { ...e, agent_id: fix(mask(e.agent_id)) } : e)), rule, show, (s) => Boolean(isArchived.get(s)?.archived)) };
   });

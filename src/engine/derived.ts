@@ -376,6 +376,7 @@ const TO_NULL = /^>{1,2}[ \t]*(?:\/dev\/null|&\d)(?=[\s;&|]|$)/;
  * hidden. One linear pass.
  */
 export function runnable(line: string): string {
+  if (/\r(?!\n)/.test(line)) return line; // a comment goes on after a bare \r, so what follows is not what it looks like
   const py = PY_HEREDOC.exec(line);
   if (py) {
     const body = line.slice(py[0].length).trimEnd().split("\n");
@@ -461,7 +462,7 @@ export function runnable(line: string): string {
 }
 
 // The line hands quoted text to a shell: `sh -c '…'`, `eval '…'`, `… | sh`, `sh <<< '…'`, `cmd /c "…"`.
-const RUNS_TEXT = /\b(?:(?:ba|z|da|k|a|fi)?sh|su|pwsh|powershell)(?:\.exe)?\s[^\n;&|]{0,200}?(?:-\w{0,8}c(?:ommand)?(?!\w)|<<<)|\bcmd(?:\.exe)?\s{1,5}\/[ck]\b|\beval\s|\|\s{0,5}(?:sudo\s{1,5})?(?:\/[\w/.-]{1,60}\/)?(?:ba|z|da|k|a|fi)?sh\b/i;
+const RUNS_TEXT = /\b(?:(?:ba|z|da|k|a|fi)?sh|su|pwsh|powershell)(?:\.exe)?\s[^\n;&|]{0,200}?(?:-\w{0,8}c(?:ommand)?(?!\w)|<<<)|\bcmd(?:\.exe)?\s{1,5}\/[ck]\b|\beval\s|\|\s{0,5}(?:(?:\/[\w/.-]{1,60}\/)?(?:sudo|env|command|exec|nohup|time|xargs)\s{1,5}(?:-\S{1,40}\s{1,5}){0,4}){0,3}(?:\/[\w/.-]{1,60}\/)?(?:ba|z|da|k|a|fi)?sh\b/i;
 const AGAIN = " ;\n"; // between a line and its second reading, so no pattern joins the end of one to the start of the other
 
 /** `command_line_code` of `ev`. PowerShell and cmd lines stay whole: cmd has no `#` comments. */
