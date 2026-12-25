@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { COLLECTORS } from "../src/collectors/index.ts";
+import { buildPack } from "../src/incident/pack.ts";
 import type { Finding } from "../src/normalize/types.ts";
 import { markReported, runScan, type ScanOptions } from "../src/scan.ts";
 import { verifyChain } from "../src/store/chain.ts";
@@ -164,4 +165,15 @@ correlation: { type: temporal, rules: [one, two], group-by: [project_path], time
   expect((await runScan(o)).findings).toEqual([]);
   put(file("s1"), input("secondcmd")); // both steps in one session: once, not once per session and once per project
   expect((await runScan(o)).findings.map((f) => f.rule_id)).toEqual(["pair"]);
+});
+
+test("an incident pack of either session lists the joined finding", async () => {
+  claude("s1", [[1, READ]]);
+  claude("s2", [[3, SEND]]);
+  claude("s3", [[4, "ls"]]);
+  const [f] = cross((await runScan(opts)).findings);
+  const db = openReadOnly(opts.dbPath);
+  const listed = (sid: string) => buildPack(db, { kind: "session", id: sid, sessions: [sid] }, [], false).findings.filter((x) => x.id === f!.id).length;
+  expect(["s1", "s2", "s3"].map(listed)).toEqual([1, 1, 0]);
+  db.close();
 });

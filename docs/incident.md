@@ -9,7 +9,8 @@ retrohound incident 1111aaaa --anonymize     # project names, user name and proj
 ```
 
 `<id>` is an unambiguous prefix of a session id or a finding id. A finding selects the session(s) its events belong
-to. A prefix matching more than one id is a usage error (exit 2) that lists the matches.
+to. A prefix matching more than one id is a usage error (exit 2) that lists the matches. A
+session's pack also lists findings that join it with another session of its project; the finding id gives a pack with both.
 
 | file | holds |
 |---|---|
