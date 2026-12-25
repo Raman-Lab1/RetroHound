@@ -14,7 +14,7 @@ export type Collector = {
   parserVersion: string;
   defaultRoot: () => string;
   discover: (root: string, onUnread?: OnUnread) => string[]; // sorted, forward slashes; a missing root gives []
-  parseFile: (path: string) => Promise<ParsedFile & { sha256?: string }>; // never throws for bad content
+  parseFile: (path: string) => Promise<ParsedFile & { sha256?: string }>; // never throws for bad content, only when the file cannot be read
   groupKey: (path: string) => string; // files with the same key are one session and are evaluated together (ADR 0004)
 };
 

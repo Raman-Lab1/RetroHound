@@ -1,4 +1,5 @@
 // Path logic by the path's own shape, never process.platform: a scan may read transcripts written on another OS.
+import { statSync } from "node:fs";
 
 const DRIVE = /^[A-Za-z]:[\\/]/; // C:\x, C:/x
 const UNC = /^\\\\/; // \\server\share. A leading // is POSIX: the kernel collapses it, and `rm -rf //etc` means /etc.
@@ -97,3 +98,12 @@ export function isInside(child: string, root: string): boolean {
 export type OnUnread = (e: unknown) => void;
 /** Nothing is there, as opposed to something that cannot be opened. */
 export const isMissing = (e: unknown): boolean => ["ENOENT", "ENOTDIR"].includes((e as { code?: string }).code ?? "");
+/** Whether `path` is there, is gone, or is somewhere that cannot be looked into (a closed folder). */
+export function presence(path: string): "there" | "gone" | "closed" {
+  try {
+    statSync(path);
+    return "there";
+  } catch (e) {
+    return isMissing(e) ? "gone" : "closed";
+  }
+}

@@ -347,13 +347,12 @@ describe(".jsonl.zst", () => {
     expect(groupKey(z, null)).toBe(`codex:${ROOT}`);
   });
 
-  test("a corrupt archive counts as malformed", async () => {
+  test("a corrupt archive throws, so the scan counts it as failed", async () => {
     const z = join(dir, "z/bad.jsonl.zst");
     writeFileSync(z, "x");
-    const r = await parseFileWith(z, () => {
+    await expect(parseFileWith(z, () => {
       throw new Error("bad frame");
-    });
-    expect(r.stats.malformed).toBe(1);
+    })).rejects.toThrow("bad frame");
   });
 
   const real = (zlib as unknown as { zstdCompressSync?: (b: Buffer) => Buffer }).zstdCompressSync;

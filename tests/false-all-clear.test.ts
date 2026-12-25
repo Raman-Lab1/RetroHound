@@ -1,9 +1,10 @@
 // A scan must not look clean because something went wrong: a transcript that cannot be read again, two scans at once, a
 // format that leaves findings out, an index another process holds. Hand-written transcripts, defanged data only.
 import { afterAll, beforeEach, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { writeAll } from "../src/cli/io.ts";
 import { main } from "../src/cli/main.ts";
 import { COLLECTORS } from "../src/collectors/index.ts";
 import type { ScanReport } from "../src/outputs/report.ts";
@@ -11,6 +12,7 @@ import { runScan, type ScanOptions } from "../src/scan.ts";
 import { verifyChain } from "../src/store/chain.ts";
 import { openReadOnly, openStore } from "../src/store/index.ts";
 import { indexFiles } from "../src/store/indexer.ts";
+import { open } from "../src/store/sqlite.ts";
 
 const base = mkdtempSync(join(tmpdir(), "rh-clear-"));
 const saved = { ...COLLECTORS };
@@ -104,24 +106,42 @@ test("a finding that is no longer true still goes when another file of its sessi
   expect(commands(await scan())).toEqual([]);
 });
 
-test("a slow scan that writes over a newer one's findings: the next scan has them all", async () => {
-  put(file, [cmd("a", "hitcmd one", 1)]);
+/** A scan of all agents that reads the Claude Code transcript as it is now, and goes on to the rest only when told. */
+async function slowScan() {
   put(join(dir, "codex", "sessions", "2026", "11", "07", `rollout-2026-11-07T10-00-00-${CX}.jsonl`), [
     { timestamp: "2026-11-07T10:00:00.000Z", type: "session_meta", payload: { id: CX, session_id: CX, cwd: "/home/x/b", cli_version: "0.167.0" } }]);
   let reached = () => {}, release = () => {};
   const atCodex = new Promise<void>((r) => (reached = r)), go = new Promise<void>((r) => (release = r));
   const codex = COLLECTORS.codex!;
   COLLECTORS.codex = { ...codex, parseFile: async (p) => (reached(), await go, codex.parseFile(p)) };
-  const slow = scan({ agent: "all" });
-  await atCodex; // the slow scan has read the Claude transcript by now
+  const done = scan({ agent: "all" });
+  await atCodex;
+  return { finish: () => (release(), done) };
+}
+
+test("a slow scan that writes over a newer one's findings: the next scan has them all", async () => {
+  put(file, [cmd("a", "hitcmd one", 1)]);
+  const slow = await slowScan();
   put(file, [cmd("a", "hitcmd one", 1), cmd("b", "lowcmd two", 2), cmd("c", "hitcmd three", 3)]);
   expect(commands(await scan({ level: "high" }))).toEqual(["hitcmd one", "hitcmd three"]);
-  release();
-  await slow;
+  await slow.finish();
 
   expect(commands(await scan())).toEqual(["hitcmd one", "lowcmd two", "hitcmd three"]);
   await scan();
   expect(parsed).toEqual([]); // the check of everything happens once
+});
+
+test("the same when the slow scan is stopped after writing its findings, before it records its run", async () => {
+  put(file, [cmd("a", "hitcmd one", 1)]);
+  const slow = await slowScan();
+  put(file, [cmd("a", "hitcmd one", 1), cmd("b", "hitcmd two", 2)]);
+  expect(commands(await scan())).toEqual(["hitcmd one", "hitcmd two"]);
+  const db = open(opts.dbPath!);
+  db.exec("CREATE TRIGGER stop BEFORE INSERT ON rule_runs BEGIN SELECT RAISE(ABORT, 'stopped here'); END");
+  await expect(slow.finish()).rejects.toThrow("stopped here");
+  db.exec("DROP TRIGGER stop");
+  db.close();
+  expect(commands(await scan())).toEqual(["hitcmd one", "hitcmd two"]);
 });
 
 test("attack-layer counts as seen only the findings it shows", async () => {
@@ -153,8 +173,110 @@ test("an index another process holds stops the scan at the first file, but a bus
   }
 });
 
-// Windows has no such mode, and root opens every folder.
-test.skipIf(process.platform === "win32" || process.getuid?.() === 0)("a transcript folder that cannot be opened counts as unread, for every agent; a missing one does not", async () => {
+test("files recorded after another scan cleared the marks are still marked as unchecked", async () => {
+  const files = ["s1", "s2"].map((s) => file.replace("s1", s));
+  files.forEach((f, i) => put(f, [cmd(`a${i}`, "ls", 1, { sessionId: `s${i + 1}` })]));
+  const store = openStore(opts.dbPath);
+  try {
+    const parse = COLLECTORS.claude_code!.parseFile;
+    await indexFiles(store, files, (p) => {
+      if (p === files[1]) store.clearUnchecked(store.unchecked("x")); // a quicker scan, done while this one still reads
+      return parse(p);
+    }, "1", () => void store.markUnchecked("x"));
+    expect(store.unchecked("x")).toHaveLength(1);
+  } finally {
+    store.close();
+  }
+});
+
+test("output to a file is written whole, or the command fails", () => {
+  const got: string[] = [];
+  writeAll(1, "h\u00e9llo world", (_fd, b) => (got.push(b.subarray(0, 2).toString("latin1")), Math.min(2, b.length))); // a disk that takes 2 bytes at a time
+  expect(Buffer.from(got.join(""), "latin1").toString()).toBe("h\u00e9llo world");
+  expect(() => writeAll(1, "x", () => 0)).toThrow("disk full");
+});
+
+// Windows has no such mode, and root opens everything.
+const withModes = test.skipIf(process.platform === "win32" || process.getuid?.() === 0);
+/** Runs `fn` while `path` has `mode`, and gives it back after. */
+async function closed(path: string, mode: number, fn: () => Promise<void>) {
+  chmodSync(path, mode);
+  try {
+    await fn();
+  } finally {
+    chmodSync(path, 0o700);
+  }
+}
+
+withModes("a transcript without read permission: its findings stay, it is counted in both modes, and new raw-text rules reach it later", async () => {
+  put(file, [cmd("a", "hitcmd one", 1), cmd("b", "ls", 2, {}, { description: "rawcmd" })]);
+  put(sub, [cmd("c", "ls", 3, SUB)]);
+  expect(commands(await scan())).toEqual(["hitcmd one"]);
+  await closed(file, 0, async () => {
+    put(sub, [cmd("c", "ls", 3, SUB), cmd("d", "ls", 4, SUB)]);
+    addRule("raw", { field: "tool_input" });
+    const bad = await scan();
+    expect([commands(bad), bad.scan.files.failed]).toEqual([["hitcmd one"], 1]);
+    expect((await scan({ noIndex: true })).scan.files).toMatchObject({ failed: 1, first_error: expect.stringContaining("EACCES") });
+  });
+  const good = await scan();
+  expect([commands(good), good.scan.files.failed]).toEqual([["hitcmd one", "ls"], 0]);
+});
+
+withModes("every agent's unreadable transcript counts as failed, with and without an index", async () => {
+  const files = { claude_code: file, codex: join(dir, "codex", "sessions", "2026", "11", "07", `rollout-2026-11-07T10-00-00-${CX}.jsonl`),
+    antigravity: join(dir, "antigravity", "brain", "c1", ".system_generated", "logs", "transcript_full.jsonl") };
+  for (const [agent, path] of Object.entries(files)) {
+    put(path, [{}]);
+    await closed(path, 0, async () => {
+      for (const noIndex of [true, false]) expect([agent, noIndex, (await scan({ agent, noIndex })).scan.files.failed]).toEqual([agent, noIndex, 1]);
+    });
+  }
+});
+
+withModes("a folder that lists its transcripts but does not let them be opened is not a clean scan", async () => {
+  put(file, [cmd("a", "hitcmd one", 1)]);
+  await closed(dirname(file), 0o600, async () => {
+    for (const noIndex of [true, false]) expect((await scan({ noIndex })).scan.files).toMatchObject({ indexed: 0, failed: 1 });
+  });
+  expect(commands(await scan())).toEqual(["hitcmd one"]);
+});
+
+withModes("a closed folder does not make its transcripts deleted, and rules added meanwhile reach them once it opens", async () => {
+  put(file, [cmd("a", "hitcmd one", 1), cmd("b", "ls", 2, {}, { description: "rawcmd" })]);
+  await scan();
+  await closed(dirname(file), 0, async () => {
+    addRule("raw", { field: "tool_input" });
+    const bad = await scan();
+    expect([commands(bad), bad.scan.files.gone, bad.scan.files.failed]).toEqual([["hitcmd one"], 0, 1]);
+    const store = openStore(opts.dbPath);
+    expect(store.listSessions().map((x) => x.archived)).toEqual([false]);
+    store.close();
+  });
+  expect(commands(await scan())).toEqual(["hitcmd one", "ls"]);
+});
+
+test("a transcript that was moved away and comes back is checked by the rules added meanwhile", async () => {
+  put(file, [cmd("a", "ls", 2, {}, { description: "rawcmd" })]);
+  await scan();
+  renameSync(file, `${file}.away`);
+  addRule("raw", { field: "tool_input" });
+  expect((await scan()).scan.files.gone).toBe(1);
+  renameSync(`${file}.away`, file);
+  expect(commands(await scan())).toEqual(["ls"]);
+});
+
+test("a raw-text finding of a deleted sub-agent transcript stays when the main one grows", async () => {
+  addRule("raw", { field: "tool_input" });
+  put(file, [cmd("a", "ls", 1)]);
+  put(sub, [cmd("c", "ls sub", 2, SUB, { description: "rawcmd" })]);
+  expect(commands(await scan())).toEqual(["ls sub"]);
+  rmSync(sub);
+  put(file, [cmd("a", "ls", 1), cmd("b", "ls", 3)]);
+  expect(commands(await scan())).toEqual(["ls sub"]);
+});
+
+withModes("a transcript folder that cannot be opened counts as unread, for every agent; a missing one does not", async () => {
   put(file, [cmd("a", "ls", 1)]);
   expect((await scan({ agent: "all" })).scan.files.failed).toBe(0); // no Codex or Antigravity folder at all
   const folders = { claude_code: dirname(sub), codex: join(dir, "codex", "sessions", "2026"), antigravity: join(dir, "antigravity", "brain", "c1") };

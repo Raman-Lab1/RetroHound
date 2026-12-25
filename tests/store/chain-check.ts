@@ -65,8 +65,8 @@ export const CASES: [name: string, run: (dir: string) => Promise<void>][] = [
       renameSync(file, `${file}.away`);
       assert.equal((await indexFiles(store, [], parser().parse, "p1")).gone, 1);
       assert.equal(ok(db).entries, 8);
-      renameSync(`${file}.away`, file); // same size and mtime: touched, and no longer gone
-      assert.equal((await indexFiles(store, [file], parser().parse, "p1")).skipped, 1);
+      renameSync(`${file}.away`, file); // same size and mtime: read again, its events unchanged, and no longer gone
+      assert.equal((await indexFiles(store, [file], parser().parse, "p1")).indexed, 1);
       assert.equal(ok(db).entries, 9);
       assert.throws(() => store.transaction(() => (store.markGone(file), assert.fail("boom"))));
       store.transaction(() => store.markGone(file)); // must link to the committed head, not the rolled-back one

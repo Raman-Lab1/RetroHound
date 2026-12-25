@@ -299,7 +299,8 @@ export const CASES: [name: string, run: (dir: string) => Promise<void>][] = [
       assert.equal(store.getSession("s1")?.archived, false);
       writeFileSync(sub, content);
       utimesSync(sub, when, when);
-      assert.equal((await indexFiles(store, [main, sub], parse, "1")).skipped, 2); // unchanged, so only touched
+      const back = await indexFiles(store, [main, sub], parse, "1");
+      assert.deepEqual([back.indexed, back.skipped], [1, 1]); // read again though unchanged: rules may be newer than its absence
       assert.equal(store.getFile(sub)?.gone_at, null);
     })],
 

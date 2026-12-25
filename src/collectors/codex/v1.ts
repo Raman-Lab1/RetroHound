@@ -48,8 +48,8 @@ export function groupKey(path: string, zstd: Zstd | null = defaultZstd): string 
   return key;
 }
 
-/** Parses one rollout. Never throws for bad content; throws only when a .zst cannot be read on this runtime (the scan
- * reports that as a failed file with the message). */
+/** Parses one rollout. Never throws for a bad line; throws when the file cannot be read, a corrupt or oversized .zst
+ * included (the scan reports that as a failed file with the message). */
 export async function parseFileWith(path: string, zstd: Zstd | null): Promise<ParsedFile & { sha256?: string }> {
   const file = normalizeSlashes(path);
   // ids must not change when Codex compresses the file (R2) or `codex archive` moves it to archived_sessions/
@@ -57,14 +57,7 @@ export async function parseFileWith(path: string, zstd: Zstd | null): Promise<Pa
   const stats: ParsedFile["stats"] = { lines: 0, malformed: 0, unknown_types: {} };
   const events: RawEvent[] = [];
   const unknown = new Map<string, number>();
-  let rollout: ReturnType<typeof readRollout>;
-  try {
-    rollout = readRollout(path, zstd);
-  } catch (e) {
-    if (path.endsWith(".zst") && !zstd) throw e;
-    stats.malformed++; // unreadable or a corrupt archive
-    return { events, stats };
-  }
+  const rollout = readRollout(path, zstd);
 
   const st = { session: UUID.exec(file)?.[1] ?? "", agent: undefined as string | undefined, version: undefined as string | undefined,
     cwd: undefined as string | undefined, ts: "", start: 0, guardian: false, legacy: false, sub: false, parentTurn: undefined as string | undefined,

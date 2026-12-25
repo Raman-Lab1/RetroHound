@@ -61,10 +61,15 @@ and versions follow [Semantic Versioning](https://semver.org/).
   Before, they reported a clean result, and `scan` removed the stored findings.
 - Two scans of one index at once both finish with every session; before, one stopped and the other could skip transcripts. A
   scan stopped halfway no longer makes the next one skip findings.
-- A transcript that could not be read again (locked by another program, for example) lost its findings without a word, also
-  on later scans. They stay now, the scan says that it could not read the file, and the next scan tries again.
-- A slow scan that overlapped a quicker one could put its older findings over the newer ones for good. The next scan now
-  checks everything again.
+- A transcript that could not be read (locked by another program, no permission, a damaged archive) lost its findings
+  without a word, also on later scans. They stay now, the scan says that it could not read the file, and the next scan
+  tries again.
+- Findings that only the full text showed were lost when a sub-agent's transcript was deleted and its session went on.
+- A transcript that was away for a while (a closed folder, an unmounted disk) is read again when it is back, so rules added
+  in between see it. One in a closed folder is no longer recorded as deleted.
+- Under Node, a scan written to a file on a full disk could end with exit 0 and half a report. It fails now.
+- A slow scan that overlapped a quicker one could put its older findings over the newer ones for good, also when it was
+  stopped halfway. The next scan now checks everything again.
 - `scan --format attack-layer` no longer counts findings as seen that it leaves out: those of rules without a technique.
 - A transcript folder that cannot be opened is reported as unread, like a transcript, and makes `--fail-on` exit 3. It was
   skipped without a word.

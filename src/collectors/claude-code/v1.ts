@@ -425,37 +425,31 @@ export async function parseFile(path: string): Promise<ParsedFile & { sha256?: s
   };
 
   const hash = createHash("sha256");
-  let read = false; // sha256 is returned only when the whole file was read
-  try {
-    let lineNo = 0;
-    for (const line of lines(path, hash)) {
-      lineNo++;
-      if (!line.trim()) continue;
-      stats.lines++;
-      const l = parseLine(line);
-      if (!l) {
-        stats.malformed++;
-        continue;
-      }
-      carry.ts = str(l.timestamp) ?? carry.ts;
-      firstTs ??= carry.ts;
-      carry.session_id = str(l.sessionId) ?? carry.session_id;
-      if (str(l.cwd)) {
-        carry.cwd = normalizeSlashes(l.cwd);
-        carry.project_path ??= carry.cwd;
-      }
-      carry.agent_version = str(l.version) ?? carry.agent_version;
-      carry.entrypoint = str(l.entrypoint) ?? carry.entrypoint;
-      carry.permission_mode = str(l.permissionMode) ?? carry.permission_mode;
-      try {
-        handle(l, lineNo, line);
-      } catch {
-        stats.malformed++; // e.g. nesting deep enough to overflow the stack: only this line is lost
-      }
+  let lineNo = 0;
+  for (const line of lines(path, hash)) {
+    lineNo++;
+    if (!line.trim()) continue;
+    stats.lines++;
+    const l = parseLine(line);
+    if (!l) {
+      stats.malformed++;
+      continue;
     }
-    read = true;
-  } catch {
-    stats.malformed++; // unreadable, or removed by Claude Code's cleanup mid-scan
+    carry.ts = str(l.timestamp) ?? carry.ts;
+    firstTs ??= carry.ts;
+    carry.session_id = str(l.sessionId) ?? carry.session_id;
+    if (str(l.cwd)) {
+      carry.cwd = normalizeSlashes(l.cwd);
+      carry.project_path ??= carry.cwd;
+    }
+    carry.agent_version = str(l.version) ?? carry.agent_version;
+    carry.entrypoint = str(l.entrypoint) ?? carry.entrypoint;
+    carry.permission_mode = str(l.permissionMode) ?? carry.permission_mode;
+    try {
+      handle(l, lineNo, line);
+    } catch {
+      stats.malformed++; // e.g. nesting deep enough to overflow the stack: only this line is lost
+    }
   }
 
   for (const r of results) {
@@ -491,7 +485,7 @@ export async function parseFile(path: string): Promise<ParsedFile & { sha256?: s
     if (parent) ev.parent_tool_use_id = parent;
   }
   stats.unknown_types = Object.fromEntries(unknown);
-  return { events, stats, sha256: read ? hash.digest("hex") : undefined };
+  return { events, stats, sha256: hash.digest("hex") };
 }
 
 function fileTime(path: string): string {

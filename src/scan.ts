@@ -2,12 +2,12 @@
 // session, never per file: a session is its main transcript plus its sub-agent files (and set-aside copies), and
 // event_count correlations must see all of them at once (ADR 0004). Zero network, nothing raw is persisted.
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import { COLLECTORS, type Collector } from "./collectors/index.ts";
 import { crossSession, evaluateSession, evaluateSteps, type Match, type Step } from "./engine/evaluate.ts";
 import { coldStartCutoff, FIRST_SEEN_FIELDS, firstSeenOf, setFirstSeen, type FirstSeen } from "./engine/first-seen.ts";
 import { snapshotConfig } from "./footprint/snapshot.ts";
+import { isMissing } from "./normalize/paths.ts";
 import { type Rejection, type Rule } from "./engine/load.ts";
 import { loadSources, requireRules, ruleSources } from "./cli/rules.ts";
 import { mask, maskEntropy, setMaskEntropy } from "./normalize/mask.ts";
@@ -156,7 +156,9 @@ async function scanMemory(jobs: Job[], rules: Rule[]): Promise<View> {
   const lines = noLines();
   const all = new Map<string, RawEvent[]>();
   for (const { c, paths } of jobs) {
-    const parse = safeParse(c, undefined, lines, (e) => fail(files, mask(String(e))));
+    const parse = safeParse(c, undefined, lines, (e) => {
+      if (!isMissing(e)) fail(files, mask(String(e))); // else the agent deleted it just now
+    });
     for (const [id, events] of await collect([...groupPaths(c, paths).values()], parse)) all.set(id, [...events.values()]);
   }
   // Every agent is parsed before any evaluates: first-seen compares across all of them.
@@ -188,7 +190,7 @@ async function scanIndexed(jobs: Job[], store: Store, rules: Rule[], hash: strin
   const started = new Date().toISOString();
   const lines = noLines(); // only files the indexer parses this run; re-reads for evaluation are not counted twice
   const files: Files = { indexed: 0, skipped: 0, gone: 0, failed: 0 };
-  const dirty: { c: Collector; sessions: Sessions; unread: string[]; full: boolean }[] = [];
+  const dirty: { c: Collector; mark: () => void; sessions: Sessions; unread: string[]; full: boolean }[] = [];
   const marks: string[] = [];
   const runsBefore = new Map(jobs.map((j) => [scopeOf(j), store.ruleRunCount(scopeOf(j))]));
   for (const job of jobs) {
@@ -196,8 +198,9 @@ async function scanIndexed(jobs: Job[], store: Store, rules: Rule[], hash: strin
     const stopped = store.unchecked(scope); // read before any file is: this full check covers what those scans recorded
     marks.push(...stopped);
     const full = stopped.length > 0 || store.lastRuleRun(scope)?.rule_set_hash !== hash; // the run is recorded at the end
-    const { index, sessions, unread } = await indexAgent(job.c, store, job.paths, full, lines, () => void marks.push(store.markUnchecked(scope)));
-    dirty.push({ c: job.c, sessions, unread, full });
+    const mark = () => void marks.push(store.markUnchecked(scope));
+    const { index, sessions, unread } = await indexAgent(job.c, store, job.paths, full, lines, mark);
+    dirty.push({ c: job.c, mark, sessions, unread, full });
     files.indexed += index.indexed;
     files.skipped += index.skipped;
     files.gone += index.gone;
@@ -206,7 +209,7 @@ async function scanIndexed(jobs: Job[], store: Store, rules: Rule[], hash: strin
   if (dirty.some((d) => d.full)) store.repairSessions();
   // Every agent is indexed before any evaluates, so the first-seen query sees all of this scan's events (ADR 0016).
   const projects = withFirstSeen(rules, () => store.firstSeen(coldStartCutoff(store.listSessions().map((s) => s.first_ts))), () =>
-    dirty.flatMap(({ c, sessions, unread, full }) => evaluateAgent(c, store, rules, sessions, unread, full)));
+    dirty.flatMap(({ c, mark, sessions, unread, full }) => evaluateAgent(c, store, rules, sessions, unread, full, mark)));
   joinSessions(store, rules, [...new Set(projects)]);
   const events = store.listSessions().reduce((n, s) => n + s.event_count, 0);
   store.recordRuleRun({ rule_set_hash: hash, started_at: started, finished_at: new Date().toISOString(), events, findings: store.listFindings().length,
@@ -249,7 +252,7 @@ async function indexAgent(c: Collector, store: Store, paths: string[], full: boo
   const counted = new Set(index.failed.map((f) => f.path));
   const sessions = await collect(dirty, safeParse(c, cache, undefined, (e, path) => {
     store.markUnread(path).forEach((id) => unread.add(id));
-    if (counted.has(mask(path)) || !existsSync(path)) return; // the indexer counted it, or it was deleted just now
+    if (counted.has(mask(path)) || isMissing(e)) return; // the indexer counted it, or it was deleted just now
     index.failed.push({ path: mask(path), error: mask(String(e)) });
     index.skipped--; // it was unchanged, or its events would be in the cache
   }));
@@ -272,19 +275,20 @@ function joinSessions(store: Store, rules: Rule[], projects: string[]): void {
 }
 
 /** Evaluates each session alone and stores the result. Returns the projects whose sessions must be joined again.
- * `unread` are the sessions with a file that could not be read just now. */
-function evaluateAgent(c: Collector, store: Store, rules: Rule[], sessions: Sessions, unread: string[], full: boolean): string[] {
+ * `unread` are the sessions with a file that could not be read just now. `mark` notes that the scope is not settled, with
+ * the findings: another scan may have cleared this one's marks, and newer findings than these may be the ones replaced. */
+function evaluateAgent(c: Collector, store: Store, rules: Rule[], sessions: Sessions, unread: string[], full: boolean, mark: () => void): string[] {
   for (const id of unread) if (!sessions.has(id)) sessions.set(id, new Map()); // none of its files could be read
   // A split session with a file gone or unread: the other files are a partial view, so add the rows of that file (ids the
   // raw parse lacks), or replaceFindings would drop findings only the whole session showed (0008).
   const rows = new Map([...sessions].map(([id, events]) => [id, store.goneEvents(id).filter((e) => !events.has(e.id))]));
   const done = [...sessions].map(([id, events]) => evaluateSession(rules, [...events.values(), ...(rows.get(id) as RawEvent[])]));
-  // Stored rows are masked and may no longer match, so a finding on an unread event stays until the file can be read.
-  const kept = unread.flatMap((id) => {
-    const ids = new Set(rows.get(id)!.map((e) => e.id));
-    return store.listFindings(id).filter((f) => f.events.some((e) => ids.has(e.id)));
-  });
-  const projects = store.replaceFindings([...sessions.keys()], [...kept, ...done.flatMap((d) => d.matches.map(toFinding))], done.flatMap((d) => d.steps.map(toHit)));
+  // Stored rows are masked and may no longer match, so a finding on a gone or unread event stays: that was its evidence.
+  const old = new Set([...rows.values()].flatMap((es) => es.map((e) => e.id)));
+  const kept = !old.size ? [] : [...rows].flatMap(([id, es]) =>
+    es.length ? store.listFindings(id).filter((f) => f.events.some((e) => old.has(e.id))) : []);
+  const projects = !sessions.size ? [] : store.replaceFindings([...sessions.keys()], [...kept, ...done.flatMap((d) => d.matches.map(toFinding))],
+    done.flatMap((d) => d.steps.map(toHit)), [...old], mark);
   if (full) {
     // Sessions whose transcripts are gone can only be re-read from masked rows (0006, 0008): keep their old evidence.
     for (const s of store.listSessions().filter((s) => s.agent === c.agent && s.archived)) {

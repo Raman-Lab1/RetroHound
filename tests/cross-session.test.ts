@@ -10,6 +10,8 @@ import type { Finding } from "../src/normalize/types.ts";
 import { markReported, runScan, type ScanOptions } from "../src/scan.ts";
 import { verifyChain } from "../src/store/chain.ts";
 import { openReadOnly, openStore } from "../src/store/index.ts";
+import { MIGRATIONS, migrate } from "../src/store/schema.ts";
+import { open } from "../src/store/sqlite.ts";
 
 const base = mkdtempSync(join(tmpdir(), "rh-cross-"));
 const saved = { ...COLLECTORS };
@@ -138,7 +140,8 @@ test("a scan stopped before the join is made up for by the next one", async () =
   expect(steps((await runScan(opts)).findings)).toEqual([[READ, SEND]]);
 });
 
-test("a rule that reads raw text keeps its joined finding when only the other session changes", async () => {
+/** A rules folder where "rawword" in the raw input of one session and "secondcmd" in another make one finding. */
+function pairRules(): string {
   const rules = join(dir, "rules");
   mkdirSync(rules);
   const step = (name: string, field: string, value: string) => `title: ${name}
@@ -153,6 +156,11 @@ name: pair
 level: medium
 correlation: { type: temporal, rules: [one, two], group-by: [project_path], timespan: 5m }
 `);
+  return rules;
+}
+
+test("a rule that reads raw text keeps its joined finding when only the other session changes", async () => {
+  const rules = pairRules();
   const input = (command: string) => [{ type: "assistant", uuid: "r", sessionId: "s1", timestamp: at(1), cwd: "/w/app",
     message: { content: [{ type: "tool_use", id: "r", name: "Bash", input: { command, description: "rawword" } }] } }];
   put(file("s1"), input("ls"));
@@ -165,6 +173,74 @@ correlation: { type: temporal, rules: [one, two], group-by: [project_path], time
   expect((await runScan(o)).findings).toEqual([]);
   put(file("s1"), input("secondcmd")); // both steps in one session: once, not once per session and once per project
   expect((await runScan(o)).findings.map((f) => f.rule_id)).toEqual(["pair"]);
+});
+
+test("a joined finding stays when the raw-text step is in a deleted sub-agent transcript and the main one grows", async () => {
+  const o = { ...opts, rulesDir: pairRules() };
+  const sub = join(dirname(file("s1")), "s1", "subagents", "agent-a1.jsonl");
+  put(sub, [{ type: "assistant", uuid: "r", sessionId: "s1", isSidechain: true, agentId: "a1", timestamp: at(1), cwd: "/w/app",
+    message: { content: [{ type: "tool_use", id: "r", name: "Bash", input: { command: "ls", description: "rawword" } }] } }]);
+  claude("s1", [[0, "ls"]]);
+  claude("s2", [[2, "secondcmd"]]);
+  expect((await runScan(o)).findings.map((f) => f.rule_id)).toEqual(["pair"]);
+  rmSync(sub);
+  claude("s1", [[0, "ls"], [4, "ls"]]);
+  expect((await runScan(o)).findings.map((f) => f.rule_id)).toEqual(["pair"]);
+  claude("s2", [[2, "ls"]]); // the side still on disk no longer does it
+  expect((await runScan(o)).findings).toEqual([]);
+});
+
+test("one event that is two steps counts once; a finding over two directories stays when either is joined again", async () => {
+  const step = (name: string) => `title: ${name}\nname: ${name}\nlogsource: { product: ai_coding_agent }\ndetection: { selection: { command_line|contains: ${name}cmd }, condition: selection }\nlevel: low\n---\n`;
+  const corr = (name: string, type: string, of: string, by: string, more = "") =>
+    `title: ${name}\nname: ${name}\nlevel: medium\ncorrelation: { type: ${type}, rules: [${of}], group-by: [${by}], timespan: 5m${more} }\n`;
+  const rules = join(dir, "rules");
+  mkdirSync(rules);
+  writeFileSync(join(rules, "count.yml"), step("one") + step("two") + corr("twice", "event_count", "one, two", "project_path", ", condition: { gte: 2 }"));
+  writeFileSync(join(rules, "chain.yml"), step("from") + step("to") + step("last") + corr("move", "temporal_ordered", "from, to", "session_id") + "---\n" + corr("joined", "temporal", "move, last", "project_path"));
+  const o = { ...opts, rulesDir: rules };
+  const found = async () => (await runScan(o)).findings.map((f) => f.rule_id).sort();
+  claude("s1", [[1, "onecmd twocmd"]]);
+  expect(await found()).toEqual([]);
+  claude("s2", [[2, "onecmd"]]);
+  expect(await found()).toEqual(["twice"]);
+
+  const line = (sid: string, m: number, command: string, cwd: string) => ({ type: "assistant", uuid: `${sid}-${m}`, sessionId: sid, timestamp: at(m), cwd,
+    message: { content: [{ type: "tool_use", id: `t-${sid}-${m}`, name: "Bash", input: { command } }] } });
+  for (const sid of ["s1", "s2"]) rmSync(file(sid));
+  opts.dbPath = o.dbPath = join(dir, "second.db");
+  put(file("s3"), [line("s3", 1, "fromcmd", "/w/a")]);
+  put(join(dirname(file("s3")), "s3", "subagents", "agent-a1.jsonl"), [{ ...line("s3", 2, "tocmd", "/w/b"), isSidechain: true, agentId: "a1" }]);
+  claude("s4", [[3, "lastcmd"]], "/w/b");
+  expect(await found()).toEqual(["joined"]);
+  claude("s5", [[3, "lastcmd"]], "/w/a"); // joins /w/a again, where the finding has a step but not its place
+  expect(await found()).toEqual(["joined"]);
+});
+
+test("a session whose transcript is gone still takes part when the joining rule is new", async () => {
+  mkdirSync(join(dir, "rules"));
+  writeFileSync(join(dir, "rules", "other.yml"), "title: Other\nname: other\nlevel: low\nlogsource: { product: ai_coding_agent }\ndetection: { selection: { command_line|contains: othercmd }, condition: selection }\n");
+  claude("s1", [[1, READ]]);
+  claude("s2", [[3, SEND]]);
+  await runScan({ ...opts, rulesDir: join(dir, "rules") });
+  rmSync(file("s1"));
+  expect(steps((await runScan(opts)).findings)).toEqual([[READ, SEND]]);
+});
+
+test("an index of the released version joins its old sessions after the upgrade", async () => {
+  claude("s1", [[1, READ]]);
+  claude("s2", [[3, SEND]]);
+  await runScan(opts);
+  const old = open(join(dir, "v5.db"));
+  migrate(old, MIGRATIONS.slice(0, 5));
+  old.exec(`ATTACH '${opts.dbPath}' AS cur`);
+  for (const { name } of old.prepare("SELECT name FROM main.sqlite_master WHERE type = 'table'").all()) {
+    const cols = old.prepare(`PRAGMA main.table_info(${name})`).all().map((c) => c.name).join(", ");
+    old.exec(`INSERT INTO main.${name} (${cols}) SELECT ${cols} FROM cur.${name}`);
+  }
+  old.close();
+  claude("s2", [[3, SEND], [5, "ls"]]); // only this one is read again, unless the upgrade asks for all
+  expect(steps((await runScan({ ...opts, dbPath: join(dir, "v5.db") })).findings)).toEqual([[READ, SEND]]);
 });
 
 test("an incident pack of either session lists the joined finding", async () => {

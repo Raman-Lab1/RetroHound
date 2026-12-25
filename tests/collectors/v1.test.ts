@@ -344,8 +344,8 @@ describe("parseFile", () => {
     expect(events[0]?.raw_ref.line).toBe(6);
   });
 
-  test("a missing file does not throw", async () => {
-    expect((await parseFile(join(dir, "gone.jsonl"))).events).toEqual([]);
+  test("a file that cannot be read throws, so the scan can count it", async () => {
+    await expect(parseFile(join(dir, "gone.jsonl"))).rejects.toThrow("ENOENT");
   });
 
   test("CRLF gives the same events as LF", async () => {

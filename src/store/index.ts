@@ -199,9 +199,8 @@ export function openStore(path: string = defaultDbPath()) {
       ON CONFLICT(path) DO UPDATE SET size = excluded.size, mtime = excluded.mtime,
         parser_version = excluded.parser_version, sha256 = excluded.sha256, last_seen = excluded.last_seen, gone_at = NULL
       RETURNING *`),
-    // last_seen is not chained, so the touch and the (chained) return of a gone file are separate statements.
+    // last_seen is not chained.
     touchFile: db.prepare("UPDATE files_indexed SET last_seen = ? WHERE path = ?"),
-    unGone: db.prepare("UPDATE files_indexed SET gone_at = NULL WHERE path = ? AND gone_at IS NOT NULL RETURNING *"),
     markGone: db.prepare("UPDATE files_indexed SET gone_at = ? WHERE path = ? AND gone_at IS NULL RETURNING *"),
     upsertEvent: db.prepare(UPSERT_EVENT),
     deleteEvents: db.prepare("DELETE FROM events WHERE source_file = ? RETURNING *"),
@@ -309,10 +308,11 @@ export function openStore(path: string = defaultDbPath()) {
 
     listFiles: (): FileRow[] => q.listFiles.all().map((row) => plain<FileRow>(row)),
 
-    /** True when `path` has never been indexed, or its size, mtime or parser version differ from the record. */
+    /** True when `path` has never been indexed, was gone (rules may have changed since), or its size, mtime or parser
+     * version differ from the record. */
     shouldIndex(path: string, size: number, mtime: number, parser_version: string): boolean {
       const row = getFile(path);
-      return !row || row.size !== size || row.mtime !== mtime || row.parser_version !== parser_version;
+      return !row || row.gone_at !== null || row.size !== size || row.mtime !== mtime || row.parser_version !== parser_version;
     },
 
     /** Records an indexed file, keeping first_seen and clearing gone_at. */
@@ -324,7 +324,6 @@ export function openStore(path: string = defaultDbPath()) {
     /** Records that an unchanged file is still on disk. */
     touchFile(path: string): void {
       q.touchFile.run(now(), mask(path));
-      chain.append("files_indexed", "write", q.unGone.all(mask(path)));
     },
 
     /** Records that a file vanished, and returns false if it already had. Its events stay (0008). */
@@ -395,12 +394,14 @@ export function openStore(path: string = defaultDbPath()) {
     /** Swaps the stored findings of `sessionIds` for `findings`, atomically: a re-evaluation from raw text is the
      * authority for its sessions, so a rule that no longer fires must not linger. The same for their step hits. This also
      * drops the cross-session findings kept under these sessions: pass the returned projects, those with a hit before or
-     * now, to joinProjects. */
-    replaceFindings(sessionIds: string[], findings: Finding[], hits: StepHit[] = []): string[] {
+     * now, to joinProjects. `old`: events that could not be read raw this time; step hits on them stay, as the caller keeps
+     * the findings on them. `mark` runs in the same transaction. */
+    replaceFindings(sessionIds: string[], findings: Finding[], hits: StepHit[] = [], old: string[] = [], mark = () => {}): string[] {
       return transaction(() => {
+        mark();
         const before = sessionIds.flatMap((id) => {
           chain.append("findings", "delete", q.deleteFindings.all(mask(id)));
-          return steps.remove(id);
+          return steps.remove(id, old);
         });
         writeFindings(findings);
         return [...before, ...steps.write(hits)];
