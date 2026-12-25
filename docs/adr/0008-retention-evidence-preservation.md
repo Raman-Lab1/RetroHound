@@ -33,7 +33,10 @@ Evidence of what an agent did disappears unless something keeps it.
 - The index also remembers which findings scan reports showed (`reported_findings`, not chained, 0015), so a scan can
   say which are new. A finding that a filter or the ignore file left out was not shown and stays new.
 - A scan marks the scopes it is indexing until their findings are stored (`unchecked_scopes`, not chained). If it is
-  stopped in between, the next scan of that scope finds the mark and checks every session again.
+  stopped in between, the next scan of that scope finds the mark and checks every session again. The same when another
+  scan of the scope finished while this one ran: the slower one may have put older findings over newer ones.
+- A transcript that was indexed but cannot be read again when its session is checked counts as failed. Its stored rows and
+  its earlier findings stand in for it, and the next scan reads it again whatever its size and time.
 - `show` and `query` work the same on archived sessions; outputs mark them `archived`.
 
 ## Consequences

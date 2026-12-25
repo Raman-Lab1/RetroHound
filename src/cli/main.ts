@@ -6,7 +6,7 @@ import { COLLECTORS } from "../collectors/index.ts";
 import { markReported, runScan, type ScanOptions } from "../scan.ts";
 import { DEFAULT_RULES_DIR, TOOL_VERSION } from "../version.ts";
 import { LEVELS, type Level } from "../normalize/types.ts";
-import { toAttackLayer } from "../outputs/attack.ts";
+import { inLayer, toAttackLayer } from "../outputs/attack.ts";
 import { toJson } from "../outputs/json.ts";
 import { toNdjson } from "../outputs/ndjson.ts";
 import { toSarif } from "../outputs/sarif.ts";
@@ -100,7 +100,8 @@ async function scanCommand(f: ScanFlags, io: IO): Promise<number> {
     const db = f.index && f.db && resolve(f.db) !== resolve(defaultDbPath()) ? f.db : undefined; // `show` needs the same index
     io.out(toTable(report, { color: useColor(io), agent, db, level, filter, notes: summary, reportUrl }));
   }
-  if (f.index && (await io.delivered?.()) !== false) markReported(report, f.db); // last: only what the reader got counts as seen
+  const shown = format === "attack-layer" ? { ...report, findings: inLayer(report) } : report;
+  if (f.index && (await io.delivered?.()) !== false) markReported(shown, f.db); // last: only what the reader got counts as seen
   const min = failOn ? LEVELS.indexOf(failOn) : undefined;
   return min !== undefined && report.findings.some((x) => LEVELS.indexOf(x.level) >= min) ? 1 : 0;
 }

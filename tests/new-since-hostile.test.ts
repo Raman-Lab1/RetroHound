@@ -83,15 +83,19 @@ async function verifyHead(): Promise<string> {
 }
 
 /** The real CLI in its own process, writing JSON to a pipe that is read to the end or closed after its first chunk. */
+// The reader that goes away is a Node process: Bun's own destroy() goes on taking what the child writes.
+const CUT = `const [cmd, ...args] = process.argv.slice(1);
+const p = require("node:child_process").spawn(cmd, args, { stdio: ["ignore", "pipe", "inherit"] });
+p.stdout.once("data", (b) => { process.stdout.write(b); p.stdout.destroy(); });
+p.on("close", (code) => (process.exitCode = code));`;
 function child(closeEarly = false): Promise<{ code: number | null; text: string; error: string }> {
-  const p = spawn(process.execPath, [join(import.meta.dir, "..", "src", "cli", "bin.ts"), "scan", ...flags(), "--format", "json"],
+  const scan = [process.execPath, join(import.meta.dir, "..", "src", "cli", "bin.ts"), "scan", ...flags(), "--format", "json"];
+  const [cmd, ...args] = closeEarly ? ["node", "-e", CUT, ...scan] : scan;
+  const p = spawn(cmd!, args,
     { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, HOME: dir, USERPROFILE: dir } });
   let text = "";
   let error = "";
-  p.stdout.on("data", (b) => {
-    text += b;
-    if (closeEarly) p.stdout.destroy();
-  });
+  p.stdout.on("data", (b) => (text += b));
   p.stderr.on("data", (b) => (error += b));
   return new Promise((done, fail) => p.on("error", fail).on("close", (code) => done({ code, text, error })));
 }

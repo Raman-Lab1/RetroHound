@@ -57,8 +57,15 @@ followed by a successful one through another kind of tool) and `exec_mass_delete
   must not use `agent_id` (so `max_events_between` is rejected too), and its `timespan` is capped at 1h so a group
   cannot grow over all history. Events with no `project_path` are skipped, since a null key would join unrelated
   sessions. `differ_by: [session_id]` limits a rule to cross-session pairs and so avoids repeating the session-scoped
-  rule's hits. The only such rule is `secrets_read_then_egress_project` (medium, hunt lane): joining by directory also
+  rule's hits. The only such rule is `secrets_read_then_egress_project` (low, hunt lane): joining by directory also
   matches two unrelated agents in one checkout.
+
+- Amendment 2026-12-24: `scan` evaluates each session alone, so a project-scoped rule never fired there. Each session's
+  evaluation now also stores where it fired a rule that a project-scoped one joins (`step_hits`, with raw text still at
+  hand), and the scan joins those hits for every project with a changed session, across agents. An unchanged session is
+  not read again, and the result does not depend on which session changed. The project-scoped rules run only there, so
+  no pair is reported twice. `--no-index` joins the sessions of that run. The finding is kept under the session whose id
+  sorts first. The rule went from medium to low, since two sessions open on one project set it off in normal work.
 
 - Amendment 2026-11-13: silencing is per file. A non-generating correlation silences a referenced rule only when both
   sit in the same file; a generating one anywhere lifts it. A rule pack loaded with `--extra-rules` can add a

@@ -37,6 +37,7 @@ export async function indexFiles(store: Store, paths: string[], parse: Parse, pa
   const dirty = new Set<string>();
 
   for (const path of paths) {
+    let writing = false;
     try {
       // Stat before reading: a write landing mid-parse then shows as a change next run, not as already indexed.
       const { size, mtimeMs: mtime } = statSync(path);
@@ -50,6 +51,7 @@ export async function indexFiles(store: Store, paths: string[], parse: Parse, pa
       const parsed = await parse(path);
       const { events } = parsed;
       const hash = known && known.size === size && known.mtime === mtime ? known.sha256 : (parsed.sha256 ?? (await sha256(path)));
+      writing = true;
       if (!written.length) mark();
       store.transaction(() => {
         if (known && known.parser_version !== parserVersion) store.deleteEvents(path, false).forEach((s) => dirty.add(s));
@@ -59,6 +61,8 @@ export async function indexFiles(store: Store, paths: string[], parse: Parse, pa
       result.indexed++;
       result.events += events.length;
     } catch (err) {
+      // Another process holds the index: every file would wait as long and then count as unreadable. The scan stops here.
+      if (writing && /database (table )?is locked/i.test(String(err))) throw err;
       if (existsSync(path)) result.failed.push({ path: mask(path), error: mask(String(err)) });
     }
   }

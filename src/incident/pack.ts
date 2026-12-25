@@ -75,8 +75,10 @@ function build(db: Db, sel: Selection, rules: Rule[], anonymize: boolean) {
     FROM events WHERE session_id ${IN} ORDER BY ts, seq, id`).all(ids).map((r) => clean<PackEvent>(r, fix));
 
   const loaded = new Map(rules.map((r) => [r.id, r]));
-  const findings = db.prepare(`SELECT id, rule_id, level, ts, session_id, message, events FROM findings
-    WHERE session_id ${IN} ORDER BY ts, id`).all(ids).map((r): PackFinding => {
+  // a finding can span sessions of one project: also those stored under another session with a step in one of these
+  const findings = db.prepare(`SELECT id, rule_id, level, ts, session_id, message, events FROM findings WHERE session_id ${IN}
+      OR EXISTS (SELECT 1 FROM json_each(findings.events) e WHERE json_extract(e.value, '$.session_id') ${IN})
+    ORDER BY ts, id`).all(ids, ids).map((r): PackFinding => {
     const f = clean<Omit<PackFinding, "event_ids" | "result">>({ ...r, events: null }, fix);
     const rule = loaded.get(f.rule_id);
     const steps = JSON.parse(String(r.events)) as Pick<AgentEvent, "id" | "outcome" | "denial_kind">[]; // [0] = primary event

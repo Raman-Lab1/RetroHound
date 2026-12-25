@@ -127,6 +127,20 @@ export const MIGRATIONS: readonly Migration[] = [
   -- An (agent, root) scope whose files a scan has started to record and not yet checked against the rules. A row that is
   -- still there when a scan starts means an earlier one was stopped in between: its files look unchanged by now.
   CREATE TABLE unchecked_scopes (id TEXT PRIMARY KEY, scope TEXT NOT NULL);
+  -- Where a session fired a rule that a project-scoped correlation joins (0004), so a scan can join a changed session
+  -- with unchanged ones. Not chained: derived from the events, like the sessions.
+  CREATE TABLE step_hits (
+    session_id TEXT NOT NULL,
+    rule_id TEXT NOT NULL,
+    project_path TEXT NOT NULL, -- of the event the rule completed on
+    event_id TEXT NOT NULL, -- that event
+    events TEXT NOT NULL, -- JSON array of the event ids that fired it
+    PRIMARY KEY (rule_id, event_id, events)
+  );
+  CREATE INDEX step_hits_session ON step_hits (session_id);
+  CREATE INDEX step_hits_project ON step_hits (project_path);
+  -- No scope has these hits yet: without a scope each run is stale, so every scope is re-evaluated once.
+  UPDATE rule_runs SET scope = NULL;
   `,
 ];
 

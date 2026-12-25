@@ -193,7 +193,7 @@ the `correlation:` block (Sigma) or at the top level of the document; the block 
     on a tie. Use it when a main-agent read and a sub-agent send should join.
   - `[session_id, agent_id]`: one group per transcript stream, in `seq` order.
   - `[project_path]` (no `session_id`): one group across every session in that directory, so a nested `claude -p` or
-    `codex exec` joins its parent. Ordered by `ts`; `agent_id` is rejected (`unsupported-group-by`), `timespan` is at
+    `codex exec` joins its parent, once both agents are in the index or in one `--agent all` scan. Ordered by `ts`; `agent_id` is rejected (`unsupported-group-by`), `timespan` is at
     most `1h` (`project-group-timespan`), and events with no `project_path` are skipped.
 - `x-retrohound.max_events_between: N` (seq distance) needs `agent_id` in `group-by`; otherwise the rule is rejected
   (`max-events-needs-agent-id`). `timespan` works either way. With both set, both must hold.

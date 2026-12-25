@@ -274,7 +274,7 @@ test("a transcript that cannot be read is counted with its reason, masked and on
 test("an index from before this version: verify asks for a scan, the first scan after it is a first scan, then verify passes", async () => {
   await scan();
   const old = open(db);
-  old.exec(`DROP TABLE reported_findings; DROP TABLE scan_reports; DROP TABLE unchecked_scopes; PRAGMA user_version = ${MIGRATIONS.length - 1}`);
+  old.exec(`DROP TABLE reported_findings; DROP TABLE scan_reports; DROP TABLE unchecked_scopes; DROP TABLE step_hits; PRAGMA user_version = ${MIGRATIONS.length - 1}`);
   old.close();
   expect((await run("verify", "--db", db)).code).toBe(2);
   expect((await run("show", "s1", "--db", db)).code).toBe(0); // read-only: still works on the old index

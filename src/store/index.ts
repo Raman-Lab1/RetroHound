@@ -11,6 +11,7 @@ import type { AgentEvent, Finding, RawEvent } from "../normalize/types.ts";
 import { chainWriter, sessionsFromEvents } from "./chain.ts";
 import { migrate, schemaProblem } from "./schema.ts";
 import { open, type Db, type Row, type SqlValue } from "./sqlite.ts";
+import { stepHits, type StepHit } from "./steps.ts";
 
 export type FileRecord = { path: string; size: number; mtime: number; parser_version: string; sha256: string };
 export type FileRow = FileRecord & { first_seen: string; last_seen: string; gone_at: string | null };
@@ -189,6 +190,7 @@ export function openStore(path: string = defaultDbPath()) {
 
   // Every write to files_indexed, events and findings returns its rows to `chain` (ADR 0015).
   const chain = chainWriter(db);
+  const steps = stepHits(db, rowToEvent);
   const q = {
     getFile: db.prepare("SELECT * FROM files_indexed WHERE path = ?"),
     listFiles: db.prepare("SELECT * FROM files_indexed ORDER BY path"),
@@ -211,8 +213,11 @@ export function openStore(path: string = defaultDbPath()) {
         first_ts = excluded.first_ts, last_ts = excluded.last_ts, event_count = excluded.event_count`),
     sessionEvents: db.prepare("SELECT * FROM events WHERE session_id = ? ORDER BY ts, seq, id"),
     // no files_indexed row: a scan stopped while indexing stored the events but had not recorded the file yet
+    // mtime -1: markUnread
     goneEvents: db.prepare(`SELECT e.* FROM events e LEFT JOIN files_indexed f ON f.path = e.source_file
-      WHERE e.session_id = ? AND (f.path IS NULL OR f.gone_at IS NOT NULL) ORDER BY e.ts, e.seq, e.id`),
+      WHERE e.session_id = ? AND (f.path IS NULL OR f.gone_at IS NOT NULL OR f.mtime = -1) ORDER BY e.ts, e.seq, e.id`),
+    markUnread: db.prepare("UPDATE files_indexed SET mtime = -1 WHERE path = ? AND mtime <> -1 RETURNING *"),
+    fileSessions: db.prepare("SELECT DISTINCT session_id FROM events WHERE source_file = ?"),
     getSession: db.prepare(`${SESSION_SELECT} WHERE s.session_id = ?`),
     listSessions: db.prepare(`${SESSION_SELECT} ORDER BY s.first_ts, s.session_id`),
     // A repeat refreshes the rule's wording but keeps the stored events: a re-evaluation from DB rows may no longer
@@ -221,6 +226,9 @@ export function openStore(path: string = defaultDbPath()) {
       VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET level = excluded.level, message = excluded.message
       WHERE (findings.level, findings.message) IS NOT (excluded.level, excluded.message) RETURNING *`),
     deleteFindings: db.prepare("DELETE FROM findings WHERE session_id = ? RETURNING *"),
+    deleteProjectFindings: db.prepare(`DELETE FROM findings WHERE rule_id IN (SELECT value FROM json_each(?)) AND EXISTS
+      (SELECT 1 FROM json_each(findings.events) e WHERE json_extract(e.value, '$.project_path') IN (SELECT value FROM json_each(?)))
+      RETURNING *`),
     eventStats: db.prepare(`SELECT coalesce(sum(outcome = 'blocked'), 0) AS blocked,
         coalesce(sum(agent_id IS NOT NULL), 0) AS subagent FROM events
       WHERE (? IS NULL OR session_id IN (SELECT value FROM json_each(?)))`), // plain ? twice: Node 22.13 can't bind ?NNN
@@ -243,6 +251,7 @@ export function openStore(path: string = defaultDbPath()) {
       ), r AS (SELECT id, ts, row_number() OVER (PARTITION BY kind, v ORDER BY ts, id) AS g,
           row_number() OVER (PARTITION BY p, kind, v ORDER BY ts, id) AS pr FROM k)
       SELECT id, g = 1 AS global, pr = 1 AS project FROM r WHERE (g = 1 OR pr = 1) AND ts >= ?`),
+    ruleRunCount: db.prepare("SELECT count(*) AS n FROM rule_runs WHERE EXISTS (SELECT 1 FROM json_each(scope) WHERE value = ?)"),
     allSessionIds: db.prepare("SELECT session_id FROM events UNION SELECT session_id FROM sessions"),
     unchecked: db.prepare("SELECT id FROM unchecked_scopes WHERE scope = ?"),
     markUnchecked: db.prepare("INSERT INTO unchecked_scopes (id, scope) VALUES (?, ?)"),
@@ -356,7 +365,15 @@ export function openStore(path: string = defaultDbPath()) {
 
     sessionEvents: (sessionId: string): AgentEvent[] => q.sessionEvents.all(sessionId).map(rowToEvent),
 
-    /** The session's events whose file is gone: masked rows, the only copy left (0008). */
+    /** Records that an indexed file could not be read again: the next scan parses it whatever its size and time, and until
+     * then its stored rows stand in for it (goneEvents). Returns the sessions it holds events of. */
+    markUnread(path: string): string[] {
+      const file = mask(path);
+      transaction(() => chain.append("files_indexed", "write", q.markUnread.all(file)));
+      return q.fileSessions.all(file).map((r) => r.session_id as string);
+    },
+
+    /** The session's events whose file is gone or could not be read: masked rows, the only copy to be had (0008). */
     goneEvents: (sessionId: string): AgentEvent[] => q.goneEvents.all(sessionId).map(rowToEvent),
 
     getSession(sessionId: string): SessionRow | undefined {
@@ -366,17 +383,39 @@ export function openStore(path: string = defaultDbPath()) {
 
     listSessions: (): SessionRow[] => q.listSessions.all().map(rowToSession),
 
-    /** Masks and stores findings in one transaction. Events go through toStored: a RawEvent type-checks as AgentEvent. */
-    insertFindings(findings: Finding[]): void {
-      transaction(() => writeFindings(findings));
+    /** Masks and stores findings in one transaction. Events go through toStored: a RawEvent type-checks as AgentEvent.
+     * Returns the projects `hits` are in, for joinProjects. */
+    insertFindings(findings: Finding[], hits: StepHit[] = []): string[] {
+      return transaction(() => {
+        writeFindings(findings);
+        return steps.write(hits);
+      });
     },
 
     /** Swaps the stored findings of `sessionIds` for `findings`, atomically: a re-evaluation from raw text is the
-     * authority for its sessions, so a rule that no longer fires must not linger. */
-    replaceFindings(sessionIds: string[], findings: Finding[]): void {
-      transaction(() => {
-        for (const id of sessionIds) chain.append("findings", "delete", q.deleteFindings.all(mask(id)));
+     * authority for its sessions, so a rule that no longer fires must not linger. The same for their step hits. This also
+     * drops the cross-session findings kept under these sessions: pass the returned projects, those with a hit before or
+     * now, to joinProjects. */
+    replaceFindings(sessionIds: string[], findings: Finding[], hits: StepHit[] = []): string[] {
+      return transaction(() => {
+        const before = sessionIds.flatMap((id) => {
+          chain.append("findings", "delete", q.deleteFindings.all(mask(id)));
+          return steps.remove(id);
+        });
         writeFindings(findings);
+        return [...before, ...steps.write(hits)];
+      });
+    },
+
+    /** Replaces what the cross-session rules `ruleIds` found in `projects` with what `join` makes of all their step hits,
+     * whichever session or agent they came from. One transaction, so of two scans the later one joins the hits of both. */
+    joinProjects(ruleIds: string[], projects: string[], join: (hits: StepHit[]) => Finding[]): void {
+      transaction(() => {
+        const old = q.deleteProjectFindings.all(JSON.stringify(ruleIds.map(mask)), JSON.stringify(projects));
+        chain.append("findings", "delete", old);
+        // A step may hold events of a second directory: its finding goes with either project, so both are joined again.
+        const paths = old.flatMap((r) => rowToFinding(r).events.map((e) => e.project_path ?? ""));
+        writeFindings(join(steps.read([...new Set([...projects, ...paths])])));
       });
     },
 
@@ -420,6 +459,9 @@ export function openStore(path: string = defaultDbPath()) {
       const row = q.lastRuleRun.get(s, s);
       return row && plain<RuleRun>(row);
     },
+
+    /** How many runs evaluated `scope`: a scan that finds more than its own at the end ran at the same time as another. */
+    ruleRunCount: (scope: string): number => Number(q.ruleRunCount.get(mask(scope))!.n),
 
     /** Marks of scans that recorded files of `scope` and have not finished checking them: stopped, or still running. */
     unchecked: (scope: string): string[] => q.unchecked.all(mask(scope)).map((r) => r.id as string),

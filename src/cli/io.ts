@@ -12,6 +12,7 @@ export class UsageError extends Error {}
 // The reader went away (`| head`): nothing left to print to, but the command still finishes and keeps its exit code.
 // Node reports EPIPE as an 'error' event on stdout, which crashes the process unless something listens.
 let closed = false;
+let written: Promise<void> = Promise.resolve(); // settles once the last write did, and with it every earlier one
 const ignoreEpipe = (e: Error) => {
   if ((e as { code?: string }).code !== "EPIPE") throw e;
   closed = true;
@@ -21,20 +22,22 @@ export function processIO(): IO {
   if (!process.stdout.listeners("error").includes(ignoreEpipe)) process.stdout.on("error", ignoreEpipe);
   return {
     out: (s) => {
-      try {
-        process.stdout.write(s);
-      } catch (e) {
-        ignoreEpipe(e as Error); // a synchronous EPIPE
-      }
+      if (!s) return;
+      written = new Promise((done) => {
+        try {
+          process.stdout.write(s, () => done());
+        } catch (e) {
+          done();
+          ignoreEpipe(e as Error); // a synchronous EPIPE
+        }
+      });
     },
     err: (s) => void process.stderr.write(s),
     isTTY: Boolean(process.stdout.isTTY),
     env: process.env,
-    // The write's callback runs after every earlier write; the 'error' event can come a tick after it.
-    delivered: () => new Promise((done) => {
-      if (closed) return done(false);
-      process.stdout.write("", (e) => setImmediate(() => done(!e && !closed)));
-    }),
+    // The 'error' event can come a tick after the write's callback. An empty write cannot stand in for the last one: Bun
+    // calls its callback before the earlier writes are done.
+    delivered: () => written.then(() => new Promise((done) => setImmediate(() => done(!closed)))),
   };
 }
 
