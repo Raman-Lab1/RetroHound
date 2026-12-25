@@ -26,3 +26,13 @@ test("exec_decode_to_shell: -e and -enc after -File or -Command belong to the sc
     `${ps} -com deploy -e staging`, "pwsh /File build /e prod1", "pwsh -NoLogo; ffmpeg -enc copy",
   ]);
 });
+
+test("exec_git_global_hooks: reading the setting is not changing it", () => {
+  const read = "git config --global --get core.hooksPath";
+  check("exec_git_global_hooks", [
+    "git config --global core.hooksPath /x", `${read}; git config --global core.hooksPath /x`, `${read} || git config --global core.hooksPath /x`, `${read}\ngit config --system init.templateDir /x`,
+    "git config --global core.hooksPath /x '--get core.hooksPath'", "git config --global core.hooksPath '/x --get'", "git config --global core.hooksPath --get-x", "git config --global --replace-all core.hooksPath /x",
+    "git config --global --get core.hooksPath$(git config --global core.hooksPath /x)", "git config --global --add core.hooksPath /x", "git config --global --unset core.hooksPath", "git config --global core.hooks''Path /x --get",
+    `${read} /x`, `${read} 2>/dev/null; git config --global core.hooksPath /x`, "git config --global --get user.name && git config --global core.hooksPath /x", "git config set --global core.hooksPath /x", "git config --global `git config --global --get core.hooksPath`",
+  ], [read, `${read} || true`, "git config --get --global core.hooksPath 2>/dev/null", "git config --system --get-all init.templateDir", "H=$(git config --global --get core.hooksPath)", "git -C app config --global --get core.hooksPath"]);
+});
