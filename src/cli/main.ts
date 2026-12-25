@@ -98,7 +98,7 @@ async function scanCommand(f: ScanFlags, io: IO): Promise<number> {
     if (others.length) summary.push(`  Not scanned: ${others.map((a) => AGENT_LABEL[a] ?? a).join(", ")}. To include: retrohound scan --agent all`);
     const filter = [f.since && `--since ${f.since}`, f.project && `--project ${f.project}`].filter(Boolean).join(" ");
     const db = f.index && f.db && resolve(f.db) !== resolve(defaultDbPath()) ? f.db : undefined; // `show` needs the same index
-    io.out(toTable(report, { color: useColor(io), agent, db, level, filter, notes: summary, reportUrl }));
+    io.out(toTable(report, { color: useColor(io), agent, db, level, onlyNew: f.new, filter, notes: summary, reportUrl }));
   }
   if (f.index && (await io.delivered?.()) !== false) markReported(report, f.db); // last: only what the reader got counts as seen
   const min = failOn ? LEVELS.indexOf(failOn) : undefined;

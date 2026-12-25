@@ -122,6 +122,20 @@ describe("toTable", () => {
     expect(seen([])).not.toContain("NEW]");
     expect(seen()).not.toContain("since the last scan"); // first scan
   });
+  test("--new and --level never read as a clean history", () => {
+    const scan = { ...report().scan, new: { since: "2026-11-06T09:30:00.000Z", finding_ids: ["f3"] } };
+    const low = finding({ id: "f3", level: "low" });
+    const table = (fs: Finding[], o: object, s: object = scan) => toTable(report({ scan: s as typeof scan }, fs), { color: false, ...o });
+    const none = table([], { onlyNew: true });
+    expect(none).toContain("Found: no new findings\n");
+    expect(none).toContain("Nothing new since the last scan");
+    expect(table([low], { onlyNew: true })).toContain("Found: 1 low\n  No new high or critical\n");
+    expect(table([low], {})).toContain("Found: 1 low\n  Nothing high or critical\n"); // every finding was looked at
+    expect(table([], { onlyNew: true, level: "high" })).toContain("Found: no new findings at high or above (--level hides the rest)\n  Nothing new at high or above since the last scan (");
+    expect(table([], { level: "critical" })).toContain("Nothing new at critical or above since the last scan (");
+    expect(table([], { level: "informational" })).toContain("Nothing new since the last scan ("); // hides nothing
+    expect(table([], { onlyNew: true }, report().scan)).toContain("Found: no findings\n"); // first scan: nothing was left out
+  });
   test("notes come before the result, and the commands to copy come last", () => {
     const out = toTable(report(), { color: false, notes: ["  a note"], reportUrl: "file:///x.html" });
     const order = ["Rule: ", "a note", "Found: ", "Next:", "retrohound show", "file:///x.html"].map((s) => out.indexOf(s));

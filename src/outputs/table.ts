@@ -104,9 +104,9 @@ export const AGENT_LABEL: Record<string, string> = { claude_code: "Claude Code",
 export const arg = (p: string) =>
   /^[\w./~:-]+$/.test(p) ? p : /^(?!.*\\$)[\p{L}\p{N}_./~:\\ ()&,@+=#-]+$/u.test(p) ? `"${p}"` : `'${p.replace(/'/g, `'\\''`)}'`;
 
-/** Counts by level, what happened to the serious ones, and what is new. `level`: says that --level hides the rest, so
- * "no findings" does not read as clean. */
-function verdictLines({ scan, findings }: ScanReport, c: Colors, level?: Level): string[] {
+/** Counts by level, what happened to the serious ones, and what is new. Says so when --level or --new left
+ * findings out, so an empty result does not read as clean. */
+function verdictLines({ scan, findings }: ScanReport, c: Colors, { level, onlyNew }: TableOptions): string[] {
   const counts = LEVELS.slice().reverse()
     .map((l) => [l, findings.filter((f) => f.level === l).length] as const).filter(([, k]) => k)
     .map(([l, k]) => paint(c, l, `${n(k)} ${l}`));
@@ -115,10 +115,12 @@ function verdictLines({ scan, findings }: ScanReport, c: Colors, level?: Level):
   const freshSerious = fresh.filter(isSerious).length;
   const since = scan.new && `since the last scan (${term(scan.new.since.slice(0, 16).replace("T", " "))} UTC)`;
   const actions = groupFindings(findings).length;
+  const at = level && level !== "informational" ? ` at ${level} or above` : "";
+  const newOnly = onlyNew && scan.new; // the first scan reports everything
   return [
-    `  Found: ${counts.join(", ") || "no findings"}${level && level !== "informational" ? ` at ${level} or above (--level hides the rest)` : ""}`,
-    ...(findings.length ? [`  ${serious.length ? `High or critical: ${whatHappened(serious)}` : "Nothing high or critical"}`] : []),
-    ...(since ? [fresh.length ? c.bold(`  New ${since}: ${n(fresh.length)}${freshSerious ? `, ${n(freshSerious)} of them high or critical` : ""}`) : `  Nothing new ${since}`] : []),
+    `  Found: ${counts.join(", ") || (newOnly ? "no new findings" : "no findings")}${at && `${at} (--level hides the rest)`}`,
+    ...(findings.length ? [`  ${serious.length ? `High or critical: ${whatHappened(serious)}` : newOnly ? "No new high or critical" : "Nothing high or critical"}`] : []),
+    ...(since ? [fresh.length ? c.bold(`  New ${since}: ${n(fresh.length)}${freshSerious ? `, ${n(freshSerious)} of them high or critical` : ""}`) : `  Nothing new${at} ${since}`] : []),
     ...(actions < findings.length ? [`  ${n(findings.length)} findings on ${plural(actions, "action")}: one action can match several rules`] : []),
   ];
 }
@@ -140,8 +142,8 @@ function nextLines(report: ScanReport, opts: TableOptions): string[] {
 }
 
 /** `agent`: the --agent value; `db`: the --db path when it is not the default, so the hint's command finds the same index;
- * `level`: the --level value; `filter`: the options that chose sessions, for the empty state; `notes`: lines printed above the result. */
-type TableOptions = { color: boolean; agent?: string; db?: string; level?: Level; filter?: string; notes?: string[]; reportUrl?: string };
+ * `level`: the --level value; `onlyNew`: --new was given; `filter`: the options that chose sessions, for the empty state; `notes`: lines printed above the result. */
+type TableOptions = { color: boolean; agent?: string; db?: string; level?: Level; onlyNew?: boolean; filter?: string; notes?: string[]; reportUrl?: string };
 
 /** A scan that could not read some files must not look clean. Undefined when all were read. */
 export function unreadWarning(scan: ScanReport["scan"]): string | undefined {
@@ -188,7 +190,7 @@ export function toTable(report: ScanReport, opts: TableOptions): string {
     ...blockedLines(scan.blocked_breakdown),
     ...(opts.notes ?? []),
     "  " + "-".repeat(45),
-    ...verdictLines(report, c, opts.level),
+    ...verdictLines(report, c, opts),
     ...nextLines(report, opts),
   ];
   // Masked line by line, as in show.ts: a value that ends in `--password` or `TOKEN=` must not take the next line's first word for its secret.
