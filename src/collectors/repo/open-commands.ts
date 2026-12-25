@@ -9,13 +9,13 @@ const LIFECYCLE = ["initializeCommand", "onCreateCommand", "updateContentCommand
 const INSTALL_SCRIPTS = ["preinstall", "install", "postinstall", "prepublish", "preprepare", "prepare", "postprepare", "dependencies"];
 
 /** JSONC (devcontainer.json, tasks.json): drop comments outside strings and trailing commas, then parse. Undefined if it still is not JSON.
- * An unclosed string or comment runs to the end of the text, so a hostile file cannot make the pattern rescan it. */
+ * An unclosed string or comment runs to the end of the text, also past a lone last backslash, so a hostile file cannot make the pattern rescan it. */
 export function parseJsonc(text: string): unknown {
   try {
     return JSON.parse(text);
   } catch {
     try {
-      return JSON.parse(text.replace(/("(?:\\[\s\S]|[^"\\])*(?:"|$))|\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\n]*/g, (_, s) => s ?? "").replace(/,(\s*[}\]])/g, "$1"));
+      return JSON.parse(text.replace(/("(?:\\(?:[\s\S]|$)|[^"\\])*(?:"|$))|\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\n]*/g, (_, s) => s ?? "").replace(/,(\s*[}\]])/g, "$1"));
     } catch {
       return undefined;
     }

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { Command } from "commander";
 import { hookCommands, inside, MAX_FILE_BYTES, MAX_PACKAGES, MAX_WORKSPACE_DIRS, OVERSIZE_BYTES } from "../../src/collectors/repo/collect.ts";
+import { parseJsonc } from "../../src/collectors/repo/open-commands.ts";
 import { registerPreflight } from "../../src/cli/preflight.ts";
 import type { IO } from "../../src/cli/io.ts";
 import type { ScanReport } from "../../src/outputs/report.ts";
@@ -271,6 +272,15 @@ describe("preflight on broken files and repeated hooks", () => {
     const t = performance.now();
     expect(runPreflight(dir).skipped.length).toBe(2);
     expect(performance.now() - t).toBeLessThan(5_000);
+  });
+
+  test("a quote, many escaped quotes and a lone last backslash take linear time; a lone backslash is still not JSON", () => {
+    const t = performance.now();
+    // Ten times: Bun gives up on a slow pattern after about 0.4 s, while Node takes minutes on a full-size file.
+    for (let i = 0; i < 10; i++) expect(parseJsonc(`"${'\\"'.repeat(100_000)}\\`)).toBeUndefined();
+    expect(performance.now() - t).toBeLessThan(2_000);
+    expect(parseJsonc('{"a": "x\\')).toBeUndefined();
+    expect(parseJsonc('{"a": "x\\\\ // y \\"", /* z */ }')).toEqual({ a: 'x\\ // y "' });
   });
 
   test("one hook gives one finding per rule; the same command under two events gives two", () => {
