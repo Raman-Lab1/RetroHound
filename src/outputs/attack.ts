@@ -3,9 +3,20 @@
 // final mask pass as in json.ts. No tactic is set, so a technique shows under every tactic it belongs to.
 import { maskDeep } from "./json.ts";
 import { parseTags } from "./ndjson.ts";
-import type { ScanReport } from "./report.ts";
+import type { ReportRule, ScanReport } from "./report.ts";
 
 const asc = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+function techniquesOf(rule?: ReportRule): string[] {
+  const a = parseTags(rule?.tags ?? []);
+  return [...a.subtechniques, ...a.techniques.filter((t) => !a.subtechniques.some((s) => s.startsWith(`${t}.`)))];
+}
+
+/** The findings a layer shows: those whose rule has a technique. */
+export function inLayer(report: ScanReport): ScanReport["findings"] {
+  const shown = new Set(report.rules.filter((r) => techniquesOf(r).length).map((r) => r.id));
+  return report.findings.filter((f) => shown.has(f.rule_id));
+}
 
 /** A rule tagged with a sub-technique scores the sub-technique, not also its parent; a parent tagged by other rules keeps
  * its own score, and the Navigator's aggregate (sum) shows it with its sub-techniques. Findings of rules with no
@@ -15,9 +26,7 @@ export function toAttackLayer(report: ScanReport): string {
   const hits = new Map<string, Map<string, number>>(); // technique id -> rule id -> findings
   let untagged = 0;
   for (const f of report.findings) {
-    const rule = rules.get(f.rule_id);
-    const a = parseTags(rule?.tags ?? []);
-    const ids = [...a.subtechniques, ...a.techniques.filter((t) => !a.subtechniques.some((s) => s.startsWith(`${t}.`)))];
+    const ids = techniquesOf(rules.get(f.rule_id));
     if (!ids.length) untagged++;
     for (const id of ids) {
       const byRule = hits.get(id) ?? new Map<string, number>();

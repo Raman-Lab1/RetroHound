@@ -58,6 +58,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
   Before, they reported a clean result, and `scan` removed the stored findings.
 - Two scans of one index at once both finish with every session; before, one stopped and the other could skip transcripts. A
   scan stopped halfway no longer makes the next one skip findings.
+- A transcript that could not be read again (locked by another program, for example) lost its findings without a word, also
+  on later scans. They stay now, the scan says that it could not read the file, and the next scan tries again.
+- A slow scan that overlapped a quicker one could put its older findings over the newer ones for good. The next scan now
+  checks everything again.
+- `scan --format attack-layer` no longer counts findings as seen that it leaves out: those of rules without a technique.
+- `scan | head` run with Bun counted findings as seen that were never printed.
+- An index held by another program stops the scan after 30 seconds, not after 30 seconds for each changed transcript.
 - `preflight` says what the repo ships instead of saying that an agent wrote it, names config files that are not valid JSON, and
   lists each hook finding once. `hook install` on Windows gives advice that works there.
 - `scan` no longer reads as clean when it is not: `--level` says that it hides findings, `--project` or `--since` that match

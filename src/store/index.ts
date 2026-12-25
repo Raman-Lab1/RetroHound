@@ -213,8 +213,11 @@ export function openStore(path: string = defaultDbPath()) {
         first_ts = excluded.first_ts, last_ts = excluded.last_ts, event_count = excluded.event_count`),
     sessionEvents: db.prepare("SELECT * FROM events WHERE session_id = ? ORDER BY ts, seq, id"),
     // no files_indexed row: a scan stopped while indexing stored the events but had not recorded the file yet
+    // mtime -1: markUnread
     goneEvents: db.prepare(`SELECT e.* FROM events e LEFT JOIN files_indexed f ON f.path = e.source_file
-      WHERE e.session_id = ? AND (f.path IS NULL OR f.gone_at IS NOT NULL) ORDER BY e.ts, e.seq, e.id`),
+      WHERE e.session_id = ? AND (f.path IS NULL OR f.gone_at IS NOT NULL OR f.mtime = -1) ORDER BY e.ts, e.seq, e.id`),
+    markUnread: db.prepare("UPDATE files_indexed SET mtime = -1 WHERE path = ? AND mtime <> -1 RETURNING *"),
+    fileSessions: db.prepare("SELECT DISTINCT session_id FROM events WHERE source_file = ?"),
     getSession: db.prepare(`${SESSION_SELECT} WHERE s.session_id = ?`),
     listSessions: db.prepare(`${SESSION_SELECT} ORDER BY s.first_ts, s.session_id`),
     // A repeat refreshes the rule's wording but keeps the stored events: a re-evaluation from DB rows may no longer
@@ -248,6 +251,7 @@ export function openStore(path: string = defaultDbPath()) {
       ), r AS (SELECT id, ts, row_number() OVER (PARTITION BY kind, v ORDER BY ts, id) AS g,
           row_number() OVER (PARTITION BY p, kind, v ORDER BY ts, id) AS pr FROM k)
       SELECT id, g = 1 AS global, pr = 1 AS project FROM r WHERE (g = 1 OR pr = 1) AND ts >= ?`),
+    ruleRunCount: db.prepare("SELECT count(*) AS n FROM rule_runs WHERE EXISTS (SELECT 1 FROM json_each(scope) WHERE value = ?)"),
     allSessionIds: db.prepare("SELECT session_id FROM events UNION SELECT session_id FROM sessions"),
     unchecked: db.prepare("SELECT id FROM unchecked_scopes WHERE scope = ?"),
     markUnchecked: db.prepare("INSERT INTO unchecked_scopes (id, scope) VALUES (?, ?)"),
@@ -361,7 +365,15 @@ export function openStore(path: string = defaultDbPath()) {
 
     sessionEvents: (sessionId: string): AgentEvent[] => q.sessionEvents.all(sessionId).map(rowToEvent),
 
-    /** The session's events whose file is gone: masked rows, the only copy left (0008). */
+    /** Records that an indexed file could not be read again: the next scan parses it whatever its size and time, and until
+     * then its stored rows stand in for it (goneEvents). Returns the sessions it holds events of. */
+    markUnread(path: string): string[] {
+      const file = mask(path);
+      transaction(() => chain.append("files_indexed", "write", q.markUnread.all(file)));
+      return q.fileSessions.all(file).map((r) => r.session_id as string);
+    },
+
+    /** The session's events whose file is gone or could not be read: masked rows, the only copy to be had (0008). */
     goneEvents: (sessionId: string): AgentEvent[] => q.goneEvents.all(sessionId).map(rowToEvent),
 
     getSession(sessionId: string): SessionRow | undefined {
@@ -447,6 +459,9 @@ export function openStore(path: string = defaultDbPath()) {
       const row = q.lastRuleRun.get(s, s);
       return row && plain<RuleRun>(row);
     },
+
+    /** How many runs evaluated `scope`: a scan that finds more than its own at the end ran at the same time as another. */
+    ruleRunCount: (scope: string): number => Number(q.ruleRunCount.get(mask(scope))!.n),
 
     /** Marks of scans that recorded files of `scope` and have not finished checking them: stopped, or still running. */
     unchecked: (scope: string): string[] => q.unchecked.all(mask(scope)).map((r) => r.id as string),
