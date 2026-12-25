@@ -14,7 +14,7 @@ inputs:
     required: false
     default: high
   args:
-    description: "Extra arguments, split on spaces. preflight: the directory (default .), --format json. scan: --root, --format sarif, ... Do not pass untrusted text here."
+    description: "Extra arguments, split on spaces. preflight: the directory (default .), --format json. scan: --agent, --root, --format sarif, ... Do not pass untrusted text here."
     required: false
     default: ""
   output:
@@ -23,7 +23,7 @@ inputs:
     default: ""
 outputs:
   exit-code:
-    description: "RetroHound's exit code: 0 ok, 1 findings at or above fail-on, 2 bad input, 3 runtime failure."
+    description: "RetroHound's exit code: 0 ok, 1 findings at or above fail-on, 2 bad input, 3 runtime failure or (scan after 0.3.5, with fail-on) transcripts that could not be read."
     value: ${{ steps.run.outputs.exit-code }}
 runs:
   using: composite

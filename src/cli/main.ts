@@ -1,5 +1,5 @@
 // RetroHound CLI. `main` returns the exit code so tests run in-process: 0 ok, 1 findings at or above
-// --fail-on (or purge refused), 2 bad input, 3 runtime failure.
+// --fail-on (or purge refused), 2 bad input, 3 runtime failure (or --fail-on and transcripts that could not be read).
 import { existsSync, lstatSync, readdirSync, rmSync, statSync } from "node:fs";
 import { Command, CommanderError } from "commander";
 import { COLLECTORS } from "../collectors/index.ts";
@@ -10,7 +10,7 @@ import { inLayer, toAttackLayer } from "../outputs/attack.ts";
 import { toJson } from "../outputs/json.ts";
 import { toNdjson } from "../outputs/ndjson.ts";
 import { toSarif } from "../outputs/sarif.ts";
-import { AGENT_LABEL, toTable, unreadWarning } from "../outputs/table.ts";
+import { toTable, unreadWarning } from "../outputs/table.ts";
 import { defaultDbPath, looksLikeIndex } from "../store/index.ts";
 import { defaultLogPath } from "../hooks/run.ts";
 import { oneOf, parseSince, processIO, UsageError, useColor, type IO } from "./io.ts";
@@ -31,7 +31,7 @@ import { defaultReportPath, writeFootprint } from "./footprint.ts";
 import { basename, dirname, join, resolve } from "node:path";
 
 type ScanFlags = {
-  since?: string; agent: string; project?: string; rules: string; extraRules?: string[]; level?: string; format: string;
+  since?: string; agent?: string; project?: string; rules: string; extraRules?: string[]; level?: string; format: string;
   index: boolean; failOn?: string; db?: string; root?: string; ignore?: string; maskEntropy?: boolean; new?: boolean;
   report?: string | false; // undefined: next to the index; false: --no-report
 };
@@ -41,7 +41,8 @@ const DB_FILES = ["", "-wal", "-shm", "-journal"]; // the index and SQLite's sid
 const FORMATS = ["table", "json", "sarif", "ndjson-ecs", "ndjson-ocsf", "attack-layer"] as const;
 
 async function scanCommand(f: ScanFlags, io: IO): Promise<number> {
-  const agent = oneOf("agent", f.agent, [...AGENTS, "all"]);
+  // a --root folder belongs to one agent: without --agent that is Claude Code
+  const agent = oneOf("agent", f.agent ?? (f.root ? "claude_code" : "all"), [...AGENTS, "all"]);
   if (agent === "all" && f.root) throw new UsageError("--root cannot be used with --agent all: each agent is read from its own default root");
   // An explicit root that is not a directory is a typo, not "no sessions": fail before the index or report is written.
   if (f.root && !statSync(f.root, { throwIfNoEntry: false })?.isDirectory()) throw new UsageError(`--root is not a directory: ${f.root}`);
@@ -76,34 +77,34 @@ async function scanCommand(f: ScanFlags, io: IO): Promise<number> {
   else if (format === "attack-layer") io.out(toAttackLayer(report) + "\n");
   else {
     // settings.json and history.jsonl sit in the config dir, also when --root names its projects dir
-    const given = f.root ?? COLLECTORS.claude_code!.defaultRoot();
+    const given = (agent === "claude_code" && f.root) || COLLECTORS.claude_code!.defaultRoot();
     const root = basename(resolve(given)) === "projects" ? dirname(resolve(given)) : given;
-    // the retention summary reads Claude Code's own settings, so it only applies to that agent
+    // the retention summary reads Claude Code's own settings, so it needs sessions of that agent
+    const claudeSessions = agent === "claude_code" ? report.scan.sessions : report.scan.agents?.claude_code?.sessions;
     let reportUrl: string | undefined;
-    const summary = agent === "claude_code" && report.scan.sessions ? summaryLines(root, f.db) : []; // no sessions: no retention advice
+    const summary = claudeSessions ? summaryLines(root, f.db) : [];
     if (f.index && f.report !== false) {
       const dbPath = f.db ?? defaultDbPath();
-      const claude = agent === "claude_code" ? root : COLLECTORS.claude_code!.defaultRoot();
       try {
         reportUrl = writeFootprint({
           dbPath, out: f.report || defaultReportPath(dbPath), rulesDir: f.rules, extraRules: f.extraRules,
-          retentionDays: existsSync(claude) ? retentionDays(claude) : undefined, env: io.env,
+          retentionDays: existsSync(root) ? retentionDays(root) : undefined, env: io.env,
         });
       } catch (e) {
         io.err(`retrohound: footprint report not written: ${(e as Error).message}\n`); // the scan itself succeeded
       }
     }
-    // an agent the default scan leaves out, when it has data here (with --root, `--agent all` would be refused)
-    const others = agent === "claude_code" && !f.root ? AGENTS.filter((a) => a !== agent && existsSync(COLLECTORS[a]!.defaultRoot())) : [];
-    if (others.length) summary.push(`  Not scanned: ${others.map((a) => AGENT_LABEL[a] ?? a).join(", ")}. To include: retrohound scan --agent all`);
     const filter = [f.since && `--since ${f.since}`, f.project && `--project ${f.project}`].filter(Boolean).join(" ");
     const db = f.index && f.db && resolve(f.db) !== resolve(defaultDbPath()) ? f.db : undefined; // `show` needs the same index
     io.out(toTable(report, { color: useColor(io), agent, db, level, onlyNew: f.new, filter, notes: summary, reportUrl }));
   }
   const shown = format === "attack-layer" ? { ...report, findings: inLayer(report) } : report;
   if (f.index && (await io.delivered?.()) !== false) markReported(shown, f.db); // last: only what the reader got counts as seen
-  const min = failOn ? LEVELS.indexOf(failOn) : undefined;
-  return min !== undefined && report.findings.some((x) => LEVELS.indexOf(x.level) >= min) ? 1 : 0;
+  if (!failOn) return 0;
+  if (report.findings.some((x) => LEVELS.indexOf(x.level) >= LEVELS.indexOf(failOn))) return 1;
+  if (!report.scan.files.failed) return 0;
+  io.err(`--fail-on: exit 3, because ${report.scan.files.failed} of the transcripts could not be read and may hold findings\n`);
+  return 3;
 }
 
 /** The hook log, rules caches and fingerprint key in the data dir; only regular files by those names, never a symlink or anything else. */
@@ -158,7 +159,7 @@ Start here:
 
   program.command("scan").description("Look for risky actions in your agent's past sessions (start here)")
     .option("--since <when>", "only sessions active since: 30d, 12h or a date")
-    .option("--agent <agent>", `agent to scan (${AGENTS.join(" | ")} | all)`, "claude_code")
+    .option("--agent <agent>", `agent to scan (${AGENTS.join(" | ")} | all); default: all, or claude_code with --root`)
     .option("--project <path>", "only sessions whose project path contains this")
     .option("--rules <dir>", "rules directory", DEFAULT_RULES_DIR)
     .option("--extra-rules <dir>", EXTRA_HELP, repeat)
@@ -168,7 +169,7 @@ Start here:
     .option("--report <file>", "where to write the offline footprint report (default: <index name>.footprint.html next to the index)")
     .option("--no-report", "do not write the footprint report")
     .option("--new", "report only findings that no earlier scan of this index reported")
-    .option("--fail-on <level>", "exit 1 when any finding is at or above this level")
+    .option("--fail-on <level>", "exit 1 when any finding is at or above this level, 3 when transcripts could not be read")
     .option("--db <path>", "index database", defaultDbPath())
     .option("--root <dir>", "the agent's data dir: Claude config dir or its projects dir (default $CLAUDE_CONFIG_DIR or ~/.claude), $CODEX_HOME or ~/.codex, ~/.gemini/antigravity-cli")
     .option("--ignore <file>", "ignore file (default ~/.retrohound/ignore.yml; a repo's own file is only read when passed here)")
@@ -177,7 +178,7 @@ Start here:
     .addHelpText("after", `
 Examples:
   retrohound scan --since 7d --level high   recent serious findings only
-  retrohound scan --agent all               every supported agent, not only Claude Code`)
+  retrohound scan --agent claude_code       one agent only`)
     .action((f: ScanFlags) => run(() => scanCommand(f, io)));
 
   registerShow(program, run, io);

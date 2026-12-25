@@ -160,10 +160,10 @@ function emptyState({ scan }: ScanReport, opts: TableOptions): string {
   const found = scan.files.indexed + scan.files.skipped;
   if (found) return head + mask([`Found ${plural(found, "transcript file")} at ${term(scan.root)}, but no session in them that RetroHound understands.`,
     ...skippedLines(scan.lines), "A newer version may read them: npm install -g retrohound@latest", ""].join("\n"));
-  const elsewhere = agent === "claude_code" && !scan.agents ? "If they are in another folder: retrohound scan --root <the .claude folder>\n" : "";
-  const other = !scan.agents && agent === "claude_code"
-    ? "Other agents: retrohound scan --agent all   (claude_code | codex | antigravity | all)\n" : "";
-  return head + mask(`No ${scan.agents ? "agent" : AGENT_LABEL[agent]} sessions found at ${term(scan.root)}\n${elsewhere}${other}`);
+  const names = scan.agents ? Object.keys(scan.agents) : [agent];
+  const elsewhere = names.includes("claude_code") ? "If Claude Code keeps them in another folder: retrohound scan --root <the .claude folder>\n" : "";
+  const all = scan.agents ? "" : "All agents, in their usual folders: retrohound scan\n";
+  return head + mask(`No ${names.map((a) => AGENT_LABEL[a] ?? a).join(", ")} sessions found at ${term(scan.root)}\n${elsewhere}${all}`);
 }
 
 export function toTable(report: ScanReport, opts: TableOptions): string {
@@ -179,7 +179,7 @@ export function toTable(report: ScanReport, opts: TableOptions): string {
     `  Checked ${plural(scan.sessions, "session")}${scan.new ? " (earlier scans included)" : ""}, ${plural(scan.events, "event")} in ${secs}s (${pct}% of events from sub-agents)`,
     ...(warning ? [`  ${c.bold(c.yellow(warning))}`] : []),
     ...(read ? [] : [`  No transcripts at ${term(scan.root)}: these results come from earlier scans, kept in the index`]),
-    ...Object.entries(scan.agents ?? {}).map(([a, k]) => `    ${a.padEnd(12)} ${n(k.sessions)} sessions · ${n(k.events)} events · ${n(k.findings)} findings`),
+    ...Object.entries(scan.agents ?? {}).filter(([, k]) => k.sessions).map(([a, k]) => `    ${a.padEnd(12)} ${n(k.sessions)} sessions · ${n(k.events)} events · ${n(k.findings)} findings`),
     ...(archived ? [`  ${plural(archived, "session")} kept by RetroHound after the agent deleted the transcript`] : []),
     ...skippedLines(scan.lines),
     ...(scan.suppressed ? [`  ${scan.suppressed} findings suppressed by your ignore file`] : []),
