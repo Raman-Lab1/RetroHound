@@ -92,3 +92,8 @@ export function isInside(child: string, root: string): boolean {
   if (c.kind !== r.kind || c.prefix !== r.prefix) return false;
   return r.segs.every((seg, i) => c.segs[i] === seg);
 }
+
+/** Told about a transcript folder that is there but cannot be opened: what it holds is not scanned. */
+export type OnUnread = (e: unknown) => void;
+/** Nothing is there, as opposed to something that cannot be opened. */
+export const isMissing = (e: unknown): boolean => ["ENOENT", "ENOTDIR"].includes((e as { code?: string }).code ?? "");

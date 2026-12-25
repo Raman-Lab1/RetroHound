@@ -20,7 +20,8 @@ type ScanReport = {
     subagent_events: number;                       // events that carry agent_id
     files: { indexed: number; skipped: number; gone: number; failed: number;
              first_error?: string };               // failed: transcripts that could not be read, so their sessions may be
-                                                   // missing here; first_error: why the first one failed, masked, one
+                                                   // missing here, and folders that could not be opened (one
+                                                   // each); first_error: why the first one failed, masked, one
                                                    // line, absent when failed is 0 (added to 0.1, additive)
     new?: { since: string; finding_ids: string[] }; // findings[].id that no earlier scan report of this index held, in
                                                    // findings order, [] when none; since: when the last earlier scan

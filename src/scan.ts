@@ -312,14 +312,19 @@ export async function runScan(opts: ScanOptions = {}): Promise<ScanReport> {
   const { rules, hash, rejected } = loadRuleSet(opts.rulesDir ?? DEFAULT_RULES_DIR, opts.extraRules);
   opts.onRejected?.(rejected);
   const ignore = loadIgnore(rules, { file: opts.ignore }); // before any work: a bad file is a usage error
-  const jobs = collectors.map((c, i) => ({ c, root: roots[i]!, paths: c.discover(roots[i]!) }));
+  const unread: string[] = []; // folders: each counts as one transcript that could not be read, however many it holds
+  const jobs = collectors.map((c, i) => ({ c, root: roots[i]!, paths: c.discover(roots[i]!, (e) => unread.push(mask(String(e)))) }));
+  const report = (view: View, earlier?: ReturnType<Store["lastReport"]>) => {
+    for (const e of unread) fail(view.files, e);
+    return buildReport(opts, view, rules, root, started_at, ignore, agents, earlier);
+  };
   const root = roots.join(", ");
   const agents = all ? collectors.map((c) => c.agent as string) : undefined;
-  if (opts.noIndex) return buildReport(opts, await scanMemory(jobs, rules), rules, root, started_at, ignore, agents);
+  if (opts.noIndex) return report(await scanMemory(jobs, rules));
   const store = openStore(opts.dbPath);
   try {
     const view = await scanIndexed(jobs, store, rules, hash, opts.dbPath);
-    return buildReport(opts, view, rules, root, started_at, ignore, agents, store.lastReport()); // view.stats needs the store open
+    return report(view, store.lastReport()); // view.stats needs the store open
   } finally {
     store.close(); // Windows keeps the file locked otherwise
   }

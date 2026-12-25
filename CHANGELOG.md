@@ -65,6 +65,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - A slow scan that overlapped a quicker one could put its older findings over the newer ones for good. The next scan now
   checks everything again.
 - `scan --format attack-layer` no longer counts findings as seen that it leaves out: those of rules without a technique.
+- A transcript folder that cannot be opened is reported as unread, like a transcript, and makes `--fail-on` exit 3. It was
+  skipped without a word.
 - `scan | head` run with Bun counted findings as seen that were never printed.
 - An index held by another program stops the scan after 30 seconds, not after 30 seconds for each changed transcript.
 - `preflight` says what the repo ships instead of saying that an agent wrote it, names config files that are not valid JSON, and

@@ -1,7 +1,7 @@
 // Finds Antigravity CLI conversations and links sub-agents to their parent (docs/formats/antigravity.md). Read-only.
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { normalizeSlashes } from "../../normalize/paths.ts";
+import { isMissing, normalizeSlashes, type OnUnread } from "../../normalize/paths.ts";
 import { open } from "../../store/sqlite.ts";
 
 const SYS = ".system_generated";
@@ -10,20 +10,29 @@ const LAYOUT = /^(.*\/brain)\/([^/]+)\/\.system_generated\//;
 
 export type Conversation = { parent?: string; workspace?: string; role?: string };
 
-const names = (dir: string): string[] => {
+const names = (dir: string, onUnread?: OnUnread): string[] => {
   try {
     return readdirSync(dir);
-  } catch {
-    return []; // missing or unreadable
+  } catch (e) {
+    if (!isMissing(e)) onUnread?.(e);
+    return [];
   }
 };
 
 /** `brain/<conv>/.system_generated/logs/transcript_full.jsonl` under `root` (~/.gemini/antigravity-cli), sorted. */
-export function discover(root: string): string[] {
+export function discover(root: string, onUnread?: OnUnread): string[] {
   const brain = join(root, "brain");
-  return names(brain)
+  const exists = (f: string) => {
+    try {
+      return Boolean(statSync(f));
+    } catch (e) {
+      if (!isMissing(e)) onUnread?.(e); // existsSync says no to a folder it may not enter
+      return false;
+    }
+  };
+  return names(brain, onUnread)
     .map((c) => normalizeSlashes(join(brain, c, TRANSCRIPT)))
-    .filter((f) => existsSync(f))
+    .filter(exists)
     .sort();
 }
 

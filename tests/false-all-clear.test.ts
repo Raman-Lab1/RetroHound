@@ -1,7 +1,7 @@
 // A scan must not look clean because something went wrong: a transcript that cannot be read again, two scans at once, a
 // format that leaves findings out, an index another process holds. Hand-written transcripts, defanged data only.
 import { afterAll, beforeEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { main } from "../src/cli/main.ts";
@@ -150,5 +150,25 @@ test("an index another process holds stops the scan at the first file, but a bus
     expect(await indexFiles(store, files, parse, "1")).toMatchObject({ indexed: 2, failed: [{ error: expect.stringContaining("EBUSY") }] });
   } finally {
     store.close();
+  }
+});
+
+// Windows has no such mode, and root opens every folder.
+test.skipIf(process.platform === "win32" || process.getuid?.() === 0)("a transcript folder that cannot be opened counts as unread, for every agent; a missing one does not", async () => {
+  put(file, [cmd("a", "ls", 1)]);
+  expect((await scan({ agent: "all" })).scan.files.failed).toBe(0); // no Codex or Antigravity folder at all
+  const folders = { claude_code: dirname(sub), codex: join(dir, "codex", "sessions", "2026"), antigravity: join(dir, "antigravity", "brain", "c1") };
+  for (const [agent, folder] of Object.entries(folders)) {
+    mkdirSync(folder, { recursive: true });
+    chmodSync(folder, 0);
+    try {
+      for (const noIndex of [true, false]) {
+        const { files } = (await scan({ agent, noIndex })).scan;
+        expect([agent, files.failed, files.first_error]).toEqual([agent, 1, expect.stringContaining("EACCES")]);
+      }
+    } finally {
+      chmodSync(folder, 0o700);
+    }
+    expect((await scan({ agent })).scan.files.failed).toBe(0);
   }
 });
