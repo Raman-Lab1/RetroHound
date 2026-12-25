@@ -19,11 +19,13 @@ export const LABEL: Record<Level, string> = { informational: "INFO", low: "LOW",
 const paint = (c: Colors, l: Level, s: string) =>
   ({ informational: c.dim, low: c.blue, medium: c.yellow, high: c.red, critical: (x: string) => c.bold(c.red(x)) })[l](s);
 
+/** A result as the scan table and `show` say it: "unknown" also covers a step that was interrupted. */
+export const resultWords = (r: Result) => (r === "unknown" ? "interrupted or no recorded result" : r);
 const RESULTS: Result[] = ["ran", "partly failed", "partly blocked", "failed", "blocked", "unknown"];
 /** What happened to these findings, in plain words: `3 ran, 1 blocked`. */
 function whatHappened(fs: Finding[]): string {
   const results = fs.map((f) => resultOf(outcomesOf(f.events)));
-  return RESULTS.map((r) => [results.filter((x) => x === r).length, r === "unknown" ? "with no recorded result" : r] as const)
+  return RESULTS.map((r) => [results.filter((x) => x === r).length, resultWords(r)] as const)
     .filter(([k]) => k).map(([k, word]) => `${n(k)} ${word}`).join(", ");
 }
 

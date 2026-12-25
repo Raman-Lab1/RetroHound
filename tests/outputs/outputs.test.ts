@@ -55,9 +55,9 @@ describe("toTable", () => {
     expect(out).toContain("Checked 1,284 sessions, 1,000 events in 3.0s (25% of events from sub-agents)");
     expect(out).toContain("1 session kept by RetroHound after the agent deleted the transcript");
     expect(out).toContain("3 steps blocked or interrupted");
-    expect(out).toMatch(/HIGH +1x  T\n +What happened: 1 with no recorded result\n +In session aaaaaaaa, 2026-09-14, \/work\/acme\/api\n +Rule: secret_read_then_egress\n/);
+    expect(out).toMatch(/HIGH +1x  T\n +What happened: 1 interrupted or no recorded result\n +In session aaaaaaaa, 2026-09-14, \/work\/acme\/api\n +Rule: secret_read_then_egress\n/);
     expect(out).toContain(`${FP}  github_token  In session aaaaaaaa, 2026-09-14, /work/acme/api\n`);
-    expect(out).toContain("Found: 1 high\n  High or critical: 1 with no recorded result\n");
+    expect(out).toContain("Found: 1 high\n  High or critical: 1 interrupted or no recorded result\n");
     expect(out).toContain("retrohound show aaaaaaaa --findings --level high\n");
     expect(out).toContain("retrohound rules show secret_read_then_egress\n");
     expect(out).not.toContain("attack.t1552"); // jargon stays in `rules show` and the machine formats
@@ -103,6 +103,10 @@ describe("toTable", () => {
     expect(out).toMatch(/LOW +1x  T\n +What happened: 1 failed\n/);
     expect(out).toContain("Found: 3 high, 1 low\n  High or critical: 2 ran, 1 blocked\n");
     expect(toTable(report({}, [at("d", "error", { level: "low" })]), { color: false })).toContain("Nothing high or critical\n");
+  });
+  test("an interrupted step is not said to have no recorded result, nor to be blocked", () => {
+    const fs = [finding({ events: [ev({ outcome: "blocked", denial_kind: "interrupted" })] }), finding({ id: "f2", events: [ev({ id: "e2" })] })];
+    expect(toTable(report({}, fs), { color: false })).toContain("High or critical: 2 interrupted or no recorded result\n");
   });
   test("new findings: marked rows, the total, and the hint opens a new one first", () => {
     const fs = [finding(), finding({ id: "f2", session_id: "bbbbbbbb-2222" }), finding({ id: "f3", rule_id: "r3", level: "low" })];
