@@ -20,7 +20,7 @@ export type Collector = {
 
 const claudeCode: Collector = {
   agent: "claude_code",
-  parserVersion: "claude-code/v5", // v5: the project is where the session started, not the last cwd, and more heredoc bodies written to a file are content; v4: keyed kind/fp secret fingerprints; v2: heredoc bodies move only when a data reader stores them; v3: a bad line no longer ends the file, Grep is a file read
+  parserVersion: "claude-code/v6", // v6: a command that goes on in the background has no known outcome; v5: the project is where the session started, not the last cwd, and more heredoc bodies written to a file are content; v4: keyed kind/fp secret fingerprints; v2: heredoc bodies move only when a data reader stores them; v3: a bad line no longer ends the file, Grep is a file read
   defaultRoot: () => process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"),
   discover: claudeDiscover,
   parseFile: claudeParse,

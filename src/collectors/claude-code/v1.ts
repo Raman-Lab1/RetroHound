@@ -330,7 +330,7 @@ function spawnLinkFromParent(parentFile: string, agentId: string): string | unde
   return undefined;
 }
 
-type Result = { id: string; kind?: string; rejected: boolean; category?: string; isError: boolean; text?: string; spill?: string };
+type Result = { id: string; kind?: string; rejected: boolean; category?: string; isError: boolean; started: boolean; text?: string; spill?: string };
 
 /** Parses one transcript. Never throws. `id` is stable across runs and shared with set-aside copies; `raw_ref` names the
  * file actually read. */
@@ -401,7 +401,7 @@ export async function parseFile(path: string): Promise<ParsedFile & { sha256?: s
           if (str(t?.agentId)) spawnLinks.set(t.agentId, b.tool_use_id);
           results.push({
             id: b.tool_use_id, kind: str(o.toolDenialKind), rejected: o.permissionDecision?.decision === "reject",
-            category: str(o.permissionDecision?.classifierCategory), isError: !!b.is_error, text: textOf(b.content),
+            category: str(o.permissionDecision?.classifierCategory), isError: !!b.is_error, started: !!t?.backgroundTaskId, text: textOf(b.content),
             spill: t?.persistedOutputPath,
           });
         }
@@ -456,7 +456,7 @@ export async function parseFile(path: string): Promise<ParsedFile & { sha256?: s
     const ev = toolEvents.get(r.id);
     if (!ev) continue;
     const denied = !!r.kind || r.rejected;
-    ev.outcome = denied ? "blocked" : r.isError ? "error" : "success";
+    ev.outcome = denied ? "blocked" : r.isError ? "error" : r.started ? "unknown" : "success"; // in the background: only started
     if (r.kind) ev.denial_kind = r.kind;
     if (r.category) ev.denial_category = r.category;
     const response = readSpill(sessionDir, r.spill) ?? r.text;

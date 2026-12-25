@@ -100,12 +100,10 @@ function fileOf(e: AgentEvent): string | undefined {
   return e.target_path ?? (w?.length === 2 ? w[1] : undefined);
 }
 
-// These record success from an exit code. Claude Code also records it for a command that was only started in the background.
-const EXIT_CODE = new Set(["codex", "antigravity"]);
 
 /** For a rule about data leaving. "Confirmed" only when the last step is a plain upload of the file an earlier step named, by
  * absolute path, that ended with exit code 0. Relative paths prove nothing: the folder of a command is not recorded. */
-function exposureOf(es: AgentEvent[], rule: Rule | undefined): Exposure | undefined {
+function exposureOf(es: AgentEvent[], rule: Rule | undefined, archived: (session: string) => boolean): Exposure | undefined {
   if (rule?.kind !== "correlation" || !rule.tags.includes("attack.exfiltration")) return undefined;
   const ordered = rule.type === "temporal_ordered";
   const last = es.at(-1)!;
@@ -123,7 +121,8 @@ function exposureOf(es: AgentEvent[], rule: Rule | undefined): Exposure | undefi
   }
   const names = `Step ${es.length} uploads the file that step ${from + 1} names`;
   if (result !== "ran") return { status, because: `${names}, but it ${result === "failed" ? "ended in an error" : "has no recorded result"}: it may have sent nothing, a part or all of it.` };
-  if (!EXIT_CODE.has(last.agent)) return { status, because: `${names} and is recorded as a success, but this agent also records a command it only started in the background that way.` };
+  // Up to claude-code/v5 a command only started in the background was a success too, and a transcript that is gone is never read again.
+  if (last.agent === "claude_code" && archived(last.session_id)) return { status, because: `${names} and is recorded as a success, but its transcript is gone and an older version may have recorded only that the command started.` };
   return { status: "confirmed transfer", because: `${names}, and it ended with exit code 0. That shows the file was sent, not what the other side did with it.` };
 }
 
@@ -156,5 +155,5 @@ export function chainOf(events: AgentEvent[], rule: Rule | undefined, show: (e: 
   } else if (rule.kind === "correlation" && rule.type === "temporal_ordered" && es.length < rule.rules.length) {
     gaps.push(`The rule has ${rule.rules.length} parts and this finding ${es.length} steps, so one step met more than one part.`);
   }
-  return { steps, exposure: exposureOf(es, rule), gaps };
+  return { steps, exposure: exposureOf(es, rule, archived), gaps };
 }

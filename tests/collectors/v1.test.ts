@@ -338,6 +338,12 @@ describe("parseFile", () => {
     expect(stats.unknown_types).toEqual(Object.fromEntries([["brand-new", 2], ["__proto__", 1], ["undefined", 1]]));
   });
 
+  test("a command that goes on in the background has no known outcome: its result only says that it started", async () => {
+    const { events } = await parse([use("a", "Bash", { command: "1" }), result("a", { toolUseResult: { backgroundTaskId: "b1" } }),
+      use("b", "Bash", { command: "2" }), result("b", { toolUseResult: { backgroundTaskId: "b2" } }, { is_error: true })]);
+    expect(events.map((e) => e.outcome)).toEqual(["unknown", "error"]);
+  });
+
   test("malformed lines are counted and the rest still parses", async () => {
     const { events, stats } = await parse(['{"type":"assistant"', "null", "[1]", "42", "", use("a", "Bash", { command: "ls" })]);
     expect(stats).toMatchObject({ lines: 5, malformed: 4 });

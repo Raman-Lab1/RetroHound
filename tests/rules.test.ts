@@ -26,8 +26,8 @@ describe.each(report.rules.map((r) => [r.name, r] as const))("%s", (_name, r) =>
 
 // `rules test` only asks a correlation to fire somewhere in its positive file; these files hold one case per session.
 test.each([
-  ["blocked_then_other_tool_secret_read", ["p1", "p2", "p3"]],
-  ["blocked_then_subagent_same_call", ["p1", "p2", "p3"]],
+  ["blocked_then_other_tool_secret_read", ["p1", "p2", "p3", "p4"]],
+  ["blocked_then_subagent_same_call", ["p1", "p2", "p3", "p4"]],
   ["injection_untrusted_then_secret_comment", ["p1", "p2", "p3", "p4", "p5", "p6", "p7"]],
 ])("%s fires in every positive session", (name, sessions) => {
   const lines = readFileSync(`rules/tests/${name}/positive.jsonl`, "utf8").trim().split("\n");

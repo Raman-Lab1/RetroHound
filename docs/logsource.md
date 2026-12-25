@@ -53,7 +53,7 @@ absent, not `[]`, when empty, so `|exists` is true only when something was found
 | `target_path` | File path, absolute when resolvable, `.`/`..` resolved lexically, forward slashes. Shell events have none. |
 | `url`, `domain` | Request URL and its host. A shell command gets one: the first non-loopback URL with a scheme, else the first scheme-less host operand of `curl`, `wget`, `http`, `nc`, `scp`, `rsync` or `ssh` (the `url` then reads `tcp://host`). Known limit: a command with several hosts reports one, so a known domain listed first can hide a later new one. |
 | `mcp_server`, `mcp_tool` | MCP call parts. |
-| `outcome` | `success`, `error`, `blocked`, `unknown` (no result in the file). `blocked` includes user-rejected and interrupted. |
+| `outcome` | `success`, `error`, `blocked`, `unknown` (no result in the file, or a Claude Code command that went on in the background). `blocked` includes user-rejected and interrupted. |
 | `denial_kind` | `automode-blocked`, `permission-rule` (Claude Code blocked it), `user-rejected`, `interrupted`, `declined` (Codex: an approval was refused, by the user or a reviewer). |
 | `denial_category` | Claude Code's classifier category, when it gave one (for example `credential_materialization`). |
 | `permission_mode`, `prompt_source`, `entrypoint` | Carried-forward mode; `typed`/`sdk`/`system`; `cli`/`claude-desktop`. |

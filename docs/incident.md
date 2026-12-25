@@ -56,8 +56,8 @@ and line), `exposure` where it applies, and `gaps`. Each step has its time, sess
   2. That command uploads exactly one file, to a host that is not this computer.
   3. An earlier step names the same file, both by absolute path (or both under `~`): the file it read, or the only argument of
      a plain command such as `cat`.
-  4. The outcome is `success` in a Codex or Antigravity session, where that means exit code 0. Claude Code also records
-     success for a command it only started in the background, so its sessions stay at `possible exposure`.
+  4. The outcome is `success`, which means exit code 0. A Claude Code session whose transcript is gone stays at `possible
+     exposure`: an older version may have recorded success for a command that was only started in the background.
 
   It confirms that the file was sent, not that the file still held the secret, or that the other side kept it. A step that was
   blocked before it ran gives no exposure.
