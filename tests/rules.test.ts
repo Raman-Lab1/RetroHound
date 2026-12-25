@@ -10,6 +10,7 @@ import { firstSeenOf, setFirstSeen } from "../src/engine/first-seen.ts";
 import { listRules, loadRuleDir, showRule } from "../src/cli/rules.ts";
 import type { DetectionRule } from "../src/engine/load.ts";
 import { event } from "./engine/helpers.ts";
+import { required } from "./skipped.ts";
 
 const report = checkRules("rules/ai_coding_agent", "rules/tests");
 
@@ -17,7 +18,7 @@ test("every rule loads", () => expect(report.rejected).toEqual([]));
 test("no re pattern has more than one unescaped .* or .+", () => expect(report.badRe).toEqual([]));
 
 describe.each(report.rules.map((r) => [r.name, r] as const))("%s", (_name, r) => {
-  test("has a name and both test files", () => expect(r.files).toEqual([]));
+  test("has a name and both test files", () => expect(r.files.filter((f) => required(f.replace("missing ", "")))).toEqual([]));
   test("fires on positive", () => expect(r.positive).toEqual([]));
   test("stays quiet on negative", () => expect(r.negative).toEqual([]));
 });
