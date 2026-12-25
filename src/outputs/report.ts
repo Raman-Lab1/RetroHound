@@ -43,8 +43,8 @@ export type ScanReport = {
     // Findings in this report that no earlier scan report of this index held. Absent on the first scan and with --no-index.
     new?: { since: string; finding_ids: string[] }; // since: when the last earlier scan finished
     suppressed?: number; // findings left out by an ignore file (.retrohound-ignore.yml); the index still holds them (0008)
-    root: string; // where transcripts were looked for, masked; for the empty state (--agent all: every root, ", ")
-    agents?: Record<string, { sessions: number; events: number; findings: number }>; // --agent all only, after filters
+    root: string; // where transcripts were looked for, masked; for the empty state (all agents: every root, ", ")
+    agents?: Record<string, { sessions: number; events: number; findings: number }>; // scans of all agents only, after filters
   };
   rules: ReportRule[];
   findings: Finding[]; // masked; events[0] is the primary event

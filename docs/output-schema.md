@@ -33,9 +33,10 @@ type ScanReport = {
     root: string;                                  // where transcripts were looked for, masked; all agents: every
                                                    // agent's default root, joined with ", "
     agents?: Record<string, { sessions: number; events: number; findings: number }>;
-                                                   // scans of all agents (the default) only: per-agent counts after --since/--project/--level
-                                                   // and the ignore file; absent for a single-agent scan. Each finding's
-                                                   // agent is also in its events[].agent
+                                                   // scans of all agents (the default) only: per-agent counts
+                                                   // after --since/--project/--level and the ignore file; absent
+                                                   // for a single-agent scan. Each finding's agent is also in its
+                                                   // events[].agent
   };
   rules: ReportRule[];                             // only rules that fired
   findings: Finding[];

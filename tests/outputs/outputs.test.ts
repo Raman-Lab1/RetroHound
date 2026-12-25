@@ -135,9 +135,12 @@ describe("toTable", () => {
   test("empty state", () => {
     const files = { indexed: 0, skipped: 0, gone: 0, failed: 0 };
     const out = toTable(report({ scan: { ...report().scan, sessions: 0, files } }, []), { color: false });
-    expect(out).toBe("No Claude Code sessions found at /home/u/.claude/projects\nIf they are in another folder: retrohound scan --root <the .claude folder>\nOther agents: retrohound scan --agent all   (claude_code | codex | antigravity | all)\n");
+    expect(out).toBe("No Claude Code sessions found at /home/u/.claude/projects\nIf Claude Code keeps them in another folder: retrohound scan --root <the .claude folder>\nAll agents, in their usual folders: retrohound scan\n");
     const codex = toTable(report({ scan: { ...report().scan, sessions: 0, files } }, []), { color: false, agent: "codex" });
-    expect(codex).toBe("No Codex CLI sessions found at /home/u/.claude/projects\n");
+    expect(codex).toBe("No Codex CLI sessions found at /home/u/.claude/projects\nAll agents, in their usual folders: retrohound scan\n");
+    const none = { sessions: 0, events: 0, findings: 0 };
+    const all = toTable(report({ scan: { ...report().scan, sessions: 0, files, agents: { claude_code: none, codex: none } } }, []), { color: false, agent: "all" });
+    expect(all).toBe("No Claude Code, Codex CLI sessions found at /home/u/.claude/projects\nIf Claude Code keeps them in another folder: retrohound scan --root <the .claude folder>\n");
   });
   test("transcripts that could not be read or understood never look clean", () => {
     const files = { indexed: 3, skipped: 1, gone: 0, failed: 8 };
