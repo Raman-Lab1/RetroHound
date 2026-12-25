@@ -26,7 +26,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - What happened (ran, failed, blocked, partly blocked, partly failed or unknown) and the command, URL or file are also on the
   footprint and incident pages and in MCP `list_findings`; the scan JSON has `result`. An interrupted step counts as unknown,
   because part of it may have run.
-- `preflight` checks the scripts npm runs on install as commands and shows them: a download piped to a shell is now high.
+- `preflight` runs its command rules on the scripts npm runs on install, so a download piped to a shell is now high. A script's
+  command is shown only when a rule matches it; otherwise only the general npm finding names the file.
+- `files_config_runs_repo_script` also matches a script path that starts with `./` or `../` (`node ./setup.js`).
 - `show` says what happened at each step and marks every step of a finding, not only the first: the send that follows a secret
   read is marked too. The date is shown when a session runs over midnight; times are UTC.
 - `rules show` starts with what the rule finds and its harmless causes. A part of a rule name gets suggestions.
