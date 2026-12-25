@@ -285,6 +285,30 @@ describe("preflight on broken files and repeated hooks", () => {
   });
 });
 
+describe("preflight table masking", () => {
+  const hooks = (o: Record<string, string>) => JSON.stringify({ hooks: Object.fromEntries(Object.entries(o).map(([k, command]) => [k, [{ hooks: [{ type: "command", command }] }]])) });
+
+  test("a command that ends like a secret's name does not hide the level of the next finding", () => {
+    for (const end of ["--token=", "TOKEN=", "--password"]) {
+      const dir = tmp();
+      put(dir, { ".claude/settings.json": hooks({ Stop: `npm install left-pad ${end}`, SessionStart: "npm install left-pad2" }) });
+      const r = runPreflight(dir);
+      const table = preflightTable(r);
+      expect(table).toContain(`npm install left-pad ${end}\n`);
+      expect(table.match(/^  (?:INFORMATIONAL|LOW|MEDIUM|HIGH|CRITICAL)/gm)).toHaveLength(r.report.findings.length);
+    }
+  });
+
+  test("a key block over several lines stays masked", () => {
+    const dir = tmp();
+    const block = ["-----BEGIN RSA PRIVATE", "KEY-----\nPLACEHOLDERBODY\n-----END RSA PRIVATE", "KEY-----"].join(" ");
+    put(dir, { ".claude/settings.json": hooks({ Stop: `npm install x '${block}'` }) });
+    const table = preflightTable(runPreflight(dir));
+    expect(table).toContain("npm install x");
+    expect(table).not.toContain("PLACEHOLDERBODY");
+  });
+});
+
 describe("preflight npm install scripts", () => {
   const pkg = (scripts: Record<string, string>) => JSON.stringify({ name: "x", scripts });
   const commands = (dir: string) => runPreflight(dir).report.findings.flatMap((f) => (f.events[0]!.command_line ? [[f.level, f.events[0]!.command_line]] : []));

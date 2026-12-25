@@ -63,6 +63,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - `scan` no longer reads as clean when it is not: `--level` says that it hides findings, `--project` or `--since` that match
   nothing say so, and an empty `--root` says that the results come from earlier scans. It warns when transcripts could not be
   read or understood, and when `--level` hides what `--fail-on` should catch.
+- A command in a cloned repo that ended like a secret's name (`--token=`) could hide the level of the next `preflight` finding.
 - `wrapped` warns that the page holds project paths and a command unless `--anonymize` is used.
 - The commands `scan` prints work in cmd.exe when the `--db` path has a space, and explain the rule of the top finding.
 - Missing index, unknown session id and unreadable `--db` errors name the path and say what to type next.

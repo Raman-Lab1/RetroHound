@@ -189,5 +189,6 @@ export function toTable(report: ScanReport, opts: TableOptions): string {
     ...verdictLines(report, c, opts.level),
     ...nextLines(report, opts),
   ];
-  return mask(lines.join("\n") + "\n");
+  // Masked line by line, as in show.ts: a value that ends in `--password` or `TOKEN=` must not take the next line's first word for its secret.
+  return lines.map(mask).join("\n") + "\n";
 }

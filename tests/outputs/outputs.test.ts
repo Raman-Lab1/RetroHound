@@ -162,6 +162,12 @@ describe("toTable", () => {
     expect(toTable(report(), { color: false })).not.toContain("\x1b[");
     expect(toTable(report(), { color: true })).toContain("\x1b[");
   });
+  test("a project path that ends like a secret's name does not hide the start of the next line", () => {
+    const fs = ["--password", "TOKEN="].map((end, i) => finding({ id: `f${i}`, rule_id: `r${i}`, events: [ev({ project_path: `/w/${end}`, secret_fps: [`jwt/${i}123456789abcdef`] })] }));
+    const out = toTable(report({}, fs), { color: false });
+    expect(out.match(/^ +Rule: /gm)).toHaveLength(2);
+    for (const fp of ["0123456789abcdef", "1123456789abcdef"]) expect(out).toContain(`    ${fp}  jwt  In session`);
+  });
   test("masks a planted secret", () => {
     const f = finding({ events: [ev({ project_path: `/w/${TOKEN}` })] });
     expect(toTable(report({}, [f]), { color: false })).not.toContain(TOKEN);
