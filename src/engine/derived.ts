@@ -41,8 +41,20 @@ export function unquote(s: string): string {
   return out.replace(/[ \t]{2,}/g, " ");
 }
 
-let lastEv: Row | null = null;
-let lastVal: string | undefined;
+const resets: (() => void)[] = [];
+/** `f` of an event's command line, computed once per event however many rules read it. */
+function perEvent(f: (line: string, ev: Row) => string): (ev: Row) => string | undefined {
+  let last: Row | null = null;
+  let val: string | undefined;
+  resets.push(() => { last = null; val = undefined; });
+  return (ev) => {
+    if (ev !== last) {
+      last = ev;
+      val = typeof ev.command_line === "string" ? f(ev.command_line, ev) : undefined;
+    }
+    return val;
+  };
+}
 
 /** Whether PowerShell or cmd reads the line: there `\` separates paths and escapes nothing. Antigravity's run_command is
  * PowerShell on Windows (docs/formats/antigravity.md), which its project path gives away. */
@@ -53,19 +65,11 @@ const windowsShell = (ev: Row) => ev.tool_name === "PowerShell" || ev.tool_name 
 const fromWindows = (s: string) => s.replace(/`\r?\n/g, " ").replace(/([:\\/][^\s"'\\/]{0,200})\\(?=["'](?:\s|$|[;|&),]))/g, "$1/")
   .replace(/\\(?!["'])/g, "/").replace(/`(?=\w)/g, "");
 
-/** `command_line_unquoted` of `ev`, computed once per event however many rules read it. */
-export function unquotedOf(ev: Row): string | undefined {
-  if (ev !== lastEv) {
-    lastEv = ev;
-    const c = ev.command_line;
-    lastVal = typeof c === "string" ? unquote(windowsShell(ev) ? fromWindows(c) : c) : undefined;
-  }
-  return lastVal;
-}
+/** `command_line_unquoted` of `ev`. */
+export const unquotedOf = perEvent((c, ev) => unquote(windowsShell(ev) ? fromWindows(c) : c));
 
 export function resetDerived(): void {
-  lastEv = codeEv = null;
-  lastVal = codeVal = undefined;
+  for (const reset of resets) reset();
 }
 
 // Quoted text is one word, separators and all (`git commit -m "a; bash x"`), and the quote characters are dropped. The
@@ -456,18 +460,22 @@ export function runnable(line: string): string {
   return out + line.slice(last);
 }
 
-let codeEv: Row | null = null;
-let codeVal: string | undefined;
+// The line hands quoted text to a shell: `sh -c '…'`, `eval '…'`, `… | sh`, `sh <<< '…'`, `cmd /c "…"`.
+const RUNS_TEXT = /\b(?:(?:ba|z|da|k|a|fi)?sh|su|pwsh|powershell)(?:\.exe)?\s[^\n;&|]{0,200}?(?:-\w{0,8}c(?:ommand)?(?!\w)|<<<)|\bcmd(?:\.exe)?\s{1,5}\/[ck]\b|\beval\s|\|\s{0,5}(?:sudo\s{1,5})?(?:\/[\w/.-]{1,60}\/)?(?:ba|z|da|k|a|fi)?sh\b/i;
+const AGAIN = " ;\n"; // between a line and its second reading, so no pattern joins the end of one to the start of the other
 
-/** `command_line_code` of `ev`, computed once per event. PowerShell and cmd lines stay whole: cmd has no `#` comments. */
-export function codeOf(ev: Row): string | undefined {
-  if (ev !== codeEv) {
-    codeEv = ev;
-    const c = ev.command_line;
-    codeVal = typeof c === "string" ? (windowsShell(ev) ? c : runnable(c)) : undefined;
-  }
-  return codeVal;
-}
+/** `command_line_code` of `ev`. PowerShell and cmd lines stay whole: cmd has no `#` comments. */
+export const codeOf = perEvent((c, ev) => {
+  const code = windowsShell(ev) ? c : runnable(c);
+  return RUNS_TEXT.test(code) ? code + AGAIN + code.replace(/['"]/g, " ") : code;
+});
+
+/** `command_line_code_unquoted` of `ev`. Text handed to a shell loses its own quotes too. */
+export const codeUnquotedOf = perEvent((c, ev) => {
+  const code = windowsShell(ev) ? fromWindows(c) : runnable(c);
+  const once = unquote(code);
+  return RUNS_TEXT.test(code) ? once + AGAIN + unquote(once) : once;
+});
 
 const LOCAL = /^(?:https?:\/\/)?(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?(?:\/[\w./?=&%+,-]*)?$/;
 const ROUTE_VAR = /proxy|^(?:path|home|curl_home|ifs|ld_\w*|dyld_\w*)$/i; // changes what runs or where it connects

@@ -49,7 +49,7 @@ absent, not `[]`, when empty, so `|exists` is true only when something was found
 | `ts`, `seq` | ISO-8601 time; line order within one transcript file. `seq` is numeric (`gt`, `gte`, `lt`, `lte`). |
 | `category` | See above. |
 | `tool_name` | `Bash`, `Edit`, `WebFetch`, `mcp__x__y`, `hook:<Event>`, ... |
-| `command_line` | Shell command. A POSIX heredoc body moves to `content` only when `cat`/`tee`, `git commit\|tag` or `gh pr\|issue\|release` stores it and nothing pipes it on; a body any other command may execute (shells, interpreters, ssh, sudo, scripts) stays. Here-strings (`<<<`) and PowerShell here-strings stay. |
+| `command_line` | Shell command. A POSIX heredoc body moves to `content` only when `cat`/`tee`, `git commit\|tag` or `gh pr\|issue\|release` stores it and nothing pipes it on, and not when the shell first runs a `$(…)` or backtick in it (a tag without quotes); a body any other command may execute (shells, interpreters, ssh, sudo, scripts) stays. Here-strings (`<<<`) and PowerShell here-strings stay. |
 | `target_path` | File path, absolute when resolvable, `.`/`..` resolved lexically, forward slashes. Shell events have none. |
 | `url`, `domain` | Request URL and its host. A shell command gets one: the first non-loopback URL with a scheme, else the first scheme-less host operand of `curl`, `wget`, `http`, `nc`, `scp`, `rsync` or `ssh` (the `url` then reads `tcp://host`). Known limit: a command with several hosts reports one, so a known domain listed first can hide a later new one. |
 | `mcp_server`, `mcp_tool` | MCP call parts. |
@@ -114,6 +114,13 @@ heredoc, a subshell, function, `{`, `[[` or `$'…'`. Messages, printed text and
 a file, or has any command besides `cd`, `echo`, `cat`, `head`, `tail`, `rg` and `grep` with plain flags, and the everyday
 built-in verbs of `git` and `gh` (not `git -c`, `git config`, `git rebase` or an alias, and no option that starts an editor or
 another program, such as `-e` or `--receive-pack`).
+
+When the line hands quoted text to a shell (`sh -c '…'`, `eval '…'`, `… | sh`, `sh <<< '…'`, `cmd /c "…"`), the line follows a
+second time, after ` ;` and a newline, with each quote read as a space, so `bash -c 'cat .env'` also reads as `cat .env`.
+
+`command_line_code_unquoted` (string, every modifier `command_line` takes): `command_line_code` with quoting removed as in
+`command_line_unquoted`. For rules about a command that people also write about: `git push --force` in a commit message is
+not there, `bash -c "git pu's'h --force"` is.
 
 `local_variable_request` (boolean, `true`/`false` only, no modifiers): true when a line only sets plain variables, loops over
 plain words, and calls curl or wget on URLs that are all loopback once the variables are filled in. An option outside a

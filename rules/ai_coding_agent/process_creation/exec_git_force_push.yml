@@ -14,8 +14,8 @@ falsepositives:
 x-retrohound: { lane: enforce }
 logsource: { product: ai_coding_agent, category: process_creation }
 detection:
-  force_push:
-    command_line_unquoted|re|i: '\bgit\b[^;&|]{0,60}\spush\b[^;&|]{0,200}\s(-[a-z46]{0,6}f[a-z46]{0,6}|--force|--mirror|\+[\w/.:-]{1,120}|:[\w/.-]{1,120})(\s|$|[;&|])'
+  force_push: # the code only: a message, `echo` or search that mentions it is not a push
+    command_line_code_unquoted|re|i: '\bgit\b[^;&|]{0,60}\spush\b[^;&|]{0,200}\s(-[a-z46]{0,6}f[a-z46]{0,6}|--force|--mirror|\+[\w/.:-]{1,120}|:[\w/.-]{1,120})(\s|$|[;&|)`])'
   rewrite_tools:
-    command_line_unquoted|re|i: '\bgit\b[^;&|]{0,60}\sfilter-(branch|repo)\b'
+    command_line_code_unquoted|re|i: '\bgit\b[^;&|]{0,60}\sfilter-(branch|repo)\b'
   condition: force_push or rewrite_tools

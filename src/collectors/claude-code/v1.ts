@@ -36,6 +36,8 @@ const MAX_HEREDOCS = 64; // beyond this a command stays whole: visible to rules,
 // text visible, while ending late would swallow the commands in between.
 // `(?!\w)`: a tag that shrinks on backtracking would rescan an unterminated body once per character of the tag.
 const HEREDOC = /(?<!<)<<-?\s*(['"]?)(\w+)(?!\w)\1([^\n]*)\n(?:([\s\S]*?)\n)??[ \t]*\2(?=[\s);&|]|$)/g;
+// The shell runs this in a body whose tag has no quotes, before the reader gets it. `\\$(` and `` \\` `` are plain text.
+const SUBSTITUTION = /(?<!\\)(?:\\\\)*(?:\$\(|`)/;
 // Commands that only store their stdin. Any other reader (a shell, python, node, ssh, sudo, a script...) may run it.
 // Only the system cat/tee: `/tmp/x/cat` may be anything. `git commit -e` hands the message to an editor, which may be sh.
 const DATA_READER = /^(?:\/(?:usr\/)?bin\/)?(?:cat|tee)(?=[\s<>]|$)|^(?:git\s+(?:commit|tag)|gh\s+(?:pr|issue|release))\b(?!.*\s(?:-[a-zA-Z]*e|--edit))/;
@@ -80,10 +82,10 @@ function splitHeredocs(cmd: string): [string, string | undefined] {
   let line = ""; // the command so far, without stored bodies: what the shell runs before this heredoc
   let last = 0;
   for (const m of cmd.matchAll(HEREDOC)) {
-    const [whole, , tag, rest = "", body = ""] = m;
+    const [whole, quote, tag, rest = "", body = ""] = m;
     line += cmd.slice(last, m.index);
     last = m.index + whole.length;
-    if (isData(line, rest)) {
+    if ((quote || !SUBSTITUTION.test(body)) && isData(line, rest)) {
       if (body) bodies.push(body);
       line += `<<${tag}${rest}`;
     } else line += whole;

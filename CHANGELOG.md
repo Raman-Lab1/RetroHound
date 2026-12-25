@@ -12,6 +12,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
   into that folder, and no longer blocks reading its files with the errors sent to `/dev/null` or `$null`.
 - A commit or pull request message that names a secret file could be run by a later `git` or `gh` command of the same line
   (`git -c alias.x=…`, `git push --receive-pack=…`) without `secrets_read_secret_file_shell` seeing it. It does now.
+- Secret file reads were missed in `bash -c 'cat .env'`, `eval`, `echo "cat .env" | sh` and in backticks, and any command was
+  missed in a `$(…)` of a heredoc that is written to a file or used as a message (`cat > notes.md <<EOF`), which the shell runs
+  first. `exec_git_force_push` missed a push inside `$(…)`, and it and `exec_docker_privileged` one quoted twice.
 - `preflight` missed hook commands in a config file saved with a UTF-8 byte order mark, as some Windows editors do, and
   Codex's Windows-only `commandWindows` hooks. A cloned repo could hide a command either way.
 - Codex: commands run through `cmd.exe` were indexed without their command line, so no rule or guard saw them. A live hook
@@ -66,6 +69,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
   an `rg` or `grep` pattern, a message passed as `"$(cat <<'EOF' … EOF)"`, or a heredoc piped to `tee` into a `.md` or `.txt` file.
 - Three blocking rules no longer stop harmless commands: `pwsh -File build -enc utf8` (the flag belongs to the script), reading
   `core.hooksPath` with `git config --get`, and `rsync --exclude .env`.
+- `exec_git_force_push` and `exec_docker_privileged` no longer block a commit message, pull request, issue, `echo` or search
+  that only mentions such a command, and `exec_disk_wipe` no longer blocks `find ~ -name .DS_Store -delete`.
 - `scan`, `preflight`, `rules list` and `rules test` stop with exit 2 when the `--rules` folder is missing or no rule loads.
   Before, they reported a clean result, and `scan` removed the stored findings.
 - Two scans of one index at once both finish with every session; before, one stopped and the other could skip transcripts. A
