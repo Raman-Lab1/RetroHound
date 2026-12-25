@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import { writeAll } from "../src/cli/io.ts";
 import { main } from "../src/cli/main.ts";
 import { COLLECTORS } from "../src/collectors/index.ts";
+import { normalizeSlashes } from "../src/normalize/paths.ts";
 import type { ScanReport } from "../src/outputs/report.ts";
 import { runScan, type ScanOptions } from "../src/scan.ts";
 import { verifyChain } from "../src/store/chain.ts";
@@ -54,8 +55,9 @@ beforeEach(() => {
     parsed.push(p);
     return broken.has(p) ? Promise.reject(new Error("EBUSY: resource busy or locked, read")) : c.parseFile(p);
   } };
-  file = join(dir, "claude_code", "projects", "-home-x-acme", "s1.jsonl");
-  sub = join(dirname(file), "s1", "subagents", "agent-a1.jsonl");
+  // with forward slashes, as `discover` gives them to `parseFile` on Windows too: `broken` and `parsed` compare them
+  file = normalizeSlashes(join(dir, "claude_code", "projects", "-home-x-acme", "s1.jsonl"));
+  sub = normalizeSlashes(join(dirname(file), "s1", "subagents", "agent-a1.jsonl"));
   mkdirSync(join(dir, "rules"));
   addRule("hit");
   addRule("low", { level: "low" });
