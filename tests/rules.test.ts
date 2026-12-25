@@ -8,6 +8,7 @@ import { checkRules } from "../src/cli/rules-test.ts";
 import { evaluate } from "../src/engine/evaluate.ts";
 import { firstSeenOf, setFirstSeen } from "../src/engine/first-seen.ts";
 import { listRules, loadRuleDir, showRule } from "../src/cli/rules.ts";
+import { NEXT_TYPES, nextSteps } from "../src/incident/next-steps.ts";
 import type { DetectionRule } from "../src/engine/load.ts";
 import { event } from "./engine/helpers.ts";
 
@@ -43,6 +44,17 @@ test("rules list and show mark a silenced rule", () => {
   out = "";
   showRule("rules/ai_coding_agent", "first_seen_mcp_server", io);
   expect(out).toContain("category: mcp silenced\n");
+  expect(out).not.toContain("What to do next"); // it never reports, so there is nothing to do
+  out = "";
+  showRule("rules/ai_coding_agent", "secrets_read_then_egress", io);
+  expect(out).toContain(`What to do next:\n  1. ${nextSteps("secrets_read_then_egress").steps[0]}\n`);
+});
+
+test("every shipped rule that reports has a next-steps type of its own, with 2 to 4 steps", () => {
+  const names = loadRuleDir("rules/ai_coding_agent").rules.filter((r) => !r.silenced).map((r) => r.name!);
+  expect(names.filter((n) => nextSteps(n).type === "other")).toEqual([]);
+  for (const t of NEXT_TYPES) expect([2, 3, 4]).toContain(nextSteps(`${t}_x`).steps.length);
+  expect(nextSteps("my_pack_rule").type).toBe("other");
 });
 
 // A silenced helper has no fixture files and never reports, so its predicate is checked directly.
