@@ -290,3 +290,9 @@ describe("meta", () => {
     expect(err).toContain("Add --help");
   });
 });
+
+test("an empty --root, as from an unset variable, is a usage error and not a scan of every agent", async () => {
+  let err = "";
+  const code = await main(["scan", "--root", "", "--no-index"], { out: () => {}, err: (s) => (err += s), isTTY: false, env: {} });
+  expect([code, err]).toEqual([2, expect.stringContaining("--root is not a directory")]);
+});
