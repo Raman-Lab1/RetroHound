@@ -1,4 +1,5 @@
 import type { Command } from "commander";
+import { fstatSync, writeSync } from "node:fs";
 // Shared CLI plumbing: the injectable IO and the one error type that maps to exit code 2 (bad input).
 export type IO = { out: (s: string) => void; err: (s: string) => void; isTTY: boolean; env: Record<string, string | undefined>;
   /** Waits for stdout to drain; false when the reader went away before taking everything. Absent: always delivered. */
@@ -18,11 +19,30 @@ const ignoreEpipe = (e: Error) => {
   closed = true;
 };
 
+/** Writes all of `s` or throws. Node's stdout writes once to a file and takes a short write (a full disk, a size limit) for
+ * a whole one. */
+export function writeAll(fd: number, s: string, write: (fd: number, b: Buffer) => number = writeSync): void {
+  for (let b = Buffer.from(s); b.length; ) {
+    const n = write(fd, b);
+    if (n <= 0) throw new Error("the output could not be written: is the disk full?");
+    b = b.subarray(n);
+  }
+}
+const toFile = (): boolean => {
+  try {
+    return fstatSync(process.stdout.fd).isFile();
+  } catch {
+    return false; // no stdout, or one that is not a descriptor
+  }
+};
+
 export function processIO(): IO {
+  const file = toFile();
   if (!process.stdout.listeners("error").includes(ignoreEpipe)) process.stdout.on("error", ignoreEpipe);
   return {
     out: (s) => {
       if (!s) return;
+      if (file) return writeAll(process.stdout.fd, s);
       written = new Promise((done) => {
         try {
           process.stdout.write(s, () => done());
