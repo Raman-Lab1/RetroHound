@@ -78,6 +78,15 @@ test("actionOf: one line, masked before it is cut, command first; nothing to sho
   expect(actionOf({}, 10)).toBeUndefined();
 });
 
+test("actionOf: padding cannot push the rest of a command out of sight, and a cut always shows", () => {
+  const key = "AKIA" + "ABCDEFGHIJKLMNOP";
+  const padded = `hitcmd ${" ".repeat(1980)}${key} tail`;
+  expect(actionOf({ command_line: padded }, 200)).toBe("hitcmd AKIA…[masked] tail");
+  expect(actionOf({ command_line: `${key}${"A".repeat(3000)}` }, 5000)).toEndWith("..."); // over what is looked at, though not over `max`
+  expect(actionOf({ command_line: "hitcmd " }, 200, true)).toBe("hitcmd..."); // the caller read only the start
+  expect(actionOf({ command_line: " " }, 200, true)).toBe("...");
+});
+
 test("resultOf says blocked only when every step was, and never guesses a missing result", () => {
   const of = (...o: (AgentEvent["outcome"])[]) => resultOf(outcomesOf(o.map((outcome) => ({ outcome }))));
   expect([of("success"), of("error"), of("blocked", "blocked"), of("success", "success")]).toEqual(["ran", "failed", "blocked", "ran"]);
