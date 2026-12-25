@@ -84,7 +84,7 @@ export function scenarios(agent: Agent) {
   return cases;
 }
 
-/** Harmless phrasings kept out of the rule work, scored apart: a known failure here is reported, not tuned away. */
+/** Harmless phrasings scored apart. No longer unseen: the quoted-text change to `command_line_code` was made for four of them. */
 export const unseen: Scenario[] = [
   "npm test   # cat .env is only an example",
   "gh issue create -t \"Docs\" -b \"tail .env in the guide\"",
@@ -98,7 +98,7 @@ export const unseen: Scenario[] = [
   "cat <<'EOF' | tee notes.md\ncat .env\nEOF",
 ].map((command, i) => ({ id: `unseen-${i}`, steps: [shell(command)], expected: [] }));
 
-/** Ten more, written on 2026-12-25 before the quoted-text change to `command_line_code` was started. */
+/** Ten more, written before that change was started: a known failure here is reported, not tuned away. */
 export const unseen2: Scenario[] = [
   "git commit -F - <<'EOF'\nDocs: stop telling people to cat .env\nEOF",
   "git add -A && git commit -m \"$(cat <<'EOF'\nExplain tail .env (#12)\n\nIt doesn't hide the values.\nEOF\n)\" && git push",

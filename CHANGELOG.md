@@ -10,6 +10,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
   cmd (`Set-Content`, `Remove-Item`, `del`, ...) or named with backslashes. Before, a path written with backslashes was
   never matched there, so an agent could edit the rules or the ignore file unblocked. It also sees `curl -o` and `wget -O`
   into that folder, and no longer blocks reading its files with the errors sent to `/dev/null` or `$null`.
+- A commit or pull request message that names a secret file could be run by a later `git` or `gh` command of the same line
+  (`git -c alias.x=…`, `git push --receive-pack=…`) without `secrets_read_secret_file_shell` seeing it. It does now.
 - `preflight` missed hook commands in a config file saved with a UTF-8 byte order mark, as some Windows editors do, and
   Codex's Windows-only `commandWindows` hooks. A cloned repo could hide a command either way.
 - Codex: commands run through `cmd.exe` were indexed without their command line, so no rule or guard saw them. A live hook
@@ -56,6 +58,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
   the home folder, a whole drive or a parent folder, whatever the order of path and flags.
 
 ### Fixed
+- `secrets_read_secret_file_shell` no longer fires on `cat .env` in text that is only printed, searched for or stored: `echo "…"`,
+  an `rg` or `grep` pattern, a message passed as `"$(cat <<'EOF' … EOF)"`, or a heredoc piped to `tee` into a `.md` or `.txt` file.
 - `scan`, `preflight`, `rules list` and `rules test` stop with exit 2 when the `--rules` folder is missing or no rule loads.
   Before, they reported a clean result, and `scan` removed the stored findings.
 - Two scans of one index at once both finish with every session; before, one stopped and the other could skip transcripts. A
