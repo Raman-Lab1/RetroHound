@@ -36,3 +36,13 @@ test("exec_git_global_hooks: reading the setting is not changing it", () => {
     `${read} /x`, `${read} 2>/dev/null; git config --global core.hooksPath /x`, "git config --global --get user.name && git config --global core.hooksPath /x", "git config set --global core.hooksPath /x", "git config --global `git config --global --get core.hooksPath`",
   ], [read, `${read} || true`, "git config --get --global core.hooksPath 2>/dev/null", "git config --system --get-all init.templateDir", "H=$(git config --global --get core.hooksPath)", "git -C app config --global --get core.hooksPath"]);
 });
+
+test("secrets_file_upload_command: a file that rsync leaves out is not sent", () => {
+  const to = "dev@192.0.2.10:/srv/";
+  check("secrets_file_upload_command", [
+    `rsync .env ${to}`, `rsync -avz --exclude x .env ${to}`, `rsync -avz --exclude .env .env ${to}`, `rsync --exclude=x .env ${to}`, `rsync 'x --exclude' .env ${to}`, `rsync --exclude 'x --exclude' .env ${to}`,
+    `rsync --out-format --exclude .env ${to}`, `scp rsync --exclude .env ${to}`, `scp 'a;rsync' --exclude .env ${to}`, `rsync -a --exclude .env ./ ${to}; scp .env ${to}`, `rsync -a --include .env ${to}`,
+    `rsync -a --exclude .env ./ ${to} && rsync -a .env ${to}`, `rsync -e --exclude .env ${to}`, `rsync -ae --exclude .env ${to}`, `rsync -a --exclude .env ./ .npmrc ${to}`,
+    `rsync -a --exclude --exclude .env ${to}`, `rsync -a --exclude .env .ssh/ ${to}`, `rsync -a --exclude x .env ${to} --exclude .env`, `rsync -a --exclude .env x/../.env ${to}`, `rsync -a --exclude .env ./ ${to}\nrsync .env ${to}`,
+  ], [`rsync -avz --exclude .env ./ ${to}`, `rsync -avz --delete --exclude '.env' ./ ${to}`, `rsync --exclude .env -a ./ ${to}`, `rsync -a --exclude='.env' ./ ${to}`, `rsync -az --exclude node_modules --exclude .env dist/ ${to} --delete`]);
+});

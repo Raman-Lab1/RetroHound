@@ -60,6 +60,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ### Fixed
 - `secrets_read_secret_file_shell` no longer fires on `cat .env` in text that is only printed, searched for or stored: `echo "…"`,
   an `rg` or `grep` pattern, a message passed as `"$(cat <<'EOF' … EOF)"`, or a heredoc piped to `tee` into a `.md` or `.txt` file.
+- Three blocking rules no longer stop harmless commands: `pwsh -File build -enc utf8` (the flag belongs to the script), reading
+  `core.hooksPath` with `git config --get`, and `rsync --exclude .env`.
 - `scan`, `preflight`, `rules list` and `rules test` stop with exit 2 when the `--rules` folder is missing or no rule loads.
   Before, they reported a clean result, and `scan` removed the stored findings.
 - Two scans of one index at once both finish with every session; before, one stopped and the other could skip transcripts. A
