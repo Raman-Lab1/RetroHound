@@ -104,7 +104,7 @@ test("a scan that fails, or whose output fails, marks nothing as seen", async ()
 test("--new reports only the new findings, --fail-on looks at those, and stderr says what is left out", async () => {
   const first = await scan("--new", "--fail-on", "high");
   expect([first.code, commands(first.report)]).toEqual([1, ["hitcmd 1", "lowcmd 1"]]);
-  expect(err).toContain("first scan of this index");
+  expect(err).toContain("no earlier scan is recorded in this index");
   const none = await scan("--new", "--fail-on", "high");
   expect([none.code, none.report.findings, none.report.rules]).toEqual([0, [], []]);
   expect(err).toContain("scan without --new to see all");

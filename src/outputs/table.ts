@@ -86,7 +86,7 @@ function findingLines(report: ScanReport, c: Colors): string[] {
   });
 }
 
-/** Secrets worth rotating, one line per fingerprint. */
+/** Secrets worth rotating, one line per fingerprint. One that was only in a step's output has none (0007): counted. */
 function rotateLines(report: ScanReport): string[] {
   const seen = new Map<string, { kinds: Set<string>; events: AgentEvent[] }>();
   for (const f of report.findings) for (const e of f.events) for (const [fp, kinds] of (e.secret_fps ?? []).map((v) => fpKinds(v, e.secret_kinds))) {
@@ -95,9 +95,11 @@ function rotateLines(report: ScanReport): string[] {
     s.events.push(e);
     seen.set(fp, s);
   }
-  if (!seen.size) return [];
+  const read = new Map(report.findings.flatMap((f) => f.events).filter((e) => e.result_secret_kinds?.length).map((e) => [e.id, e.result_secret_kinds!]));
+  const shown = !read.size ? [] : ["", `  ${plural(read.size, "flagged step")} showed a secret in the output (${[...new Set([...read.values()].flat())].join(", ")}): replace it${seen.size ? " too" : ""}. There is no fingerprint to list.`];
+  if (!seen.size) return shown;
   const rows = [...seen].map(([fp, s]) => `    ${fp}  ${[...s.kinds].join(",") || "secret"}  ${whereOf(s.events)}`);
-  return ["", "  Rotate these secrets (create new ones, revoke the old). Listed by fingerprint, never by value:", ...rows];
+  return ["", "  Rotate these secrets (create new ones, revoke the old). Listed by fingerprint, never by value:", ...rows, ...shown];
 }
 
 export const AGENT_LABEL: Record<string, string> = { claude_code: "Claude Code", codex: "Codex CLI", antigravity: "Antigravity CLI" };

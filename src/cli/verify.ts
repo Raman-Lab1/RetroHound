@@ -17,7 +17,7 @@ function verify(dbPath: string, head: string | undefined, io: IO): number {
     if (version === 0 || !db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'files_indexed'").get())
       throw new UsageError(`${dbPath} is not a RetroHound index`);
     if (version !== MIGRATIONS.length) {
-      const fix = version < MIGRATIONS.length ? ": run `retrohound scan` once to upgrade it, which starts the chain" : "";
+      const fix = version < MIGRATIONS.length ? ": run `retrohound scan` once to upgrade it, then verify again" : "";
       throw new UsageError(`index schema version ${version}, this RetroHound verifies ${MIGRATIONS.length}${fix}`);
     }
     const problem = schemaProblem(db); // a trigger can drop rows before the chain sees them

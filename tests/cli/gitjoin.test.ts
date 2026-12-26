@@ -59,7 +59,7 @@ test("a secret the agent saw and that is committed: exit 1, commit and session n
   expect(r.projects_scanned).toBe(2);
   expect(r.projects_skipped).toEqual([normalizeSlashes(join(base, "not-a-repo"))]);
   expect(await run("git-secrets", "--db", db)).toBe(1);
-  expect(out).toContain("1 commit(s) hold a secret the agent saw");
+  expect(out).toContain("1 commit(s) hold a secret the agent typed or wrote");
   expect(out).not.toContain(KEY);
 });
 
@@ -68,6 +68,24 @@ test("a project whose history lacks the secret exits 0; bad input exits 2", asyn
   expect(out).toContain("0 commit(s)");
   expect(await run("git-secrets", "--db", db, "--format", "xml")).toBe(2);
   expect(await run("git-secrets", "--db", join(base, "missing.db"))).toBe(2);
+});
+
+test("a secret the agent only read is reported as not checked, not as clean", async () => {
+  const proj = join(base, "claude2", "projects", "p");
+  mkdirSync(proj, { recursive: true });
+  const line = (type: string, content: object) => JSON.stringify({ type, uuid: `r-${type}`, sessionId: "dddd4444", timestamp: "2026-11-07T10:00:00.000Z", cwd: leaky, message: { content: [content] } });
+  writeFileSync(join(proj, "dddd4444.jsonl"), [line("assistant", { type: "tool_use", id: "t-r", name: "Bash", input: { command: "cat .env" } }),
+    line("user", { type: "tool_result", tool_use_id: "t-r", content: `AWS_ACCESS_KEY_ID=${KEY}` })].join("\n") + "\n");
+  const db2 = join(base, "read.db");
+  expect(await run("scan", "--root", join(base, "claude2"), "--db", db2, "--no-report")).toBe(0);
+  expect(out).toContain("1 flagged step showed a secret in the output (aws_access_key): replace it.");
+  expect(await run("git-secrets", "--db", db2)).toBe(0);
+  expect(out).toContain("Not checked: 1 step(s) whose output showed a secret");
+  expect(await run("git-secrets", "--db", db2, "--project", "elsewhere")).toBe(0);
+  expect(out).not.toContain("Not checked");
+  expect(await run("git-secrets", "--db", db2, "--format", "json")).toBe(0);
+  expect(JSON.parse(out)).toMatchObject({ agent_seen_secrets: 0, results_not_checked: 1 });
+  expect(out).not.toContain(KEY);
 });
 
 test("no git on PATH: every project is skipped, no hang", async () => {

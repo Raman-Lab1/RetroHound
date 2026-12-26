@@ -92,6 +92,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
   the home folder, a whole drive or a parent folder, whatever the order of path and flags.
 
 ### Fixed
+- `git-secrets` said nothing about secrets the agent only read, such as with `cat .env`, so its result looked clean. It now says how
+  many steps it could not check (`results_not_checked` in JSON), and `scan` tells you to replace those secrets too.
 - A finding was dropped, and the scan looked clean, when its lines were cut out of a transcript that is still on disk. The index
   keeps the events, and now the finding stays too.
 - `secrets_read_secret_file_shell` no longer fires on `cat .env` in text that is only printed, searched for or stored: `echo "…"`,

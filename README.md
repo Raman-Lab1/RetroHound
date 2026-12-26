@@ -142,7 +142,7 @@ retrohound hook uninstall
 | `retrohound show <session> --findings --level high` | the high findings: full masked command, keys to rotate |
 | `retrohound incident <session>` | a folder to hand over: `incident.json`, `index.html`, `manifest.json` |
 | `retrohound preflight <dir>` | check a cloned repo's hooks, MCP config, CLAUDE.md, skills and npm scripts before you open it |
-| `retrohound git-secrets` | secrets an agent saw that were then committed to the project's git history |
+| `retrohound git-secrets` | secrets an agent typed or wrote that are also in the project's git history; ones it only read are counted, not checked |
 | `retrohound wrapped` | a summary page to share, or `--out card.svg` for an image; names and commands are hidden unless you add `--show-details` |
 
 `preflight` reads the repo's agent config (`.claude/`, `.mcp.json`, `.gemini/`, `.cursor/mcp.json`, `.codex/`,
