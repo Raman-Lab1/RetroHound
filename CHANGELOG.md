@@ -45,9 +45,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
   Codex's Windows-only `commandWindows` hooks. A cloned repo could hide a command either way.
 - Codex: commands run through `cmd.exe` were indexed without their command line, so no rule or guard saw them. A live hook
   command that Codex sends as plain text on Windows is now read as PowerShell.
-- A very long command built to be slow to check could take the live hook past its 5 second limit, and the call then ran
-  unchecked. The patterns behind it (`secrets_file_upload_command`) are several times faster, and the hook now treats a
-  shell command over 64 KB as a hit (`retrohound_hook_oversize`); files written by heredoc do not count.
+- A command built to be slow to check could take the live hook past its 5 second limit, and the call then ran unchecked. The
+  patterns behind it (`secrets_file_upload_command`, `control_plane_agent_config_risky_shell_write`) are many times faster, and the
+  hook now treats a shell command over 64 KB as a hit (`retrohound_hook_oversize`); files written by heredoc do not count. A
+  settings file with deeply nested hook keys had the same effect.
+- `exec_git_force_push` missed `git -C <path> push --force` when the path was long.
+- `wrapped` no longer writes through a link, so a cloned repo cannot make it overwrite another file of yours.
 
 ### Added
 - Incident packs show how the steps of a finding connect: the order, the reason for each link, what the record cannot show, and

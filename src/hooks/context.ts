@@ -32,24 +32,29 @@ function valueEnd(t: string, i: number): number {
 /** [start, end) ranges of the hook-bearing parts of a settings file. */
 export function hookSpans(text: string, toml: boolean): [number, number][] {
   const out: [number, number][] = [];
+  // A key inside the last value is in its range already; reading each nested value again took 35 s on a hostile 512 KB file.
+  const values = (keys: RegExp, end: (m: RegExpExecArray) => number) => {
+    let last = 0;
+    for (const m of text.matchAll(keys)) if (m.index >= last) out.push([m.index, (last = end(m))]);
+  };
   if (!toml) {
-    for (const m of text.matchAll(JSON_KEYS)) out.push([m.index!, valueEnd(text, m.index! + m[0].length)]);
+    values(JSON_KEYS, (m) => valueEnd(text, m.index + m[0].length));
     return out;
   }
   // triple-quoted strings blanked (same length) so a header-like line inside one is not a header
   text = text.replace(/"""[\s\S]*?"""|'''[\s\S]*?'''/g, (m) => m.replace(/[^\n]/g, " "));
   const heads = [...text.matchAll(TOML_HEAD)];
   heads.forEach((h, k) => { if (/^(?:"hooks"|'hooks'|hooks)(?:[.\s]|$)/i.test(h[1]!)) out.push([h.index!, heads[k + 1]?.index ?? text.length]); });
-  for (const m of text.matchAll(TOML_HOOKS_KEY)) {
-    const eq = text.indexOf("=", m.index!), at = eq < 0 ? text.length : eq + 1;
+  values(TOML_HOOKS_KEY, (m) => {
+    const eq = text.indexOf("=", m.index), at = eq < 0 ? text.length : eq + 1;
     const v = /^[ \t]*[[{]/.exec(text.slice(at, at + 20));
-    out.push([m.index!, v ? valueEnd(text, at + v[0].length - 1) : (text.indexOf("\n", at) + 1 || text.length)]);
-  }
-  for (const m of text.matchAll(TOML_NOTIFY)) { // any table: over-marking only blocks an edit that touches a notify key
-    const at = m.index! + m[0].length;
+    return v ? valueEnd(text, at + v[0].length - 1) : (text.indexOf("\n", at) + 1 || text.length);
+  });
+  values(TOML_NOTIFY, (m) => { // any table: over-marking only blocks an edit that touches a notify key
+    const at = m.index + m[0].length;
     const arr = /^[ \t]*\[/.exec(text.slice(at, at + 20));
-    out.push([m.index!, arr ? valueEnd(text, at + arr[0].length - 1) : (text.indexOf("\n", at) + 1 || text.length)]);
-  }
+    return arr ? valueEnd(text, at + arr[0].length - 1) : (text.indexOf("\n", at) + 1 || text.length);
+  });
   return out;
 }
 

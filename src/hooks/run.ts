@@ -33,7 +33,7 @@ const attack = (r: DetectionRule) => r.tags.find((t) => /^attack\.t\d/i.test(t))
 const TAMPER = { kind: "detection", id: "retrohound_hook_tamper", name: "retrohound_hook_tamper", title: "Write to RetroHound's own state or rules",
   level: "critical", lane: "enforce", tags: ["attack.t1562.001"], falsepositives: [], path: "(built in)", doc: 0, silenced: false, fields: [], matches: () => false } satisfies DetectionRule;
 // The agent drops a hook that runs over its 5 s timeout and goes ahead with the call, so a command padded until the rules are
-// too slow would pass unchecked. 64 KB takes about 1.3 s at worst; a heredoc body written to a file is not counted.
+// too slow would pass unchecked. 64 KB takes about 1 s at worst (tests/hooks/slow-commands.test.ts); a heredoc body written to a file is not counted.
 const MAX_COMMAND = 64 * 1024;
 const OVERSIZE = { ...TAMPER, id: "retrohound_hook_oversize", name: "retrohound_hook_oversize", title: "Shell command over 64 KB, too long to check in time", level: "high" } satisfies DetectionRule;
 // macOS and Windows volumes are case-insensitive by default: ~/.RetroHound is ~/.retrohound there.

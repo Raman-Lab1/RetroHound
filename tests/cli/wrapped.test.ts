@@ -1,6 +1,6 @@
 // `wrapped` over an index built by a real scan, driven through its registrar on a bare commander Program.
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Command } from "commander";
@@ -108,6 +108,15 @@ describe("wrapped command", () => {
     const { dir, db } = await setup();
     await expect(wrapped(["--db", db, "--out", join(dir, "none", "s.html")])).rejects.toThrow(/does not exist/);
   });
+  test.skipIf(process.platform === "win32")("--out that is a link is refused and its target is left alone", async () => { // Windows needs a privilege to make one
+    const { dir, db } = await setup();
+    const mine = join(dir, "mine.txt"), out = join(dir, "wrapped.html");
+    writeFileSync(mine, "keep");
+    symlinkSync(mine, out);
+    await expect(wrapped(["--db", db, "--out", out])).rejects.toThrow(/is a link/);
+    expect(readFileSync(mine, "utf8")).toBe("keep");
+  });
+
   test(".png exits 2 with a note", async () => {
     const { db } = await setup();
     const r = await wrapped(["--db", db, "--out", "x.png"]);

@@ -1,6 +1,6 @@
 // `retrohound wrapped`: the shareable card, built from the index only (no transcript re-read).
 import { createHmac, randomBytes } from "node:crypto";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, writeFileSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import { homedir, userInfo } from "node:os";
 import { pathToFileURL } from "node:url";
@@ -146,6 +146,8 @@ function wrapped(f: Flags, io: IO): number {
   const hide = !f.showDetails || Boolean(f.anonymize); // both given: hiding wins
   const data = collect(f.db, f.rules, parseSince(f.since), hide, f.extraRules);
   if (!existsSync(dirname(resolve(f.out)))) throw new UsageError(`--out: the folder ${dirname(resolve(f.out))} does not exist. Create it first`);
+  // a cloned repo can hold a `wrapped.html` that links to a file of yours; /dev/stdout is a link too, but not one of those
+  if (!f.out.startsWith("/dev/") && lstatSync(f.out, { throwIfNoEntry: false })?.isSymbolicLink()) throw new UsageError(`--out: ${f.out} is a link to another file. Remove it or choose another name`);
   writeFileSync(f.out, f.out.toLowerCase().endsWith(".svg") ? renderWrappedSvg(data) : renderWrapped(data));
   io.out(`wrote ${f.out}\n  Open it in a browser:  ${pathToFileURL(resolve(f.out)).href}\n${hide ? "Project names, user names, hosts and commands are hidden. To include them: --show-details\n" : ""}`);
   if (!hide) io.err("WARNING: --show-details puts a project path, which can hold your user name, host names and a full command on this page. Do not share it before you have read it.\n");

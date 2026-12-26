@@ -12,3 +12,4 @@
 {"category":"process_creation","tool_name":"Bash","command_line":"git  push  -f origin main"}
 {"category":"process_creation","tool_name":"Bash","command_line":"git -C repo filter-branch --tree-filter true HEAD"}
 {"category": "process_creation", "tool_name": "Bash", "command_line": "echo \"$(git push --force)\""}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "git -C /Users/dev/work/very-long-worktree-name/very-long-worktree-name/very-long-worktree-name/very-long-worktree-name/very-long-worktree-name/app push --force origin main"}
