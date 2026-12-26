@@ -19,6 +19,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - The Homebrew formula and the Velociraptor artifact pin the published 0.3.5 tarball and its SHA-256.
 
 ### Security
+- The live hook lost the first 64 KB of a larger payload when it ran under Node and the agent sent it through a pipe. The rest
+  did not parse, so the call ran unchecked, also in `block` mode. It now reads the whole payload. 0.3.5 has this bug.
 - A heredoc could hide the commands after it from every rule and from the live hook, when its tag was not a plain word (`<<EOF-1`,
   `<<\EOF`), two heredocs shared a line, or a line continuation moved its end. All text after such a heredoc stays visible now.
 - `incident --anonymize` showed the project name of another session when a finding joined the two.

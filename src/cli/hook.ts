@@ -7,7 +7,7 @@ import type { Rule } from "../engine/load.ts";
 import { AGENTS, type Agent } from "../hooks/agents.ts";
 import { mask } from "../normalize/mask.ts";
 import { install, InstallUsageError, scopesFor, settingsPath, status, uninstall, type InstallOpts } from "../hooks/install.ts";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, readSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { EXTRA_HELP, loadRuleDir, repeat } from "./rules.ts";
@@ -63,12 +63,18 @@ function showStatus(f: ManageFlags, io: IO): number {
 }
 
 async function readStdin(): Promise<string> {
-  try {
-    return readFileSync(0, "utf8"); // about 2 ms less than the stream on every tool call
-  } catch {
-    // non-blocking stdin (EAGAIN) or a pipe the sync read can't handle (Windows EOF): read it as a stream
-  }
   const chunks: Buffer[] = [];
+  try {
+    for (;;) { // about 2 ms less than the stream on every tool call
+      const buf = Buffer.allocUnsafe(65536);
+      const n = readSync(0, buf);
+      if (n === 0) return Buffer.concat(chunks).toString("utf8");
+      chunks.push(buf.subarray(0, n));
+    }
+  } catch {
+    // Non-blocking stdin (EAGAIN) or a pipe the sync read can't handle (Windows EOF): the stream reads the rest. What was
+    // read so far stays in chunks; without it a payload over one pipe buffer did not parse and the call ran unchecked.
+  }
   for await (const c of process.stdin) chunks.push(c as Buffer);
   return Buffer.concat(chunks).toString("utf8");
 }
