@@ -278,6 +278,17 @@ test("a raw-text finding of a deleted sub-agent transcript stays when the main o
   expect(commands(await scan())).toEqual(["ls sub"]);
 });
 
+test("a finding stays when its line is cut out of a transcript that is still there", async () => {
+  addRule("raw", { field: "tool_input" }); // seen only in the raw text, not in the stored rows
+  put(file, [cmd("a", "hitcmd one", 1), cmd("b", "ls", 2, {}, { description: "rawcmd" }), cmd("c", "ls", 3)]);
+  expect(commands(await scan())).toEqual(["hitcmd one", "ls"]);
+  put(file, [cmd("c", "ls", 3)]);
+  expect(commands(await scan())).toEqual(["hitcmd one", "ls"]);
+  put(file, [cmd("d", "ls", 4, { sessionId: "s2" })]); // nothing of the session is left
+  expect(commands(await scan())).toEqual(["hitcmd one", "ls"]);
+  expect((await scan({ onlyNew: true })).scan.files.failed).toBe(0);
+});
+
 withModes("a transcript folder that cannot be opened counts as unread, for every agent; a missing one does not", async () => {
   put(file, [cmd("a", "ls", 1)]);
   expect((await scan({ agent: "all" })).scan.files.failed).toBe(0); // no Codex or Antigravity folder at all

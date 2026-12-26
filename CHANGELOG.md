@@ -17,6 +17,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - The scan table and `show` have a new, plainer layout without ATT&CK tags; use `scan --format json` in scripts.
 - `--help` has shorter descriptions, shows default paths by a short name and starts new users off with three commands.
 - The Homebrew formula and the Velociraptor artifact pin the published 0.3.5 tarball and its SHA-256.
+- The first scan upgrades the index, and 0.3.5 cannot open it afterwards. To be able to go back, copy `~/.retrohound` first.
+- With `--project` or `--since`, the scan result says it covers only the matching sessions. As before, every session is
+  indexed and the linked report page shows them all.
 
 ### Security
 - The live hook lost the first 64 KB of a larger payload when it ran under Node and the agent sent it through a pipe. The rest
@@ -84,6 +87,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
   the home folder, a whole drive or a parent folder, whatever the order of path and flags.
 
 ### Fixed
+- A finding was dropped, and the scan looked clean, when its lines were cut out of a transcript that is still on disk. The index
+  keeps the events, and now the finding stays too.
 - `secrets_read_secret_file_shell` no longer fires on `cat .env` in text that is only printed, searched for or stored: `echo "…"`,
   an `rg` or `grep` pattern, a message passed as `"$(cat <<'EOF' … EOF)"`, or a heredoc piped to `tee` into a `.md` or `.txt` file.
 - Three blocking rules no longer stop harmless commands: `pwsh -File build -enc utf8` (the flag belongs to the script), reading

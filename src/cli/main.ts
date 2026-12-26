@@ -160,7 +160,7 @@ Start here:
   program.command("scan").description("Look for risky actions in your agent's past sessions (start here)")
     .option("--since <when>", "only sessions active since: 30d, 12h or a date")
     .option("--agent <agent>", `agent to scan (${AGENTS.join(" | ")} | all); default: all, or claude_code with --root`)
-    .option("--project <path>", "only sessions whose project path contains this")
+    .option("--project <path>", "report only sessions whose project path contains this; all are still indexed")
     .option("--rules <dir>", "rules directory", DEFAULT_RULES_DIR)
     .option("--extra-rules <dir>", EXTRA_HELP, repeat)
     .option("--level <level>", `hide findings below this level (${LEVELS.join("|")})`)

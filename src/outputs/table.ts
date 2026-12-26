@@ -105,9 +105,9 @@ export const AGENT_LABEL: Record<string, string> = { claude_code: "Claude Code",
 export const arg = (p: string) =>
   /^[\w./~:-]+$/.test(p) ? p : /^(?!.*\\$)[\p{L}\p{N}_./~:\\ ()&,@+=#-]+$/u.test(p) ? `"${p}"` : `'${p.replace(/'/g, `'\\''`)}'`;
 
-/** Counts by level, what happened to the serious ones, and what is new. Says so when --level or --new left
+/** Counts by level, what happened to the serious ones, and what is new. Says so when an option left
  * findings out, so an empty result does not read as clean. */
-function verdictLines({ scan, findings }: ScanReport, c: Colors, { level, onlyNew }: TableOptions): string[] {
+function verdictLines({ scan, findings }: ScanReport, c: Colors, { level, onlyNew, filter }: TableOptions): string[] {
   const counts = LEVELS.slice().reverse()
     .map((l) => [l, findings.filter((f) => f.level === l).length] as const).filter(([, k]) => k)
     .map(([l, k]) => paint(c, l, `${n(k)} ${l}`));
@@ -117,11 +117,12 @@ function verdictLines({ scan, findings }: ScanReport, c: Colors, { level, onlyNe
   const since = scan.new && `since the last scan (${term(scan.new.since.slice(0, 16).replace("T", " "))} UTC)`;
   const actions = groupFindings(findings).length;
   const at = level && level !== "informational" ? ` at ${level} or above` : "";
+  const chosen = filter ? ` in the sessions that match ${term(filter)}` : "";
   const newOnly = onlyNew && scan.new; // the first scan reports everything
   return [
-    `  Found: ${counts.join(", ") || (newOnly ? "no new findings" : "no findings")}${at && `${at} (--level hides the rest)`}`,
+    `  Found: ${counts.join(", ") || (newOnly ? "no new findings" : "no findings")}${at && `${at} (--level hides the rest)`}${chosen}`,
     ...(findings.length ? [`  ${serious.length ? `High or critical: ${whatHappened(serious)}` : newOnly ? "No new high or critical" : "Nothing high or critical"}`] : []),
-    ...(since ? [fresh.length ? c.bold(`  New ${since}: ${n(fresh.length)}${freshSerious ? `, ${n(freshSerious)} of them high or critical` : ""}`) : `  Nothing new${at} ${since}`] : []),
+    ...(since ? [fresh.length ? c.bold(`  New ${since}: ${n(fresh.length)}${freshSerious ? `, ${n(freshSerious)} of them high or critical` : ""}`) : `  Nothing new${at}${chosen} ${since}`] : []),
     ...(actions < findings.length ? [`  ${n(findings.length)} findings on ${plural(actions, "action")}: one action can match several rules`] : []),
   ];
 }
@@ -138,13 +139,13 @@ function nextLines(report: ScanReport, opts: TableOptions): string[] {
         : `    See what the agent did:     ${self()} show ${short(top.session_id)}${db} --findings${level}`,
       `    What the finding means:     ${self()} rules show ${arg(term(report.rules.find((r) => r.id === top.rule_id)?.name ?? top.rule_id))}`,
     ] : []),
-    ...(opts.reportUrl ? [`    Full report, in a browser:  ${opts.reportUrl}`] : []),
+    ...(opts.reportUrl ? [`    Full report, ${opts.filter ? "all sessions" : "in a browser"}:  ${opts.reportUrl}`] : []),
   ];
   return steps.length ? ["", "  Next:", ...steps] : [];
 }
 
 /** `agent`: the --agent value; `db`: the --db path when it is not the default, so the hint's command finds the same index;
- * `level`: the --level value; `onlyNew`: --new was given; `filter`: the options that chose sessions, for the empty state; `notes`: lines printed above the result;
+ * `level`: the --level value; `onlyNew`: --new was given; `filter`: the options that chose sessions; `notes`: lines printed above the result;
  * `noIndex`: nothing was stored, so `show` has nothing to read. */
 type TableOptions = { color: boolean; agent?: string; db?: string; level?: Level; onlyNew?: boolean; filter?: string; notes?: string[]; reportUrl?: string; noIndex?: boolean };
 
