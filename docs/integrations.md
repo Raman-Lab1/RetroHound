@@ -2,7 +2,7 @@
 
 Ready-made configuration for SIEMs, DFIR, CI and package managers. RetroHound itself stays offline: these files only
 read its output or run it. `tests/integrations.test.ts` checks they parse, that Wazuh covers every level, and that
-every pinned version equals `package.json`'s. None of them is published yet; each section ends with what that takes.
+the GitHub Action pins `package.json`'s version. Homebrew and Velociraptor pin the latest published one. None of them is published yet; each section ends with what that takes.
 
 ## Feeding a SIEM
 

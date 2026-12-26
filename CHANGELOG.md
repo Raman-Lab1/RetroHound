@@ -14,6 +14,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - `scan --fail-on` exits 3 when some transcripts could not be read and no finding already gave exit 1, so CI does not pass on
   files it never read. Without `--fail-on` the exit code stays 0. There is no option for the old behaviour; in a shell script,
   `retrohound scan --fail-on high || [ $? -eq 3 ]` accepts exit 3, but it also accepts other runtime failures.
+- `preflight --fail-on` can fail on a repo that passed before, because the scripts npm runs on install are now checked as
+  commands. To accept a reviewed one, add an entry to an ignore file and pass it with `--ignore`.
+- `scan`, `preflight`, `rules list` and `rules test` exit 2 when the `--rules` folder is missing or no rule loads.
+- `secrets_read_then_egress_project` is now low (it was medium).
 - The scan table and `show` have a new, plainer layout without ATT&CK tags; use `scan --format json` in scripts.
 - `--help` has shorter descriptions, shows default paths by a short name and starts new users off with three commands.
 - The Homebrew formula and the Velociraptor artifact pin the published 0.3.5 tarball and its SHA-256.
@@ -65,7 +69,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - `rules show` starts with what the rule finds and its harmless causes. A part of a rule name gets suggestions.
 - Level, format and agent names are accepted in any letter case (`--level HIGH`).
 - Contributors can run `bun run evals`: 600 synthetic sessions through all three collectors, with misses and false alarms per
-  agent, lane and rule, and ten harmless phrasings scored apart.
+  agent, lane and rule, and twenty harmless phrasings scored apart.
 - Findings are grouped by agent action, so one command that trips six rules is one entry: `groups` in `scan --format json`, one
   row per action on the footprint page, and a line such as `136 findings on 81 actions` in the scan table.
 - Codex: a command or patch whose approval was declined is `blocked` (it was `unknown`).
