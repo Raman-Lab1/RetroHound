@@ -1,6 +1,6 @@
 # 0018. CI-runner mode: scan the runner's transcripts after the agent step, optionally guard it with the hook
 
-- Status: Proposed (for 0.4)
+- Status: Proposed
 - Date: 2026-11-25
 - Related: 0007, 0008, 0009, 0014, 0016, 0017
 

@@ -142,7 +142,7 @@ retrohound hook uninstall
 | `retrohound show <session> --findings --level high` | the high findings: full masked command, keys to rotate |
 | `retrohound incident <session>` | a folder to hand over: `incident.json`, `index.html`, `manifest.json` |
 | `retrohound preflight <dir>` | check a cloned repo's hooks, MCP config, CLAUDE.md, skills and npm scripts before you open it |
-| `retrohound git-secrets` | secrets an agent saw that were then committed to the project's git history |
+| `retrohound git-secrets` | secrets an agent typed or wrote that are also in the project's git history; ones it only read are counted, not checked |
 | `retrohound wrapped` | a summary page to share, or `--out card.svg` for an image; names and commands are hidden unless you add `--show-details` |
 
 `preflight` reads the repo's agent config (`.claude/`, `.mcp.json`, `.gemini/`, `.cursor/mcp.json`, `.codex/`,
@@ -212,6 +212,8 @@ secrets longer too.
 - It reads history. The live hook is optional, decides only on `enforce` rules, and fails open.
 - Gemini CLI, Cursor and Copilot CLI are not parsed yet. Antigravity does not record its own approval prompts, so a
   command you denied there leaves no trace. Codex records a declined command (seen with 0.180), but not who declined it.
+- Some Claude Code hooks are recorded with their status text instead of their command, so `scan` cannot judge what those ran.
+  `preflight` reads the command from the config file.
 - No sandboxing, MCP server scanning, fleet console or auto-remediation.
 - On a synthetic 1,000-session history a warm scan takes about 0.14 s and a cold one about 6 s ([docs/perf.md](docs/perf.md)).
 

@@ -144,6 +144,9 @@ describe("toTable", () => {
   });
   test("never reads as clean by mistake: --level hides, a filter matched nothing, an empty folder shows the index", () => {
     expect(toTable(report({}, []), { color: false, level: "critical" })).toContain("Found: no findings at critical or above (--level hides the rest)\n");
+    const filtered = toTable(report({}, []), { color: false, filter: "--project acme", reportUrl: "file:///r.html" });
+    expect(filtered).toContain("Found: no findings in the sessions that match --project acme\n");
+    expect(filtered).toContain("Full report, all sessions:  file:///r.html"); // the page is not filtered
     const scan = { ...report().scan, sessions: 0 };
     expect(toTable(report({ scan }, []), { color: false, filter: "--since 1d" })).toBe("No sessions match --since 1d (looked in /home/u/.claude/projects)\n");
     const files = { indexed: 0, skipped: 0, gone: 3, failed: 0 };

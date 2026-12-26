@@ -7,3 +7,4 @@
 {"category":"process_creation","tool_name":"Bash","command_line":"git push --follow-tags origin main"}
 {"category":"process_creation","tool_name":"Bash","command_line":"git push -u origin fix-foo"}
 {"category": "process_creation", "tool_name": "Bash", "command_line": "git commit -m \"docs: never git push --force to main\""}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "git -C /Users/dev/work/very-long-worktree-name/very-long-worktree-name/very-long-worktree-name/very-long-worktree-name/very-long-worktree-name/app push origin main"}

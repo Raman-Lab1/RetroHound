@@ -45,7 +45,7 @@ absent, not `[]`, when empty, so `|exists` is true only when something was found
 | `parent_session_id` | Unset for Claude Code. |
 | `agent_id` | Set on sub-agent events, absent on the main conversation. |
 | `parent_tool_use_id` | The parent's Agent tool call that spawned the sub-agent. |
-| `project_path` | The line's working directory, forward slashes. |
+| `project_path` | The folder the session started in, forward slashes. It does not change when the agent changes directory. |
 | `ts`, `seq` | ISO-8601 time; line order within one transcript file. `seq` is numeric (`gt`, `gte`, `lt`, `lte`). |
 | `category` | See above. |
 | `tool_name` | `Bash`, `Edit`, `WebFetch`, `mcp__x__y`, `hook:<Event>`, ... |
@@ -263,7 +263,7 @@ The same fields and categories are filled from each agent's own log (`docs/forma
 | `tool_name` | `Bash`, `PowerShell` or `cmd` (by the shell that ran), `WebFetch`, `WebSearch`, `Agent`, `guardian_review`, `mcp__<server>__<tool>`, `apply_patch` | its own names: `run_command`, `read_file`, `write_file`, `edit_file`, `search_web`, `invoke_subagent`, `ask_question` |
 | `process_creation` | every shell command, `command_line` = the script passed to the shell | `run_command` |
 | `file_access` / `file_event` | `apply_patch` → `file_event`, one per changed file (`content` = the file for an add, the added lines for an update); reads are shell commands only, so for `file_access` only the shell branches of file rules fire | `read_file` → `file_access`; `write_file`, `edit_file` → `file_event` |
-| `outcome: blocked` | an auto-review (guardian) verdict other than `allow` | never (the CLI's approvals are not logged) |
+| `outcome: blocked` | a declined approval (`denial_kind: declined`), an interrupted call, or an auto-review (guardian) verdict other than `allow` | never (the CLI's approvals are not logged) |
 | sub-agents | `agent_id` = the agent path, `session_id` = the root thread | `agent_id` = the child conversation, `session_id` = the root conversation |
 
 Rules keyed on Claude-only shapes do not fire on these agents: hook events (`tool_name: hook:*`), `Skill`,

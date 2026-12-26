@@ -42,6 +42,21 @@ describe.each(runtimes)("dist/cli.mjs under %s", (name, exe) => {
     expect(help.err).not.toContain("ExperimentalWarning");
   });
 
+  // An agent writes the payload to an async pipe. Under Node the first sync read then takes one 64 KB pipe buffer and the
+  // next one throws EAGAIN; that buffer was once dropped and the call ran unchecked. spawnSync does not show this.
+  test("hook run decides on a payload larger than one pipe buffer", () => {
+    const driver = `const { spawn } = require("node:child_process");
+      const [cli, dir, size] = process.argv.slice(1);
+      const input = JSON.stringify({ session_id: "s1", cwd: dir, hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "git push --force origin main # " + "\u00e9".repeat(Number(size)) } });
+      const c = spawn(process.execPath, [cli, "hook", "run", "--mode", "block", "--log", dir + "/pipe.jsonl", "--cache", dir + "/pipe-cache.json"], { stdio: ["pipe", "inherit", "inherit"] });
+      c.stdin.on("error", () => {}); c.stdin.end(input);`;
+    for (const size of [10, 40_000, 300_000]) {
+      const r = Bun.spawnSync([exe, "-e", driver, CLI, base, String(size)], { cwd: base });
+      expect(r.stderr.toString()).toBe("");
+      expect(JSON.parse(r.stdout.toString()).hookSpecificOutput.permissionDecision).toBe("deny");
+    }
+  });
+
   test("scan, store, findings from a directory that is not the repo root", () => {
     const db = join(base, `${name}.db`);
     const flags = ["--root", claude, "--db", db, "--format", "json"];

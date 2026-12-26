@@ -211,10 +211,6 @@ export function openStore(path: string = defaultDbPath()) {
       ON CONFLICT(session_id) DO UPDATE SET agent = excluded.agent, project_path = excluded.project_path,
         first_ts = excluded.first_ts, last_ts = excluded.last_ts, event_count = excluded.event_count`),
     sessionEvents: db.prepare("SELECT * FROM events WHERE session_id = ? ORDER BY ts, seq, id"),
-    // no files_indexed row: a scan stopped while indexing stored the events but had not recorded the file yet
-    // mtime -1: markUnread
-    goneEvents: db.prepare(`SELECT e.* FROM events e LEFT JOIN files_indexed f ON f.path = e.source_file
-      WHERE e.session_id = ? AND (f.path IS NULL OR f.gone_at IS NOT NULL OR f.mtime = -1) ORDER BY e.ts, e.seq, e.id`),
     markUnread: db.prepare("UPDATE files_indexed SET mtime = -1 WHERE path = ? AND mtime <> -1 RETURNING *"),
     fileSessions: db.prepare("SELECT DISTINCT session_id FROM events WHERE source_file = ?"),
     getSession: db.prepare(`${SESSION_SELECT} WHERE s.session_id = ?`),
@@ -369,15 +365,12 @@ export function openStore(path: string = defaultDbPath()) {
     sessionEvents: (sessionId: string): AgentEvent[] => q.sessionEvents.all(sessionId).map(rowToEvent),
 
     /** Records that an indexed file could not be read again: the next scan parses it whatever its size and time, and until
-     * then its stored rows stand in for it (goneEvents). Returns the sessions it holds events of. */
+     * then its stored rows stand in for it. Returns the sessions it holds events of. */
     markUnread(path: string): string[] {
       const file = mask(path);
       transaction(() => chain.append("files_indexed", "write", q.markUnread.all(file)));
       return q.fileSessions.all(file).map((r) => r.session_id as string);
     },
-
-    /** The session's events whose file is gone or could not be read: masked rows, the only copy to be had (0008). */
-    goneEvents: (sessionId: string): AgentEvent[] => q.goneEvents.all(sessionId).map(rowToEvent),
 
     getSession(sessionId: string): SessionRow | undefined {
       const row = q.getSession.get(sessionId);

@@ -68,7 +68,7 @@ async function scanCommand(f: ScanFlags, io: IO): Promise<number> {
   if (warning) io.err(`${warning}\n`);
   if (f.new) {
     io.err(report.scan.new ? `--new: findings reported by earlier scans (last: ${report.scan.new.since}) are left out; scan without --new to see all\n`
-      : "--new: this is the first scan of this index, so every finding is reported\n");
+      : "--new: no earlier scan is recorded in this index, so all findings are reported\n");
   }
   if (format === "json") io.out(toJson(report) + "\n");
   else if (format === "sarif") io.out(toSarif(report) + "\n");
@@ -160,7 +160,7 @@ Start here:
   program.command("scan").description("Look for risky actions in your agent's past sessions (start here)")
     .option("--since <when>", "only sessions active since: 30d, 12h or a date")
     .option("--agent <agent>", `agent to scan (${AGENTS.join(" | ")} | all); default: all, or claude_code with --root`)
-    .option("--project <path>", "only sessions whose project path contains this")
+    .option("--project <path>", "report only sessions whose project path contains this; all are still indexed")
     .option("--rules <dir>", "rules directory", DEFAULT_RULES_DIR)
     .option("--extra-rules <dir>", EXTRA_HELP, repeat)
     .option("--level <level>", `hide findings below this level (${LEVELS.join("|")})`)

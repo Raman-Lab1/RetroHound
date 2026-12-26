@@ -3,7 +3,7 @@
 All notable changes to this project are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.4.0] - 2026-12-27
 
 ### Changed
 - `scan` reads every supported agent by default (Claude Code, Codex CLI and Antigravity CLI), not only Claude Code. The first
@@ -14,11 +14,21 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - `scan --fail-on` exits 3 when some transcripts could not be read and no finding already gave exit 1, so CI does not pass on
   files it never read. Without `--fail-on` the exit code stays 0. There is no option for the old behaviour; in a shell script,
   `retrohound scan --fail-on high || [ $? -eq 3 ]` accepts exit 3, but it also accepts other runtime failures.
+- `preflight --fail-on` can fail on a repo that passed before, because the scripts npm runs on install are now checked as
+  commands. To accept a reviewed one, add an entry to an ignore file and pass it with `--ignore`.
+- `scan`, `preflight`, `rules list` and `rules test` exit 2 when the `--rules` folder is missing or no rule loads.
+- `secrets_read_then_egress_project` is now low (it was medium).
 - The scan table and `show` have a new, plainer layout without ATT&CK tags; use `scan --format json` in scripts.
 - `--help` has shorter descriptions, shows default paths by a short name and starts new users off with three commands.
 - The Homebrew formula and the Velociraptor artifact pin the published 0.3.5 tarball and its SHA-256.
+- The first scan upgrades the index, and 0.3.5 cannot open it afterwards. To be able to go back, copy `~/.retrohound` first.
+- With `--project` or `--since`, the scan result says it covers only the matching sessions. As before, every session is
+  indexed and the linked report page shows them all.
 
 ### Security
+- The live hook could lose the start of a large tool call when it ran under Node and the call arrived through a pipe: nearly
+  always above 64 KB, sometimes from about 17 KB. The rest did not parse, so the call ran unchecked, also in `block` mode. It
+  now reads the whole call. 0.3.5 has this bug.
 - A heredoc could hide the commands after it from every rule and from the live hook, when its tag was not a plain word (`<<EOF-1`,
   `<<\EOF`), two heredocs shared a line, or a line continuation moved its end. All text after such a heredoc stays visible now.
 - `incident --anonymize` showed the project name of another session when a finding joined the two.
@@ -35,9 +45,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
   Codex's Windows-only `commandWindows` hooks. A cloned repo could hide a command either way.
 - Codex: commands run through `cmd.exe` were indexed without their command line, so no rule or guard saw them. A live hook
   command that Codex sends as plain text on Windows is now read as PowerShell.
-- A very long command built to be slow to check could take the live hook past its 5 second limit, and the call then ran
-  unchecked. The patterns behind it (`secrets_file_upload_command`) are several times faster, and the hook now treats a
-  shell command over 64 KB as a hit (`retrohound_hook_oversize`); files written by heredoc do not count.
+- A command built to be slow to check could take the live hook past its 5 second limit, and the call then ran unchecked. The
+  patterns behind it (`secrets_file_upload_command`, `control_plane_agent_config_risky_shell_write`) are many times faster, and the
+  hook now treats a shell command over 64 KB as a hit (`retrohound_hook_oversize`); files written by heredoc do not count. A
+  settings file with deeply nested hook keys had the same effect.
+- `exec_git_force_push` missed `git -C <path> push --force` when the path was long.
+- `wrapped` no longer writes through a link, so a cloned repo cannot make it overwrite another file of yours.
 
 ### Added
 - Incident packs show how the steps of a finding connect: the order, the reason for each link, what the record cannot show, and
@@ -59,7 +72,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - `rules show` starts with what the rule finds and its harmless causes. A part of a rule name gets suggestions.
 - Level, format and agent names are accepted in any letter case (`--level HIGH`).
 - Contributors can run `bun run evals`: 600 synthetic sessions through all three collectors, with misses and false alarms per
-  agent, lane and rule, and ten harmless phrasings scored apart.
+  agent, lane and rule, and twenty harmless phrasings scored apart.
 - Findings are grouped by agent action, so one command that trips six rules is one entry: `groups` in `scan --format json`, one
   row per action on the footprint page, and a line such as `136 findings on 81 actions` in the scan table.
 - Codex: a command or patch whose approval was declined is `blocked` (it was `unknown`).
@@ -82,6 +95,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
   the home folder, a whole drive or a parent folder, whatever the order of path and flags.
 
 ### Fixed
+- `git-secrets` said nothing about secrets the agent only read, such as with `cat .env`, so its result looked clean. It now says how
+  many steps it could not check (`results_not_checked` in JSON), and `scan` tells you to replace those secrets too.
+  Its `--project` ignores letter case, as in `scan`.
+- A finding was dropped, and the scan looked clean, when its lines were cut out of a transcript that is still on disk. The index
+  keeps the events, and now the finding stays too.
 - `secrets_read_secret_file_shell` no longer fires on `cat .env` in text that is only printed, searched for or stored: `echo "…"`,
   an `rg` or `grep` pattern, a message passed as `"$(cat <<'EOF' … EOF)"`, or a heredoc piped to `tee` into a `.md` or `.txt` file.
 - Three blocking rules no longer stop harmless commands: `pwsh -File build -enc utf8` (the flag belongs to the script), reading

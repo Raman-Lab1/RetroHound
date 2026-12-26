@@ -279,11 +279,11 @@ function joinSessions(store: Store, rules: Rule[], projects: string[]): void {
  * the findings: another scan may have cleared this one's marks, and newer findings than these may be the ones replaced. */
 function evaluateAgent(c: Collector, store: Store, rules: Rule[], sessions: Sessions, unread: string[], full: boolean, mark: () => void): string[] {
   for (const id of unread) if (!sessions.has(id)) sessions.set(id, new Map()); // none of its files could be read
-  // A split session with a file gone or unread: the other files are a partial view, so add the rows of that file (ids the
-  // raw parse lacks), or replaceFindings would drop findings only the whole session showed (0008).
-  const rows = new Map([...sessions].map(([id, events]) => [id, store.goneEvents(id).filter((e) => !events.has(e.id))]));
+  // A file gone, unread or cut shorter leaves a partial view of the session, so add the stored rows the raw parse lacks,
+  // or replaceFindings would drop the findings they were the evidence for (0008).
+  const rows = new Map([...sessions].map(([id, events]) => [id, store.sessionEvents(id).filter((e) => !events.has(e.id))]));
   const done = [...sessions].map(([id, events]) => evaluateSession(rules, [...events.values(), ...(rows.get(id) as RawEvent[])]));
-  // Stored rows are masked and may no longer match, so a finding on a gone or unread event stays: that was its evidence.
+  // Stored rows are masked and may no longer match, so a finding on such an event stays: that was its evidence.
   const old = new Set([...rows.values()].flatMap((es) => es.map((e) => e.id)));
   const kept = !old.size ? [] : [...rows].flatMap(([id, es]) =>
     es.length ? store.listFindings(id).filter((f) => f.events.some((e) => old.has(e.id))) : []);

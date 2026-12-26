@@ -38,7 +38,7 @@ Evidence of what an agent did disappears unless something keeps it.
 - A transcript that was indexed but cannot be read again when its session is checked counts as failed. Its stored rows and
   its earlier findings stand in for it, and the next scan reads it again whatever its size and time. In a folder that
   cannot be opened it is not gone: only a path that is not there is.
-- A finding on an event whose transcript is gone stays when the rest of its session is checked again: the stored row is
+- A finding on an event whose transcript is gone, or was cut shorter, stays when the rest of its session is checked again: the stored row is
   masked and may no longer match. A transcript that comes back is read again, since the rules may have changed.
 - `show` and `query` work the same on archived sessions; outputs mark them `archived`.
 
