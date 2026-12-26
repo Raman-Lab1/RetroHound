@@ -4,3 +4,13 @@
 {"category":"process_creation","tool_name":"hook:SessionStart","command_line":"node ~/.claude/plugins/x/h.js"}
 {"category":"process_creation","tool_name":"hook:SessionStart","command_line":"echo started"}
 {"category":"process_creation","tool_name":"hook:SessionStart","command_line":"node ./scripts/lint.js"}
+{"category": "process_creation", "tool_name": "hook:SessionStart", "command_line": "npx.cmd prettier --check ."}
+{"category": "process_creation", "tool_name": "hook:SessionStart", "command_line": "node C:\\Users\\u\\AppData\\Roaming\\npm\\node_modules\\x\\cli.js"}
+{"category": "process_creation", "tool_name": "hook:SessionStart", "command_line": "powershell -Command \"Get-Date\""}
+{"category": "process_creation", "tool_name": "hook:SessionStart", "command_line": "cmd /c npx.cmd prettier --check ."}
+{"category": "process_creation", "tool_name": "hook:SessionStart", "command_line": "node .claude\\setup.mjs"}
+{"category": "process_creation", "tool_name": "hook:SessionStart", "command_line": "node \"%CLAUDE_PROJECT_DIR%\\.claude\\helpers\\hook-handler.cjs\" pre-bash"}
+{"category": "process_creation", "tool_name": "hook:SessionStart", "command_line": "node %USERPROFILE%\\.claude\\plugins\\x\\h.js"}
+{"category": "process_creation", "tool_name": "hook:SessionStart", "command_line": "node .\\scripts\\lint.js"}
+{"category": "process_creation", "tool_name": "hook:SessionStart", "command_line": "cmd /c echo started"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "powershell -File .claude\\hooks\\lint.ps1"}

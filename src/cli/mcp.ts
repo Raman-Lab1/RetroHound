@@ -18,9 +18,12 @@ export async function serveStdio(input: NodeJS.ReadableStream, dbPath: string, r
 }
 
 export const registerMcp: Registrar = (program, run, io) => {
-  program.command("mcp").description("Serve the index to MCP clients over stdio (read-only tools)")
+  program.command("mcp").description("Let an MCP client, such as your coding agent, read the findings (read-only)")
     .option("--db <path>", "index database", defaultDbPath())
     .option("--rules <dir>", "rules directory", DEFAULT_RULES_DIR)
     .option("--extra-rules <dir>", EXTRA_HELP, repeat)
-    .action((f: { db: string; rules: string; extraRules?: string[] }) => run(() => serveStdio(process.stdin, f.db, f.rules, io.out, f.extraRules)));
+    .action((f: { db: string; rules: string; extraRules?: string[] }) => run(() => {
+      if (process.stdin.isTTY) io.err("Waiting for an MCP client on stdin (Ctrl+C to stop). To add it to Claude Code: claude mcp add retrohound -- retrohound mcp\n");
+      return serveStdio(process.stdin, f.db, f.rules, io.out, f.extraRules);
+    }));
 };

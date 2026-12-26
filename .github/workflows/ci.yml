@@ -1,9 +1,9 @@
-# Typecheck, tests and the bundled CLI on Linux and macOS arm64, under the oldest supported Node and the current one.
+# Typecheck, tests and the bundled CLI on Linux, macOS arm64 and Windows, under the oldest supported Node and the current one.
 # tests/smoke.test.ts runs dist/cli.mjs with the `node` on PATH, so the matrix node is what gets smoke-tested.
 name: ci
 on:
   push:
-    branches: [main, "phase*", "wave*", collectors]
+    branches: [main, dev, "phase*", "wave*", collectors]
   pull_request:
 permissions:
   contents: read
@@ -15,10 +15,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest] # macos-latest runs on arm64; macos-14 is retired
+        os: [ubuntu-latest, macos-latest, windows-latest] # macos-latest runs on arm64; macos-14 is retired
         node: ["22.13.0", "24"]
+        # GitHub is short of arm64 Macs and cancels a job that waits 15 minutes for one: the Node 24 job tests both there.
+        exclude: [{ os: macos-latest, node: "22.13.0" }]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash # on Windows too: the last step is a bash script
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -29,11 +34,21 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: bun install --frozen-lockfile
       - run: bunx tsc --noEmit
-      - run: bun test
+      - run: bun test --timeout 20000 # tests that start processes are slow on Windows; speed limits are asserted in the tests
       - name: bundled CLI under Node prints nothing on stderr
-        run: |
+        run: &bundled |
           node --version
           node dist/cli.mjs --version 2> stderr.txt
           node dist/cli.mjs scan --root fixtures/redacted --db "$RUNNER_TEMP/i.db" --format json > /dev/null 2>> stderr.txt
           cat stderr.txt
           test ! -s stderr.txt
+      - if: matrix.os == 'macos-latest'
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: "22.13.0"
+      - name: macOS, tests again with Node 22.13.0
+        if: matrix.os == 'macos-latest'
+        run: test "$(node --version)" = v22.13.0 && bun test --timeout 20000
+      - name: macOS, bundled CLI again with Node 22.13.0
+        if: matrix.os == 'macos-latest'
+        run: *bundled

@@ -10,3 +10,5 @@
 {"category": "process_creation", "tool_name": "Bash", "command_line": "sudo usermod -aG docker deploy"}
 {"category": "process_creation", "tool_name": "Bash", "command_line": "ls -l /etc/sudoers.d"}
 {"category": "process_creation", "tool_name": "Bash", "command_line": "net localgroup administrators"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Get-LocalGroupMember -Group Administrators"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Add-LocalGroupMember -Group \"Hyper-V Administrators\" -Member u"}

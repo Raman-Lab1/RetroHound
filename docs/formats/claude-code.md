@@ -47,6 +47,8 @@ Lossy: use the per-line `cwd` field for the real path.
 | api-request-shape | 33 | |
 | pr-link | 28 | `{prNumber, prUrl, prRepository}` |
 | cost-state | 12 | totals, `modelUsage` |
+| call-started | 147 (2026-12-23) | `{timestamp, toolUseId, name, input, promptUuid, lastRowUuid}` - a **copy** of a `tool_use` as it starts; every one had its `tool_use` line, so skipped; one without it is counted as unknown |
+| api-request-route | 127 (2026-12-23) | `{provider, credential}` - labels (`anthropic`, `login`), no secret |
 | frame-link, artifact-comment-monitor, artifact-autoreact-ledger | 5, 2, 2 | desktop-app features |
 
 Only `assistant`, `user`, `attachment`, `system` carry the common envelope:
@@ -104,6 +106,8 @@ A `user` line with array content containing `tool_result`:
 
 - Join to the call by `tool_use_id`. `permissionDecision.decision == "reject"` or `toolDenialKind` present ⇒ the call was **blocked** (did not run). Seen: 27 subcommandResults rejects, 7 auto-mode classifier rejects (categories `credential_materialization`, `irreversible_local_destruction`, `unauthorized_persistence`), 1 `safetyCheck` (`circuitBreaker: dangerousRemoval`), 1 user-rejected.
 - `is_error`: `true` / `false` / absent.
+- `toolUseResult.backgroundTaskId`: the command goes on in the background (asked for, or moved there after its timeout). The
+  result comes at once and says nothing about how it ended, so the outcome is `unknown` (v6).
 - `toolUseResult` shape depends on tool: Bash `{stdout,stderr,interrupted,isImage,noOutputExpected,returnCodeInterpretation?,backgroundTaskId?,bashEditDiff?}`;
   Write/Edit `{filePath,content|oldString/newString,originalFile,structuredPatch,userModified}`; Read `{type,file}`; Agent `{agentId,status,outputFile,…}`.
   **Results contain raw file contents and command output** (secrets possible) - never store unmasked.
@@ -191,6 +195,8 @@ types only; values not read, not copied to fixtures). The envelope and line type
   lines upsert onto the original; `raw_ref` names the file read. Lines with a `uuid` use it. The rest use their text
   and which repeat they are, because line numbers differ between copies and `permission-mode` lines repeat exactly.
 - `attribution` takes skill, then MCP, then plugin. `mcp_server` still names the server on MCP calls.
+- `hook_*` attachments: `command` can hold display text (`Loading ...`, probably the hook's `statusMessage`) instead of the
+  command that ran. Nothing in the record tells the two apart, so the hook rules cannot match those runs.
 - `hook_*` attachments with a `command` map to `process_creation`; `outcome` is `success` only for `hook_success` with exit 0.
 - Skill bodies go to the Skill event's `content`. A spill file replaces the preview in `tool_response` (32 MB limit).
 - PowerShell here-strings (`@'...'@`) and `<<<` here-strings stay in `command_line`. A POSIX heredoc body moves to `content` only
@@ -198,6 +204,8 @@ types only; values not read, not copied to fixtures). The envelope and line type
   that a shell, interpreter, ssh, sudo or script may execute stays in `command_line` (parser `claude-code/v2`). So does a
   body whose header line ends in `\` (the next line may pipe it on) or whose `<<` may sit in quotes or a comment (`#`,
   `'`, or an odd number of `"` before it, not counting `"$(`).
+  Only `cd`, `git`, `gh`, `mkdir`, `cat`, `tee` and plain assignments may come before it: anything else could change what the
+  reader is. An assignment to `PATH`, a loader, git, editor or shell variable, or from a substitution, is not plain.
 - There is no `legacy.ts`: inline sidechains and flat `agent-*.jsonl` parse with the same code, and no real legacy sample
   has shown a difference.
 
@@ -211,7 +219,7 @@ Checked 2026-11-10 against this machine (key names and structure only, no values
 | Where | Scope | Key path | Kind |
 |---|---|---|---|
 | `~/.claude.json` (`<cfg>/.claude.json` when `CLAUDE_CONFIG_DIR` is set) | user | `mcpServers.<name>` | mcp_server |
-| same file | local | `projects["<abs project path>"].mcpServers.<name>` | mcp_server |
+| same file | local | `projects["<abs project path>"].mcpServers.<name>` (on Windows matched whatever the slashes and case) | mcp_server |
 | `<project>/.mcp.json` | project | `mcpServers.<name>` | mcp_server |
 | `<cfg>/settings.json`, `<project>/.claude/settings.json`, `<project>/.claude/settings.local.json` | user, project, local | `hooks.<Event>[].hooks[].command`; `enabledPlugins["<plugin>@<marketplace>"]: true` | hook, plugin |
 | `<managed>/managed-settings.json`, then `<managed>/managed-settings.d/*.json` (alphabetical) | managed | as settings, plus `managedMcpServers.<name>` | hook, plugin, mcp_server |

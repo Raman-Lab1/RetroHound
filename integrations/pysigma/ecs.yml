@@ -9,7 +9,7 @@ transformations:
     field_name_conditions:
       - type: include_fields
         mode: re
-        fields: ["target_outside_project", "command_line_unquoted", "download_executed", "first_seen_.*"]
+        fields: ["target_outside_project", "command_line_unquoted", "local_variable_request", "download_executed", "first_seen_.*"]
     rule_conditions: &product
       - type: logsource
         product: ai_coding_agent
@@ -53,6 +53,7 @@ transformations:
       seq: event.sequence
       tool_name: gen_ai.tool.name
       command_line: process.command_line
+      command_line_code: process.command_line # the export has the whole line, so quoted text and comments match too
       CommandLine: process.command_line
       target_path: file.path
       TargetFilename: file.path

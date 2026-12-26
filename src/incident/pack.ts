@@ -6,9 +6,14 @@ import { readFileSync } from "node:fs";
 import { anonymizer, type Anonymizer } from "../cli/wrapped.ts";
 import type { Rule } from "../engine/load.ts";
 import { fpKinds, mask } from "../normalize/mask.ts";
+import { isInside } from "../normalize/paths.ts";
+import type { AgentEvent } from "../normalize/types.ts";
+import { actionOf, outcomesOf, resultOf, type Result } from "../outputs/group.ts";
 import { GENESIS } from "../store/chain.ts";
 import type { Db, Row } from "../store/sqlite.ts";
 import { TOOL_VERSION } from "../version.ts";
+import { chainOf, type Chain } from "./chain.ts";
+import { NEXT_TYPES, nextSteps, typeOf } from "./next-steps.ts";
 
 export type Selection = { kind: "session" | "finding"; id: string; sessions: string[] };
 export type PackEvent = {
@@ -18,12 +23,12 @@ export type PackEvent = {
   source_file: string;
 };
 type Session = { session_id: string; agent: string; project_path?: string; first_ts: string; last_ts: string; event_count: number; archived: boolean };
-type PackFinding = { id: string; rule_id: string; rule_name?: string; level: string; ts: string; session_id: string; message: string; event_ids: string[] };
+type PackFinding = { id: string; rule_id: string; rule_name?: string; level: string; result: Result; ts: string; session_id: string; message: string; event_ids: string[]; chain?: Chain };
 export type Pack = ReturnType<typeof buildPack>;
 
 const IN = "IN (SELECT value FROM json_each(?))";
 // what --anonymize rewrites: free text (a tool or MCP server can be named after the project), and fields that are only a path
-const FREE = new Set(["command_line", "url", "tool_name", "attribution"]);
+const FREE = new Set(["command_line", "url", "tool_name", "attribution", "agent_id"]); // Codex names a sub-agent by a path
 const PATHS = new Set(["project_path", "target_path", "source_file", "path"]);
 const LISTS = new Set(["secret_kinds", "secret_fps"]);
 const OUTCOMES = ["success", "error", "blocked", "unknown"] as const;
@@ -60,11 +65,21 @@ function build(db: Db, sel: Selection, rules: Rule[], anonymize: boolean) {
   const files = db.prepare(`SELECT path, sha256, first_seen, last_seen, gone_at FROM files_indexed
     WHERE path IN (SELECT source_file FROM events WHERE session_id ${IN}) ORDER BY path`).all(ids);
   // archived: every source file of the session is gone, as the store computes it
-  const sessionRows = db.prepare(`SELECT session_id, agent, project_path, first_ts, last_ts, event_count, NOT EXISTS (
-      SELECT 1 FROM events e JOIN files_indexed f ON f.path = e.source_file WHERE e.session_id = s.session_id AND f.gone_at IS NULL
-    ) AS archived FROM sessions s WHERE session_id ${IN} ORDER BY first_ts, session_id`).all(ids);
-  const projects = sessionRows.flatMap((s) => (typeof s.project_path === "string" ? [s.project_path] : []));
-  const fix = anonymize ? anonymizer(files.map((f) => ({ raw_ref: { file: String(f.path), line: 0 } })), projects) : Object.assign((s: string) => s, { path: (s: string) => s });
+  const ARCHIVED = `NOT EXISTS (SELECT 1 FROM events e JOIN files_indexed f ON f.path = e.source_file
+    WHERE e.session_id = s.session_id AND f.gone_at IS NULL) AS archived`;
+  const sessionRows = db.prepare(`SELECT session_id, agent, project_path, first_ts, last_ts, event_count, ${ARCHIVED}
+    FROM sessions s WHERE session_id ${IN} ORDER BY first_ts, session_id`).all(ids);
+  const isArchived = db.prepare(`SELECT ${ARCHIVED} FROM sessions s WHERE session_id = ?`); // a chain may leave the pack's sessions
+  // a finding can span sessions of one project: also those stored under another session with a step in one of these
+  const findingRows = db.prepare(`SELECT id, rule_id, level, ts, session_id, message, events FROM findings WHERE session_id ${IN}
+      OR EXISTS (SELECT 1 FROM json_each(findings.events) e WHERE json_extract(e.value, '$.session_id') ${IN})
+    ORDER BY ts, id`).all(ids, ids).map((r) => ({ ...r, steps: JSON.parse(String(r.events)) as AgentEvent[] })); // [0] = primary event
+  // A chain prints steps of those other sessions too, so their names are hidden like the pack's own.
+  const shown = JSON.stringify([...new Set([...sel.sessions, ...findingRows.flatMap((r) => r.steps.map((e) => e.session_id))])]);
+  const column = (sql: string) => db.prepare(sql).all(shown).flatMap((r) => (typeof r.v === "string" ? [r.v] : []));
+  const names = () => anonymizer(column(`SELECT DISTINCT source_file AS v FROM events WHERE session_id ${IN}`).map((file) => ({ raw_ref: { file, line: 0 } })),
+    ["events", "sessions"].flatMap((t) => column(`SELECT DISTINCT project_path AS v FROM ${t} WHERE session_id ${IN}`)));
+  const fix = anonymize ? names() : Object.assign((s: string) => s, { path: (s: string) => s });
 
   const sessions = sessionRows.map((r) => ({ ...clean<Session>(r, fix), archived: Boolean(r.archived) }));
   const timeline = db.prepare(`SELECT id, session_id, ts, seq, agent_id, parent_tool_use_id, category, tool_name, command_line,
@@ -72,12 +87,19 @@ function build(db: Db, sel: Selection, rules: Rule[], anonymize: boolean) {
     FROM events WHERE session_id ${IN} ORDER BY ts, seq, id`).all(ids).map((r) => clean<PackEvent>(r, fix));
 
   const loaded = new Map(rules.map((r) => [r.id, r]));
-  const findings = db.prepare(`SELECT id, rule_id, level, ts, session_id, message, events FROM findings
-    WHERE session_id ${IN} ORDER BY ts, id`).all(ids).map((r): PackFinding => {
-    const f = clean<Omit<PackFinding, "event_ids">>({ ...r, events: null }, fix);
+  const show = (e: AgentEvent) => {
+    const c = clean<Partial<PackEvent>>({ tool_name: e.tool_name ?? null, command_line: e.command_line ?? null, url: e.url ?? null, target_path: e.target_path ?? null }, fix);
+    return { tool_name: c.tool_name, action: actionOf(c, 200) };
+  };
+  const findings = findingRows.map(({ steps, ...r }): PackFinding => {
+    const f = clean<Omit<PackFinding, "event_ids" | "result">>({ ...r, events: null }, fix);
     const rule = loaded.get(f.rule_id);
-    const event_ids = (JSON.parse(String(r.events)) as { id: string }[]).map((e) => mask(e.id)); // [0] = primary event
-    return { ...f, rule_name: rule?.name ?? rule?.title, event_ids };
+    return { ...f, rule_name: rule?.name ?? rule?.title, result: resultOf(outcomesOf(steps)), event_ids: steps.map((e) => mask(e.id)),
+      chain: chainOf(steps.map((e) => (e.agent_id ? { ...e, agent_id: fix(mask(e.agent_id)) } : e)), rule, show, (s) => Boolean(isArchived.get(s)?.archived)) };
+  });
+  const types = NEXT_TYPES.flatMap((type) => {
+    const mine = findings.filter((f) => typeOf(f.rule_name ?? f.rule_id) === type);
+    return mine.length ? [{ ...nextSteps(`${type}_`), rules: [...new Set(mine.map((f) => f.rule_name ?? f.rule_id))].sort() }] : [];
   });
   const rulesUsed = [...new Set(findings.map((f) => f.rule_id))].sort().map((id) => {
     const r = loaded.get(id);
@@ -101,7 +123,11 @@ function build(db: Db, sel: Selection, rules: Rule[], anonymize: boolean) {
   const scoped = db.prepare("SELECT 1 FROM pragma_table_info('rule_runs') WHERE name = 'scope'").get();
   const sources = db.prepare(`SELECT DISTINCT s.agent || ':' || e.source_file AS v FROM events e JOIN sessions s
     ON s.session_id = e.session_id WHERE e.session_id ${IN}`).all(ids).map((r) => String(r.v));
-  const under = (v: string, scope: string) => v.startsWith(scope) && ["/", "\\"].includes(v[scope.length] ?? "");
+  // On Windows the scope holds the root as C:\x and the event its file as C:/x, so compare them as paths.
+  const under = (v: string, scope: string) => {
+    const at = scope.indexOf(":") + 1;
+    return v.slice(0, at) === scope.slice(0, at) && isInside(v.slice(at), scope.slice(at));
+  };
   const run = !scoped || !sources.length ? undefined : db.prepare("SELECT rule_set_hash, scope FROM rule_runs WHERE scope IS NOT NULL ORDER BY id DESC")
     .all().find((r) => sources.every((v) => (JSON.parse(String(r.scope)) as string[]).some((sc) => under(v, sc))));
   const head = chained ? ((db.prepare("SELECT hash FROM chain ORDER BY seq DESC LIMIT 1").get()?.hash as string | undefined) ?? GENESIS) : null;
@@ -125,6 +151,7 @@ function build(db: Db, sel: Selection, rules: Rule[], anonymize: boolean) {
       fingerprint, kinds: [...s.kinds].sort(), sessions: s.sessions.size, event_ids: s.events,
     })),
     findings,
+    next_steps: types,
     sub_agents: sessions.map((s) => {
       const es = timeline.filter((e) => e.session_id === s.session_id);
       const agents = [...new Set(es.flatMap((e) => (e.agent_id ? [e.agent_id] : [])))].sort();

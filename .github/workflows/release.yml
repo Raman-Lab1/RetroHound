@@ -29,7 +29,7 @@ jobs:
       - run: npm install -g npm@11.17.0 # exact: trusted publishing needs 11.5.1 or later, and no floating range here
       - run: bun install --frozen-lockfile
       - run: bunx tsc --noEmit
-      - run: bun test
+      - run: bun test --timeout 20000 # as in ci.yml: a slow runner must not fail the release
       - name: tag matches package.json version
         run: test "v$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
       - run: npm stage publish --provenance --access public

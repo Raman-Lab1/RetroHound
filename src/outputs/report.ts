@@ -35,13 +35,16 @@ export type ScanReport = {
     blocked: number; // events with outcome "blocked" (includes interrupted, see denial_kind)
     blocked_breakdown?: BlockedBreakdown; // only when blocked > 0
     subagent_events: number; // events with an agent_id, for "% from sub-agents"
-    files: { indexed: number; skipped: number; gone: number; failed: number };
+    // first_error: why the first failed file failed, masked, one line; absent when none did.
+    files: { indexed: number; skipped: number; gone: number; failed: number; first_error?: string };
     // Lines the parser skipped in the files parsed by this run (skipped files are not re-read).
     lines?: { malformed: number; unknown_types: Record<string, number> };
     archived_sessions: string[]; // sessions whose transcripts Claude Code deleted, kept by the index (0008)
+    // Findings in this report that no earlier scan report of this index held. Absent on the first scan and with --no-index.
+    new?: { since: string; finding_ids: string[] }; // since: when the last earlier scan finished
     suppressed?: number; // findings left out by an ignore file (.retrohound-ignore.yml); the index still holds them (0008)
-    root: string; // where transcripts were looked for, masked; for the empty state (--agent all: every root, ", ")
-    agents?: Record<string, { sessions: number; events: number; findings: number }>; // --agent all only, after filters
+    root: string; // where transcripts were looked for, masked; for the empty state (all agents: every root, ", ")
+    agents?: Record<string, { sessions: number; events: number; findings: number }>; // scans of all agents only, after filters
   };
   rules: ReportRule[];
   findings: Finding[]; // masked; events[0] is the primary event

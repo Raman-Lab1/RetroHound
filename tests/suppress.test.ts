@@ -65,7 +65,7 @@ describe("suppression", () => {
     expect(r.findings).toEqual([]);
     expect(r.scan.suppressed).toBe(1);
     expect(JSON.parse(toJson(r)).scan.suppressed).toBe(1);
-    expect(toTable(r, { color: false })).toContain("1 findings suppressed by your ignore file");
+    expect(toTable(r, { color: false })).toContain("1 finding suppressed by your ignore file");
     const db = openStore(opts.dbPath!);
     expect(db.listFindings().length).toBe(1); // evidence is never deleted
     db.close();
@@ -138,6 +138,6 @@ describe("suppression", () => {
     const r = runPreflight(repo, { ignore: join(repo, ".retrohound-ignore.yml") });
     expect(r.report.findings.length).toBe(all.report.findings.length - r.report.scan.suppressed!);
     expect(r.report.scan.suppressed).toBeGreaterThan(0);
-    expect(preflightTable(r)).toContain("findings suppressed by your ignore file");
+    expect(preflightTable(r)).toMatch(/findings? suppressed by your ignore file/);
   });
 });

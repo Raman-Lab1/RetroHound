@@ -46,6 +46,8 @@ const rootLines = [
   result("A1: Deny"),
   call("frobnicate", { x: 1 }),
   result("ok"),
+  call("send_message", { Message: "done", Recipient: "parent" }), // known: not counted as an unknown tool
+  result("ok"),
   "{not json",
   step("MYSTERY", {}),
   call("run_command", { CommandLine: "rm -rf build" }), // gap: never ran
@@ -150,8 +152,8 @@ describe("antigravity collector", () => {
     rmSync(home, { recursive: true, force: true });
   });
 
-  test("parseFile does not throw on a missing file; ids are stable across runs", async () => {
-    expect((await agy.parseFile(join(base, "gone.jsonl"))).stats.malformed).toBe(1);
+  test("a file that cannot be read throws, so the scan can count it; ids are stable across runs", async () => {
+    await expect(agy.parseFile(join(base, "gone.jsonl"))).rejects.toThrow("ENOENT");
     const a = await agy.parseFile(rootFile);
     expect((await agy.parseFile(rootFile)).events.map((e) => e.id)).toEqual(a.events.map((e) => e.id));
   });

@@ -1,17 +1,19 @@
 // `retrohound wrapped`: the shareable card, built from the index only (no transcript re-read).
 import { createHmac, randomBytes } from "node:crypto";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, writeFileSync } from "node:fs";
+import { basename, dirname, resolve } from "node:path";
 import { homedir, userInfo } from "node:os";
-import { basename } from "node:path";
+import { pathToFileURL } from "node:url";
 import type { AgentEvent, Finding, Level } from "../normalize/types.ts";
 import { LEVELS } from "../normalize/types.ts";
 import { renderWrapped, renderWrappedSvg, type WrappedData } from "../outputs/wrapped.ts";
 import { DEFAULT_RULES_DIR } from "../scan.ts";
 import { defaultDbPath, openStore } from "../store/index.ts";
+import { requireIndex } from "./db.ts";
 import { parseSince, UsageError, type IO, type Registrar } from "./io.ts";
 import { EXTRA_HELP, loadRuleDir, repeat } from "./rules.ts";
 
-type Flags = { since: string; anonymize?: boolean; out: string; db: string; rules: string; extraRules?: string[] };
+type Flags = { since: string; anonymize?: boolean; showDetails?: boolean; out: string; db: string; rules: string; extraRules?: string[] };
 
 const rank = (l: Level) => LEVELS.indexOf(l);
 const top = (m: Map<string, number>, n: number) => [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, n);
@@ -128,7 +130,7 @@ export function collect(dbPath: string, rulesDir: string, since: string, anonymi
       domains: top(domains, 10).map(([name, count]) => ({ name: fix.host(name), count })),
       rules: top(rules, 5).map(([name, count]) => ({ name: fix(name), level: levels.get(name) ?? "", count })),
       riskiest: r && { ...r, session: r.session.slice(0, 8), project: fix.path(proj ?? "-") },
-      spiciest: hot && { command: fix(hot.events[0]!.command_line!), rule: fix(names.get(hot.rule_id) ?? hot.rule_id), level: hot.level },
+      spiciest: hot && { ...(anonymize ? {} : { command: hot.events[0]!.command_line! }), rule: fix(names.get(hot.rule_id) ?? hot.rule_id), level: hot.level },
     };
   } finally {
     store.close();
@@ -140,17 +142,23 @@ function wrapped(f: Flags, io: IO): number {
     io.err("PNG output is not supported (it would need a browser dependency); use --out card.svg and convert it\n");
     return 2;
   }
-  if (!existsSync(f.db)) throw new UsageError(`no index at ${f.db}, run \`retrohound scan\` first`); // openStore would create it
-  const data = collect(f.db, f.rules, parseSince(f.since), Boolean(f.anonymize), f.extraRules);
+  requireIndex(f.db); // openStore would create it
+  const hide = !f.showDetails || Boolean(f.anonymize); // both given: hiding wins
+  const data = collect(f.db, f.rules, parseSince(f.since), hide, f.extraRules);
+  if (!existsSync(dirname(resolve(f.out)))) throw new UsageError(`--out: the folder ${dirname(resolve(f.out))} does not exist. Create it first`);
+  // a cloned repo can hold a `wrapped.html` that links to a file of yours; /dev/stdout is a link too, but not one of those
+  if (!f.out.startsWith("/dev/") && lstatSync(f.out, { throwIfNoEntry: false })?.isSymbolicLink()) throw new UsageError(`--out: ${f.out} is a link to another file. Remove it or choose another name`);
   writeFileSync(f.out, f.out.toLowerCase().endsWith(".svg") ? renderWrappedSvg(data) : renderWrapped(data));
-  io.out(`wrote ${f.out}\n`);
+  io.out(`wrote ${f.out}\n  Open it in a browser:  ${pathToFileURL(resolve(f.out)).href}\n${hide ? "Project names, user names, hosts and commands are hidden. To include them: --show-details\n" : ""}`);
+  if (!hide) io.err("WARNING: --show-details puts a project path, which can hold your user name, host names and a full command on this page. Do not share it before you have read it.\n");
   return 0;
 }
 
 export const registerWrapped: Registrar = (program, run, io) => {
-  program.command("wrapped").description("Write a shareable, self-contained HTML report card from the index")
+  program.command("wrapped").description("Write a summary page of your agent use that you can share; names and commands are hidden")
     .option("--since <when>", "window: 30d, 12h or a date", "365d")
-    .option("--anonymize", "hash project names, user names and dirs under a home (and URL and ssh hosts, git owner/repo)")
+    .option("--show-details", "include project paths, user and host names and a full command (read the page before you share it)")
+    .option("--anonymize", "hide them; this is the default now, kept so that older commands work")
     .option("--out <file>", "output file (.html, or .svg for a 1200x630 share card)", "wrapped.html")
     .option("--db <path>", "index database", defaultDbPath())
     .option("--rules <dir>", "rules directory, for rule names", DEFAULT_RULES_DIR)

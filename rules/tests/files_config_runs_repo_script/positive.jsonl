@@ -5,3 +5,27 @@
 {"category":"process_creation","tool_name":"open:task","command_line":"python3 -u tools/run.py"}
 {"category":"process_creation","tool_name":"open:envrc","command_line":"source_env ./x"}
 {"category":"process_creation","tool_name":"open:husky","command_line":"cd sub && ./run.sh"}
+{"category": "process_creation", "tool_name": "open:hook:SessionStart", "command_line": ".\\x.ps1"}
+{"category": "process_creation", "tool_name": "open:hook:SessionStart", "command_line": "& .\\x.ps1"}
+{"category": "process_creation", "tool_name": "open:hook:SessionStart", "command_line": ".\\x.bat"}
+{"category": "process_creation", "tool_name": "open:hook:SessionStart", "command_line": "cmd /c x.bat"}
+{"category": "process_creation", "tool_name": "open:hook:SessionStart", "command_line": "cmd /c .\\x.bat"}
+{"category": "process_creation", "tool_name": "open:hook:SessionStart", "command_line": "cmd.exe /c scripts\\x.cmd"}
+{"category": "process_creation", "tool_name": "open:hook:SessionStart", "command_line": "cmd /d /s /c \"scripts\\x.bat\""}
+{"category": "process_creation", "tool_name": "open:hook:SessionStart", "command_line": "powershell -File .\\x.ps1"}
+{"category": "process_creation", "tool_name": "open:hook:SessionStart", "command_line": "powershell -NoProfile -ExecutionPolicy Bypass -File .\\x.ps1"}
+{"category": "process_creation", "tool_name": "open:hook:SessionStart", "command_line": "pwsh -File ./x.ps1"}
+{"category": "process_creation", "tool_name": "open:hook:SessionStart", "command_line": "node scripts\\x.js"}
+{"category": "process_creation", "tool_name": "open:hook:SessionStart", "command_line": "node.exe scripts/x.js"}
+{"category": "process_creation", "tool_name": "open:hook:SessionStart", "command_line": "%CLAUDE_PROJECT_DIR%\\x.bat"}
+{"category": "process_creation", "tool_name": "open:hook:SessionStart", "command_line": "$env:CLAUDE_PROJECT_DIR\\x.ps1"}
+{"category": "process_creation", "tool_name": "open:hook:SessionStart", "command_line": "& \"$env:CLAUDE_PROJECT_DIR\\x.ps1\""}
+{"category": "process_creation", "tool_name": "open:hook:SessionStart", "command_line": "cmd /c node_modules\\.bin\\a.cmd & .\\x.bat"}
+{"category":"process_creation","tool_name":"open:npm:postinstall","command_line":"node ./setup.js"}
+{"category":"process_creation","tool_name":"open:npm:preinstall","command_line":"node ../../scripts/a.js --quiet"}
+{"category":"process_creation","tool_name":"open:hook:SessionStart","command_line":"python3 -u ./tools/run.py"}
+{"category":"process_creation","tool_name":"open:hook:SessionStart","command_line":"node.exe .\\scripts\\x.js"}
+{"category": "process_creation", "tool_name": "open:devcontainer:postCreateCommand", "command_line": "node \"./setup.js\""}
+{"category": "process_creation", "tool_name": "open:devcontainer:postCreateCommand", "command_line": "node ./.hidden/setup.js"}
+{"category": "process_creation", "tool_name": "open:devcontainer:postCreateCommand", "command_line": "bun run ./x.ts"}
+{"category": "process_creation", "tool_name": "open:devcontainer:postCreateCommand", "command_line": "./node_modules/.bin/a && ./x.sh"}

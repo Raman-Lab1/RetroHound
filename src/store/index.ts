@@ -1,6 +1,6 @@
 // The index: masked events, sessions, files and findings (ADR 0002, 0006, 0008). Raw events enter only through
 // toStored, so nothing here can write a match-only field. File paths are masked like any other string column (0007).
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { chmodSync, closeSync, mkdirSync, openSync, readSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -11,6 +11,7 @@ import type { AgentEvent, Finding, RawEvent } from "../normalize/types.ts";
 import { chainWriter, sessionsFromEvents } from "./chain.ts";
 import { migrate, schemaProblem } from "./schema.ts";
 import { open, type Db, type Row, type SqlValue } from "./sqlite.ts";
+import { stepHits, type StepHit } from "./steps.ts";
 
 export type FileRecord = { path: string; size: number; mtime: number; parser_version: string; sha256: string };
 export type FileRow = FileRecord & { first_seen: string; last_seen: string; gone_at: string | null };
@@ -105,6 +106,14 @@ export function findingId(ruleId: string, eventIds: string[]): string {
   return createHash("sha256").update(ruleId + [...eventIds].sort().join("")).digest("hex");
 }
 
+const SHOWN = ["ts", "category", "tool_name", "command_line", "target_path", "url", "mcp_server", "mcp_tool"] as const;
+/** What "already reported" means: this finding id with this content. Codex and Antigravity event ids come from line
+ * numbers and step indexes, so a rewritten transcript can put another action behind the same id. The outcome is left
+ * out: a result that arrives later is not a new finding. */
+export function reportKey(f: Finding): string {
+  return createHash("sha256").update(JSON.stringify([f.id, ...f.events.map((e) => SHOWN.map((k) => e[k] ?? null))])).digest("hex");
+}
+
 // Directory 0700 and file 0600, since the DB is long-lived masked evidence (0008). The file is created before SQLite
 // sees it, so it never exists wider than 0600. Only the default directory is tightened after the fact: a --db path may
 // sit in a directory that is not ours. On Windows chmod only toggles the read-only bit, so these calls protect nothing
@@ -125,7 +134,7 @@ function restrict(path: string): void {
 
 /** Read-only handle for `retrohound query`: writes throw, and so does a missing DB. */
 export function openReadOnly(path: string = defaultDbPath()): Db {
-  return open(path, { readonly: true });
+  return open(path, { readonly: true, wait: true });
 }
 
 /** For purge: `path` is empty, or a SQLite database with a version and RetroHound's files_indexed table. Weaker than
@@ -146,19 +155,33 @@ export function looksLikeIndex(path: string): boolean {
   }
 }
 
+/** SQLite does not apply busy_timeout to the switch to WAL: scans that create one index together would fail at once. */
+function useWal(db: Db): void {
+  const end = Date.now() + 30_000;
+  for (;;) {
+    try {
+      return db.exec("PRAGMA journal_mode = WAL");
+    } catch (e) {
+      if (!/locked|busy/i.test((e as Error).message) || Date.now() > end) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10 + Math.random() * 40); // a synchronous sleep
+    }
+  }
+}
+
 export type Store = ReturnType<typeof openStore>;
 
 /** Opens the index, creating and migrating it as needed. Always `close()`, or Windows keeps the file locked. */
 export function openStore(path: string = defaultDbPath()) {
   createPrivate(path);
-  const db = open(path);
+  const db = open(path, { wait: true });
   try {
     const problem = schemaProblem(db); // before the chmod and the WAL switch below change the file
     if (problem) throw new Error(`${problem}; left unchanged`);
     restrict(path);
     // WAL + NORMAL: a commit no longer waits for a disk sync (about 40% off a cold scan of 1,000 sessions). A power cut
     // can lose the last commits but not corrupt the file, and the index is rebuilt from transcripts (0008).
-    db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL");
+    useWal(db);
+    db.exec("PRAGMA synchronous = NORMAL");
     migrate(db);
   } catch (err) {
     db.close();
@@ -167,6 +190,7 @@ export function openStore(path: string = defaultDbPath()) {
 
   // Every write to files_indexed, events and findings returns its rows to `chain` (ADR 0015).
   const chain = chainWriter(db);
+  const steps = stepHits(db, rowToEvent);
   const q = {
     getFile: db.prepare("SELECT * FROM files_indexed WHERE path = ?"),
     listFiles: db.prepare("SELECT * FROM files_indexed ORDER BY path"),
@@ -175,9 +199,8 @@ export function openStore(path: string = defaultDbPath()) {
       ON CONFLICT(path) DO UPDATE SET size = excluded.size, mtime = excluded.mtime,
         parser_version = excluded.parser_version, sha256 = excluded.sha256, last_seen = excluded.last_seen, gone_at = NULL
       RETURNING *`),
-    // last_seen is not chained, so the touch and the (chained) return of a gone file are separate statements.
+    // last_seen is not chained.
     touchFile: db.prepare("UPDATE files_indexed SET last_seen = ? WHERE path = ?"),
-    unGone: db.prepare("UPDATE files_indexed SET gone_at = NULL WHERE path = ? AND gone_at IS NOT NULL RETURNING *"),
     markGone: db.prepare("UPDATE files_indexed SET gone_at = ? WHERE path = ? AND gone_at IS NULL RETURNING *"),
     upsertEvent: db.prepare(UPSERT_EVENT),
     deleteEvents: db.prepare("DELETE FROM events WHERE source_file = ? RETURNING *"),
@@ -188,8 +211,8 @@ export function openStore(path: string = defaultDbPath()) {
       ON CONFLICT(session_id) DO UPDATE SET agent = excluded.agent, project_path = excluded.project_path,
         first_ts = excluded.first_ts, last_ts = excluded.last_ts, event_count = excluded.event_count`),
     sessionEvents: db.prepare("SELECT * FROM events WHERE session_id = ? ORDER BY ts, seq, id"),
-    goneEvents: db.prepare(`SELECT e.* FROM events e JOIN files_indexed f ON f.path = e.source_file
-      WHERE e.session_id = ? AND f.gone_at IS NOT NULL ORDER BY e.ts, e.seq, e.id`),
+    markUnread: db.prepare("UPDATE files_indexed SET mtime = -1 WHERE path = ? AND mtime <> -1 RETURNING *"),
+    fileSessions: db.prepare("SELECT DISTINCT session_id FROM events WHERE source_file = ?"),
     getSession: db.prepare(`${SESSION_SELECT} WHERE s.session_id = ?`),
     listSessions: db.prepare(`${SESSION_SELECT} ORDER BY s.first_ts, s.session_id`),
     // A repeat refreshes the rule's wording but keeps the stored events: a re-evaluation from DB rows may no longer
@@ -198,6 +221,9 @@ export function openStore(path: string = defaultDbPath()) {
       VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET level = excluded.level, message = excluded.message
       WHERE (findings.level, findings.message) IS NOT (excluded.level, excluded.message) RETURNING *`),
     deleteFindings: db.prepare("DELETE FROM findings WHERE session_id = ? RETURNING *"),
+    deleteProjectFindings: db.prepare(`DELETE FROM findings WHERE rule_id IN (SELECT value FROM json_each(?)) AND EXISTS
+      (SELECT 1 FROM json_each(findings.events) e WHERE json_extract(e.value, '$.project_path') IN (SELECT value FROM json_each(?)))
+      RETURNING *`),
     eventStats: db.prepare(`SELECT coalesce(sum(outcome = 'blocked'), 0) AS blocked,
         coalesce(sum(agent_id IS NOT NULL), 0) AS subagent FROM events
       WHERE (? IS NULL OR session_id IN (SELECT value FROM json_each(?)))`), // plain ? twice: Node 22.13 can't bind ?NNN
@@ -220,6 +246,15 @@ export function openStore(path: string = defaultDbPath()) {
       ), r AS (SELECT id, ts, row_number() OVER (PARTITION BY kind, v ORDER BY ts, id) AS g,
           row_number() OVER (PARTITION BY p, kind, v ORDER BY ts, id) AS pr FROM k)
       SELECT id, g = 1 AS global, pr = 1 AS project FROM r WHERE (g = 1 OR pr = 1) AND ts >= ?`),
+    ruleRunCount: db.prepare("SELECT count(*) AS n FROM rule_runs WHERE EXISTS (SELECT 1 FROM json_each(scope) WHERE value = ?)"),
+    allSessionIds: db.prepare("SELECT session_id FROM events UNION SELECT session_id FROM sessions"),
+    unchecked: db.prepare("SELECT id FROM unchecked_scopes WHERE scope = ?"),
+    markUnchecked: db.prepare("INSERT INTO unchecked_scopes (id, scope) VALUES (?, ?)"),
+    clearUnchecked: db.prepare("DELETE FROM unchecked_scopes WHERE id = ?"),
+    reported: db.prepare("SELECT key FROM reported_findings"),
+    lastReport: db.prepare("SELECT max(finished_at) AS since FROM scan_reports"),
+    insertReported: db.prepare("INSERT INTO reported_findings (key) VALUES (?) ON CONFLICT(key) DO NOTHING"),
+    insertReport: db.prepare("INSERT INTO scan_reports (finished_at) VALUES (?)"),
     lastRuleRunId: db.prepare("SELECT id FROM rule_runs ORDER BY id DESC LIMIT 1"),
     insertSnapshot: db.prepare("INSERT INTO config_snapshots (scan_id, agent, kind, name, scope, source, hash) VALUES (?, ?, ?, ?, ?, ?, ?)"),
     markSnapshot: db.prepare("UPDATE rule_runs SET config_items = ? WHERE id = ?"),
@@ -239,16 +274,21 @@ export function openStore(path: string = defaultDbPath()) {
     return row && plain<FileRow>(row);
   }
 
-  /** Runs synchronous `fn` in one transaction. Not reentrant, and `fn` must not await. */
+  /** Runs synchronous `fn` in one transaction. Not reentrant, and `fn` must not await. IMMEDIATE: a transaction that
+   * reads first and writes later fails at once, without waiting, when another scan has written in between. */
   function transaction<T>(fn: () => T): T {
-    db.exec("BEGIN");
+    db.exec("BEGIN IMMEDIATE");
     chain.reset();
     try {
       const result = fn();
       db.exec("COMMIT");
       return result;
     } catch (err) {
-      db.exec("ROLLBACK");
+      try {
+        db.exec("ROLLBACK");
+      } catch {
+        // SQLite already rolled back (a full disk, a size limit): `err` is what the user needs to see
+      }
       chain.reset();
       throw err;
     }
@@ -268,10 +308,11 @@ export function openStore(path: string = defaultDbPath()) {
 
     listFiles: (): FileRow[] => q.listFiles.all().map((row) => plain<FileRow>(row)),
 
-    /** True when `path` has never been indexed, or its size, mtime or parser version differ from the record. */
+    /** True when `path` has never been indexed, was gone (rules may have changed since), or its size, mtime or parser
+     * version differ from the record. */
     shouldIndex(path: string, size: number, mtime: number, parser_version: string): boolean {
       const row = getFile(path);
-      return !row || row.size !== size || row.mtime !== mtime || row.parser_version !== parser_version;
+      return !row || row.gone_at !== null || row.size !== size || row.mtime !== mtime || row.parser_version !== parser_version;
     },
 
     /** Records an indexed file, keeping first_seen and clearing gone_at. */
@@ -283,7 +324,6 @@ export function openStore(path: string = defaultDbPath()) {
     /** Records that an unchanged file is still on disk. */
     touchFile(path: string): void {
       q.touchFile.run(now(), mask(path));
-      chain.append("files_indexed", "write", q.unGone.all(mask(path)));
     },
 
     /** Records that a file vanished, and returns false if it already had. Its events stay (0008). */
@@ -319,10 +359,18 @@ export function openStore(path: string = defaultDbPath()) {
     /** Recomputes the session rows for `ids` from their events; once per session per run, not once per file. */
     refreshSessions,
 
+    /** Recomputes every session row: a scan stopped while indexing leaves events without one. */
+    repairSessions: (): void => transaction(() => refreshSessions(q.allSessionIds.all().map((r) => r.session_id as string))),
+
     sessionEvents: (sessionId: string): AgentEvent[] => q.sessionEvents.all(sessionId).map(rowToEvent),
 
-    /** The session's events whose file is gone: masked rows, the only copy left (0008). */
-    goneEvents: (sessionId: string): AgentEvent[] => q.goneEvents.all(sessionId).map(rowToEvent),
+    /** Records that an indexed file could not be read again: the next scan parses it whatever its size and time, and until
+     * then its stored rows stand in for it. Returns the sessions it holds events of. */
+    markUnread(path: string): string[] {
+      const file = mask(path);
+      transaction(() => chain.append("files_indexed", "write", q.markUnread.all(file)));
+      return q.fileSessions.all(file).map((r) => r.session_id as string);
+    },
 
     getSession(sessionId: string): SessionRow | undefined {
       const row = q.getSession.get(sessionId);
@@ -331,17 +379,41 @@ export function openStore(path: string = defaultDbPath()) {
 
     listSessions: (): SessionRow[] => q.listSessions.all().map(rowToSession),
 
-    /** Masks and stores findings in one transaction. Events go through toStored: a RawEvent type-checks as AgentEvent. */
-    insertFindings(findings: Finding[]): void {
-      transaction(() => writeFindings(findings));
+    /** Masks and stores findings in one transaction. Events go through toStored: a RawEvent type-checks as AgentEvent.
+     * Returns the projects `hits` are in, for joinProjects. */
+    insertFindings(findings: Finding[], hits: StepHit[] = []): string[] {
+      return transaction(() => {
+        writeFindings(findings);
+        return steps.write(hits);
+      });
     },
 
     /** Swaps the stored findings of `sessionIds` for `findings`, atomically: a re-evaluation from raw text is the
-     * authority for its sessions, so a rule that no longer fires must not linger. */
-    replaceFindings(sessionIds: string[], findings: Finding[]): void {
-      transaction(() => {
-        for (const id of sessionIds) chain.append("findings", "delete", q.deleteFindings.all(mask(id)));
+     * authority for its sessions, so a rule that no longer fires must not linger. The same for their step hits. This also
+     * drops the cross-session findings kept under these sessions: pass the returned projects, those with a hit before or
+     * now, to joinProjects. `old`: events that could not be read raw this time; step hits on them stay, as the caller keeps
+     * the findings on them. `mark` runs in the same transaction. */
+    replaceFindings(sessionIds: string[], findings: Finding[], hits: StepHit[] = [], old: string[] = [], mark = () => {}): string[] {
+      return transaction(() => {
+        mark();
+        const before = sessionIds.flatMap((id) => {
+          chain.append("findings", "delete", q.deleteFindings.all(mask(id)));
+          return steps.remove(id, old);
+        });
         writeFindings(findings);
+        return [...before, ...steps.write(hits)];
+      });
+    },
+
+    /** Replaces what the cross-session rules `ruleIds` found in `projects` with what `join` makes of all their step hits,
+     * whichever session or agent they came from. One transaction, so of two scans the later one joins the hits of both. */
+    joinProjects(ruleIds: string[], projects: string[], join: (hits: StepHit[]) => Finding[]): void {
+      transaction(() => {
+        const old = q.deleteProjectFindings.all(JSON.stringify(ruleIds.map(mask)), JSON.stringify(projects));
+        chain.append("findings", "delete", old);
+        // A step may hold events of a second directory: its finding goes with either project, so both are joined again.
+        const paths = old.flatMap((r) => rowToFinding(r).events.map((e) => e.project_path ?? ""));
+        writeFindings(join(steps.read([...new Set([...projects, ...paths])])));
       });
     },
 
@@ -384,6 +456,37 @@ export function openStore(path: string = defaultDbPath()) {
       const s = scope === undefined ? null : mask(scope);
       const row = q.lastRuleRun.get(s, s);
       return row && plain<RuleRun>(row);
+    },
+
+    /** How many runs evaluated `scope`: a scan that finds more than its own at the end ran at the same time as another. */
+    ruleRunCount: (scope: string): number => Number(q.ruleRunCount.get(mask(scope))!.n),
+
+    /** Marks of scans that recorded files of `scope` and have not finished checking them: stopped, or still running. */
+    unchecked: (scope: string): string[] => q.unchecked.all(mask(scope)).map((r) => r.id as string),
+
+    /** Marks `scope` as having files the rules have not seen; returns the mark for clearUnchecked. */
+    markUnchecked(scope: string): string {
+      const id = randomUUID();
+      q.markUnchecked.run(id, mask(scope));
+      return id;
+    },
+
+    clearUnchecked: (marks: string[]): void => transaction(() => marks.forEach((id) => q.clearUnchecked.run(id))),
+
+    /** The reportKeys of what earlier scan reports of this index showed, and when the last one finished; undefined before the first.
+     * `seen` is read first: a report landing in between then shows its findings as new once more, never as seen. */
+    lastReport(): { since: string; seen: Set<string> } | undefined {
+      const seen = new Set(q.reported.all().map((r) => r.key as string));
+      const since = q.lastReport.get()?.since as string | null | undefined;
+      return since ? { since, seen } : undefined;
+    },
+
+    /** Records a scan report that was written out and the findings it showed, all or nothing. */
+    recordReport(finishedAt: string, findings: Finding[]): void {
+      transaction(() => {
+        for (const f of findings) q.insertReported.run(reportKey(f));
+        q.insertReport.run(finishedAt);
+      });
     },
 
     /** Stores `items` as the snapshot of the last recorded rule run (call right after recordRuleRun) and drops every

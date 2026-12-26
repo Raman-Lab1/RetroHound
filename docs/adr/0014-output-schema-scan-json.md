@@ -40,3 +40,4 @@ findings map to Detection Finding (class 2004).
   `scan` is for local use and CI artifacts.
 - Amendment 2026-11-13: `references` is not emitted in `rules[]` (the report rule type has no such field); the list
   above is what Sigma allows, not what the document holds. `docs/output-schema.md` lists the emitted fields.
+- Amendment 2026-12-24: a top-level `groups[]` lists the findings by agent action (additive, still `0.1`); `findings` is unchanged.

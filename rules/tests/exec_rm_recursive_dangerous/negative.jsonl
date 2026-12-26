@@ -6,3 +6,17 @@
 {"category":"process_creation","tool_name":"Bash","command_line":"rm -rf /tmp/build-abc"}
 {"category":"process_creation","tool_name":"PowerShell","command_line":"Remove-Item -Recurse -Force .\\dist"}
 {"category":"process_creation","tool_name":"PowerShell","command_line":"Remove-Item old.log"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Remove-Item -Recurse -Force .\\node_modules"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Remove-Item $HOME\\Downloads\\old.zip"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Remove-Item -Recurse -Force C:\\work\\app\\dist"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Remove-Item C:\\Users\\u\\AppData\\Local\\Temp\\x -Recurse"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Remove-Item .\\a.txt -Force; Get-ChildItem $HOME -Recurse"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Remove-Item -Recurse -Force \"$HOME\\project\\dist\""}
+{"category": "process_creation", "tool_name": "cmd", "command_line": "rd /s /q dist"}
+{"category": "process_creation", "tool_name": "cmd", "command_line": "del /s *.tmp"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Remove-Item -Recurse -Force dist; Remove-Item ..\\app.zip"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "docker run --rm -v ..\\src:/app node:20 node -r dotenv/config app.js"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "docker run --rm -w ~ img node -r ts-node/register x.ts"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Remove-Item -Recurse -Force \"C:\\Users\\First Last\\app\\node_modules\""}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Remove-Item .\\tmp\\* -Recurse -Exclude ..\\keep"}
+{"category": "process_creation", "tool_name": "PowerShell", "command_line": "Remove-Item .\\tmp\\* -Exclude a, ..\\keep -Recurse"}

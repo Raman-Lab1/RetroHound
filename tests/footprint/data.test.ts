@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadRuleDir } from "../../src/cli/rules.ts";
+import type { Rule } from "../../src/engine/load.ts";
 import { collectFootprint, riskOrder, top } from "../../src/footprint/data.ts";
 import type { Footprint } from "../../src/footprint/types.ts";
 import { runScan } from "../../src/scan.ts";
@@ -99,11 +100,73 @@ describe("collectFootprint", () => {
 
     expect(fp.findings.map((f) => [f.rule, f.level, f.session_id, f.project])).toEqual([["hit", "high", B, "/home/x/other"], ["hit", "high", A, "/home/x/acme"]]);
     expect(fp.findings[0]!.agent_id).toBeUndefined();
+    expect(fp.finding_groups.map((g) => [g.rules, g.project, g.agent_id])).toEqual([[["hit"], "/home/x/other", undefined], [["hit"], "/home/x/acme", undefined]]);
+    expect(fp.finding_groups.map((g) => g.action)).toEqual(["hitcmd", "hitcmd https://example.invalid/x"]);
     expect(fp.activity).toEqual([
       { day: "2026-11-07", events: fp.totals.events - 1, blocked: 1, findings: 1 },
       { day: "2026-11-08", events: 1, blocked: 0, findings: 1 },
     ]);
-    expect(fp.omitted).toEqual({ sessions: 0, findings: 0, domains: 0, secrets: 0, tools: 0 });
+    expect(fp.omitted).toEqual({ sessions: 0, findings: 0, finding_groups: 0, domains: 0, secrets: 0, tools: 0 });
+  });
+
+  test("one row per action, grouped before the cap, so the omitted count is of actions", () => {
+    const path = join(base, "groups.db");
+    const index = open(path);
+    try {
+      migrate(index);
+      const add = index.prepare("INSERT INTO findings (id, rule_id, level, ts, session_id, message, events) VALUES (?, ?, ?, ?, ?, ?, ?)");
+      const event = (id: string, n: number, o = {}) => ({ id, ts: ts(n), seq: n, session_id: A, outcome: "success", ...o });
+      index.exec("BEGIN"); // one commit: a commit per row is slow on some disks
+      for (let i = 0; i < 501; i++) for (const [rule, level] of [["r-low", "low"], ["r-high", "high"]] as const) {
+        // the low finding is the oldest, so neither the message nor the level can come from the first one
+        add.run(`${rule}-${i}`, rule, level, ts(level === "low" ? 0 : 1), A, `title of ${rule}`, JSON.stringify([event(`send-${i}`, 2, { agent_id: "a1" }), event("read", 1)]));
+      }
+      index.exec("COMMIT");
+      const fp = collectFootprint(index, { rules: [{ id: "r-high", name: "high_rule" } as Rule], now });
+      expect(fp.finding_groups).toHaveLength(500);
+      expect(fp.finding_groups[0]).toEqual({ level: "high", rules: ["high_rule", "r-low"], findings: 2, first_ts: ts(1), last_ts: ts(2),
+        steps: 2, outcomes: { success: 2 }, session_id: A, agent_id: "a1", project: "-", message: "title of r-high · title of r-low" });
+      expect(fp.omitted).toMatchObject({ findings: 502, finding_groups: 1 });
+      expect(fp.findings[0]).not.toHaveProperty("events");
+    } finally {
+      index.close();
+    }
+  });
+
+  test("an interrupted step reaches the page's counts as unknown", () => {
+    const path = join(base, "cut.db");
+    const index = open(path);
+    try {
+      migrate(index);
+      index.prepare("INSERT INTO findings (id, rule_id, level, ts, session_id, message, events) VALUES (?, ?, ?, ?, ?, ?, ?)").run("f", "r", "low", ts(1), A, "m",
+        JSON.stringify([{ id: "e", ts: ts(1), seq: 1, session_id: A, outcome: "blocked", denial_kind: "interrupted" }]));
+      const [group] = collectFootprint(index, { rules: [], now }).finding_groups;
+      expect(group!.outcomes).toEqual({ unknown: 1 });
+      expect(group).not.toHaveProperty("action"); // its event is not in the events table: no command, no crash
+    } finally {
+      index.close();
+    }
+  });
+
+  test("a command longer than what is read ends in ..., also when it is padded or holds a NUL; a short one does not", () => {
+    const path = join(base, "long.db");
+    const index = open(path);
+    try {
+      migrate(index);
+      const event = index.prepare("INSERT INTO events (id, source_file, schema_version, agent, session_id, ts, seq, category, command_line, raw_file, raw_line) VALUES (?, 'x', '0.1', 'claude_code', ?, ?, ?, 'process_creation', ?, 'x', 1)");
+      const finding = index.prepare("INSERT INTO findings (id, rule_id, level, ts, session_id, message, events) VALUES (?, 'r', 'low', ?, ?, 'm', ?)");
+      const cmds = [`hitcmd${" ".repeat(3000)}tail`, `hitcmd\0${"x".repeat(3000)}`, "hitcmd  short"];
+      cmds.forEach((c, i) => {
+        event.run(`e${i}`, A, ts(i + 1), i, c);
+        finding.run(`f${i}`, ts(i + 1), A, JSON.stringify([{ id: `e${i}`, ts: ts(i + 1), seq: i, session_id: A }]));
+      });
+      const [short, nul, padded] = collectFootprint(index, { rules: [], now }).finding_groups.map((g) => g.action);
+      expect([short, padded]).toEqual(["hitcmd short", "hitcmd..."]);
+      expect(nul).toStartWith("hitcmd");
+      expect(nul).toEndWith("...");
+    } finally {
+      index.close();
+    }
   });
 
   test("a secret is reported by fingerprint, never by value", () => {

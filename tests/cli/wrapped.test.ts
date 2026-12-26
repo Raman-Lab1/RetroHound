@@ -1,6 +1,6 @@
 // `wrapped` over an index built by a real scan, driven through its registrar on a bare commander Program.
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Command } from "commander";
@@ -58,9 +58,32 @@ describe("wrapped command", () => {
     const r = await wrapped(["--db", db, "--rules", join(dir, "rules"), "--out", file]);
     expect(r.code).toBe(0);
     const html = readFileSync(file, "utf8");
-    expect(html).toContain("example.invalid");
-    expect(html).toContain("hitcmd");
+    expect(html).toContain("hit [high] x1");
     expect(html).toContain("50%"); // one of two events from a sub-agent
+  });
+  // project, user name, host and command of the only finding
+  const DETAILS = ["secretproj", "zelda", "example.invalid", "hitcmd"];
+  test.each(["", "--anonymize", "--anonymize --show-details", "--show-details --anonymize"])("hides every detail with '%s'", async (flags) => {
+    const { dir, db } = await setup();
+    for (const name of ["w.html", "w.svg"]) {
+      const file = join(dir, name);
+      const r = await wrapped(["--db", db, "--rules", join(dir, "rules"), "--out", file, ...flags.split(" ").filter(Boolean)]);
+      expect([r.code, r.err]).toEqual([0, ""]);
+      expect(r.out).toContain("--show-details");
+      const page = readFileSync(file, "utf8");
+      expect(page).toContain("(anonymized)");
+      expect(DETAILS.filter((d) => page.toLowerCase().includes(d))).toEqual([]);
+    }
+  });
+  test("--show-details puts them on the page and warns", async () => {
+    const { dir, db } = await setup();
+    const file = join(dir, "d.html");
+    const r = await wrapped(["--db", db, "--rules", join(dir, "rules"), "--out", file, "--show-details"]);
+    const page = readFileSync(file, "utf8");
+    expect(DETAILS.filter((d) => !page.includes(d))).toEqual([]);
+    expect(page).not.toContain("(anonymized)");
+    expect(r.err).toContain("WARNING: --show-details");
+    expect(r.out).not.toContain("are hidden");
   });
   test("--anonymize leaves no project name or user name", async () => {
     const { dir, db } = await setup();
@@ -81,6 +104,19 @@ describe("wrapped command", () => {
     expect(svg.toLowerCase()).not.toContain("zelda");
     expect(svg).toContain("50%");
   });
+  test("--out into a missing folder exits 2", async () => {
+    const { dir, db } = await setup();
+    await expect(wrapped(["--db", db, "--out", join(dir, "none", "s.html")])).rejects.toThrow(/does not exist/);
+  });
+  test.skipIf(process.platform === "win32")("--out that is a link is refused and its target is left alone", async () => { // Windows needs a privilege to make one
+    const { dir, db } = await setup();
+    const mine = join(dir, "mine.txt"), out = join(dir, "wrapped.html");
+    writeFileSync(mine, "keep");
+    symlinkSync(mine, out);
+    await expect(wrapped(["--db", db, "--out", out])).rejects.toThrow(/is a link/);
+    expect(readFileSync(mine, "utf8")).toBe("keep");
+  });
+
   test(".png exits 2 with a note", async () => {
     const { db } = await setup();
     const r = await wrapped(["--db", db, "--out", "x.png"]);

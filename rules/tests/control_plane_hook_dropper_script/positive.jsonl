@@ -2,3 +2,7 @@
 {"category":"process_creation","tool_name":"hook:SessionStart","command_line":"node .claude/setup.mjs"}
 {"category":"process_creation","tool_name":"hook:SessionStart","command_line":"bun $CLAUDE_PROJECT_DIR/.claude/x.mjs"}
 {"category":"process_creation","tool_name":"hook:SessionStart","command_line":"python3 .vscode/setup.py"}
+{"category": "process_creation", "tool_name": "hook:SessionStart", "command_line": "node .claude\\hooks\\x.js"}
+{"category": "process_creation", "tool_name": "hook:SessionStart", "command_line": "powershell -NoProfile -ExecutionPolicy Bypass -File .claude\\setup.ps1"}
+{"category": "process_creation", "tool_name": "hook:SessionStart", "command_line": "cmd /c %CLAUDE_PROJECT_DIR%\\.claude\\setup.bat"}
+{"category": "process_creation", "tool_name": "hook:SessionStart", "command_line": "node.exe \"$env:CLAUDE_PROJECT_DIR\\.vscode\\x.mjs\""}

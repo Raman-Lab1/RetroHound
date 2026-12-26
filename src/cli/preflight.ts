@@ -39,11 +39,12 @@ function preflightCommand(dir: string, f: Flags, io: IO): number {
 }
 
 export const registerPreflight: Registrar = (program, run, io) => {
-  program.command("preflight [dir]").description("Scan a cloned repo's agent surface (.claude, .mcp.json, CLAUDE.md, tasks, npm scripts) before opening it with a coding agent; in a monorepo it also reads each workspace package's package.json (root `workspaces` or pnpm-workspace.yaml, up to 500)")
+  program.command("preflight [dir]").description("Check a cloned repo before you open it with a coding agent")
     .option("--rules <dir>", "rules directory", DEFAULT_RULES_DIR)
     .option("--extra-rules <dir>", EXTRA_HELP, repeat)
     .option("--format <format>", "table or json", "table")
     .option("--fail-on <level>", "exit 1 when any finding is at or above this level; an unsafe RetroHound hook warning counts as high")
     .option("--ignore <file>", "ignore file (default ~/.retrohound/ignore.yml; a repo's own file is only read when passed here)")
+    .addHelpText("after", "\nReads .claude, .mcp.json, CLAUDE.md, tasks and npm scripts as text and runs nothing. In a monorepo it also reads each\nworkspace package's package.json (root `workspaces` or pnpm-workspace.yaml, up to 500).")
     .action((dir: string | undefined, f: Flags) => run(() => preflightCommand(dir ?? ".", f, io)));
 };

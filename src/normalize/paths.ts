@@ -1,4 +1,5 @@
 // Path logic by the path's own shape, never process.platform: a scan may read transcripts written on another OS.
+import { statSync } from "node:fs";
 
 const DRIVE = /^[A-Za-z]:[\\/]/; // C:\x, C:/x
 const UNC = /^\\\\/; // \\server\share. A leading // is POSIX: the kernel collapses it, and `rm -rf //etc` means /etc.
@@ -71,6 +72,13 @@ function msysToDrive(p: Parsed, other: Parsed): Parsed {
   return { kind: "drive", prefix: `${drive.toLowerCase()}:`, segs: p.segs.slice(1).map((s) => s.toLowerCase()) };
 }
 
+/** One string per absolute path, however it is written: `C:\x`, `c:/x` and `C:/x/` give the same one. POSIX keeps its
+ * case. A path with no provable root is returned as it is. For comparing only, not for opening. */
+export function pathKey(p: string): string {
+  const r = parse(p);
+  return r ? `${r.prefix}/${r.segs.join("/")}` : p;
+}
+
 /**
  * True when `child` is `root` itself or below it, after resolving `..`. A relative child resolves against `root`.
  * False whenever that cannot be proven: unexpanded `$VAR`/`~user`, drive-relative `C:x`, or different anchors, so run
@@ -84,4 +92,18 @@ export function isInside(child: string, root: string): boolean {
   const r = msysToDrive(r0, c0);
   if (c.kind !== r.kind || c.prefix !== r.prefix) return false;
   return r.segs.every((seg, i) => c.segs[i] === seg);
+}
+
+/** Told about a transcript folder that is there but cannot be opened: what it holds is not scanned. */
+export type OnUnread = (e: unknown) => void;
+/** Nothing is there, as opposed to something that cannot be opened. */
+export const isMissing = (e: unknown): boolean => ["ENOENT", "ENOTDIR"].includes((e as { code?: string }).code ?? "");
+/** Whether `path` is there, is gone, or is somewhere that cannot be looked into (a closed folder). */
+export function presence(path: string): "there" | "gone" | "closed" {
+  try {
+    statSync(path);
+    return "there";
+  } catch (e) {
+    return isMissing(e) ? "gone" : "closed";
+  }
 }

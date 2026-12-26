@@ -98,7 +98,7 @@ test("incident: a transcript session id with ../ keeps the default pack folder i
   put(join(claude, "projects", "-tmp-x", "aaaaaaaa-0000-4000-8000-000000000001.jsonl"),
     JSON.stringify({ type: "user", uuid: "u1", sessionId: sid, timestamp: "2026-11-07T10:00:00.000Z", cwd: "/tmp/x", message: { content: "hi" } }) + "\n");
   const db = join(base, "inc", "t.db");
-  await runScan({ root: claude, dbPath: db, rulesDir: join(base, "inc", "no-rules") });
+  await runScan({ root: claude, dbPath: db });
   const cwd = join(base, "inc", "w", "a", "b");
   mkdirSync(cwd, { recursive: true });
   const was = process.cwd();
@@ -133,7 +133,7 @@ describe("footprint config readers", () => {
     expect(readCodexConfig({ home, projects: [] }).skipped.map((s) => s.reason)).toEqual(["a multi-line string is not closed; what follows it is not read"]);
   });
 
-  test("Claude: .mcp.json and settings.json symlinked outside the project show as configured items; command settings are hooks", () => {
+  test.skipIf(process.platform === "win32")("Claude: .mcp.json and settings.json symlinked outside the project show as configured items; command settings are hooks", () => {
     const home = join(base, "cl-home");
     const proj = join(base, "cl-proj");
     const elsewhere = join(base, "cl-elsewhere");

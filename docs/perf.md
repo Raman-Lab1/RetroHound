@@ -21,7 +21,7 @@ Targets: a warm scan of 1,000 sessions in under 5 s, and rule evaluation at 50k 
 ## Results (1,000 synthetic sessions, 101,000 events)
 
 Synthetic rows: measured with 75 rules loaded (58 files: 60 shipped rules plus 15 helper rules that only feed
-correlations). The set has since grown to 89 rules (69 files: 73 shipped plus 16 helpers) and has not been re-timed.
+correlations). The set has since grown to 113 rules (90 files: 92 shipped plus 21 helpers) and has not been re-timed.
 
 | Measure | Result | Target |
 |---|---|---|
@@ -74,6 +74,9 @@ Node 26.5, Bun 1.4.4, one run each, other work running. In-process ms, p50 / p95
 | `bun dist/cli.mjs` | 28.0 / 30.1 / 31.1 | 26.2 / 27.8 / 29.3 |
 | `bun src/cli/bin.ts` (dev) | 97.6 / 107.5 / 109.9 | 67.9 / 74.3 / 76.7 |
 
+Check for 0.4.0 on 2026-12-26, the same machine under more load: 0.4.0 and 0.3.5 in turn, whole process under Node, p50 105 ms
+against 102 ms, of which 64 ms is Node's own start. In-process under that load: 52 / 68 / 72, over the target.
+
 What changed: `hook run` goes from `bin.ts`/`entry.ts` straight to `hookMain` (node:util `parseArgs`) through a
 dynamic import, so commander, `scan.ts`, the store and the other commands are not loaded (from source) or not
 initialised (in the bundle, where Bun wraps dynamically imported modules in lazy initialisers). Stdin is read with one
@@ -114,3 +117,22 @@ mostly work on RetroHound itself, so the history is self-referential. Counts onl
 
 The last two match text inside written file content, not an executed command or a live config file. One history
 says little about others: low counts do not show that the remaining rules are quiet elsewhere.
+
+## Finding counts on one Windows machine, 24 December 2026
+
+A read-only scan of one developer's Claude Code, Codex and Antigravity history (no index kept): 15 sessions, 2,637 events.
+Before is `dev` at 29fcc92, after is the heredoc, comment, message and project-root fixes that followed it. Both ran on the
+same files at the same time.
+
+| Findings | Before | After |
+|---|---|---|
+| All | 197 | 131 |
+| Enforce lane | 87 | 49 |
+| In sessions working on RetroHound | 193 | 127 |
+| In other projects | 4 | 4 |
+
+Nothing new was reported. All 66 that went away came from one cause: a file written with `cat > file <<EOF` after a variable
+assignment or `mkdir`, whose text was read as commands. The other fixes matched nothing in this history.
+
+This says nothing about accuracy: almost every finding comes from writing and testing detection rules, so the commands are
+full of attack examples. No finding was labelled. A useful rate needs history from ordinary projects.

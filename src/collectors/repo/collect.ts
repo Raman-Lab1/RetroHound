@@ -6,8 +6,9 @@ import { createHash } from "node:crypto";
 import { lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
+import { isInside } from "../../normalize/paths.ts";
 import type { Category, RawEvent } from "../../normalize/types.ts";
-import { openCommands } from "./open-commands.ts";
+import { openCommands, parseJsonc } from "./open-commands.ts";
 
 export const MAX_FILE_BYTES = 1_048_576;
 export const MAX_PACKAGES = 500; // workspace package.json files per repo
@@ -43,7 +44,9 @@ export const MAX_NESTED_DEPTH = 4; // directory levels below the root searched f
 export const MAX_NESTED = 50; // nested instruction files read per repo
 
 export const fwd = (p: string) => p.replaceAll("\\", "/");
-export const inside = (root: string, p: string) => p === root || p.startsWith(root + "/");
+export const inside = (root: string, p: string) => isInside(p, root); // both absolute; a drive root (`C:/`) counts too
+/** A file's text without the UTF-8 BOM Windows editors write: JSON.parse refuses it, npm and VS Code skip it. */
+export const readText = (file: string) => readFileSync(file, "utf8").replace(/^\uFEFF/, "");
 
 /** One glob segment against one name, `*` the only wildcard. No regex: the repo writes both sides, and a backtracking
  * regex built from `*a*a*a…b` hangs on a long name; this backtracks only to the last `*`, so at most O(len × len). */
@@ -69,7 +72,7 @@ function workspaceGlobs(root: string): string[] {
   const read = (rel: string, parseText: (t: string) => unknown) => {
     try {
       const full = join(root, rel);
-      return statSync(full).size > MAX_FILE_BYTES ? undefined : parseText(readFileSync(full, "utf8"));
+      return statSync(full).size > MAX_FILE_BYTES ? undefined : parseText(readText(full));
     } catch {
       return undefined; // absent or not parseable: no workspaces from this file
     }
@@ -80,16 +83,17 @@ function workspaceGlobs(root: string): string[] {
   return all.filter((g): g is string => typeof g === "string" && !g.startsWith("!"));
 }
 
-/** Hook commands of a settings.json become `hook:<Event>` process_creation events, as the live parser emits them; exec-form args are joined on. */
+/** Hook commands of a settings.json become `hook:<Event>` process_creation events, as the live parser emits them; exec-form args are joined on.
+ * Codex's Windows-only override (`commandWindows`) is listed as well, on every OS, like a VS Code task's OS overrides. */
 export function hookCommands(text: string): [string, string][] {
   try {
-    const hooks = (JSON.parse(text) as { hooks?: Record<string, unknown> }).hooks ?? {};
+    const hooks = (parseJsonc(text) as { hooks?: Record<string, unknown> }).hooks ?? {};
     return Object.entries(hooks).flatMap(([name, groups]) =>
-      (Array.isArray(groups) ? groups : []).flatMap((g: { hooks?: { command?: unknown; args?: unknown }[] }) =>
+      (Array.isArray(groups) ? groups : []).flatMap((g: { hooks?: { command?: unknown; commandWindows?: unknown; command_windows?: unknown; args?: unknown }[] }) =>
         (g?.hooks ?? []).flatMap((h) => {
-          if (typeof h?.command !== "string") return [];
-          const args = Array.isArray(h.args) ? h.args.filter((a): a is string => typeof a === "string") : [];
-          return [[name, [h.command, ...args].join(" ")] as [string, string]];
+          const args = Array.isArray(h?.args) ? h.args.filter((a): a is string => typeof a === "string") : [];
+          return [h?.command, h?.commandWindows, h?.command_windows].filter((c): c is string => typeof c === "string")
+            .map((c): [string, string] => [name, [c, ...args].join(" ")]);
         })));
   } catch {
     return []; // not JSON: the file_event still carries the text
@@ -120,11 +124,13 @@ export function collectRepo(dir: string, now = new Date()): Collected {
     if (st.size > MAX_FILE_BYTES) return skip(rel, `larger than ${MAX_FILE_BYTES} bytes`);
     let text: string;
     try {
-      text = readFileSync(full, "utf8");
+      text = readText(full);
     } catch {
       return skip(rel, "unreadable");
     }
-    out.scanned++;
+    // the rules still search its text below, but no server, hook or command can be listed from it
+    if (rel.endsWith(".json") && text.trim() && parseJsonc(text) === undefined) skip(rel, "not valid JSON, so its servers, hooks and commands could not be checked");
+    else out.scanned++;
     const abs = fwd(full);
     const n = out.events.length;
     out.events.push({ ...event(rel, abs, category, n, ts), content: text, ...(category === "file_event" ? { tool_name: "Write" } : {}) });

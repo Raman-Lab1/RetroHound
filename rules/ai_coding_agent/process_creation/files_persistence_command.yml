@@ -5,7 +5,7 @@ title: Startup or persistence location set from a shell command
 status: experimental
 description: >
   A shell command runs crontab, schtasks /create, launchctl load, registers a scheduled task, edits the Run registry
-  key, or appends to a shell profile (.bashrc, .zshrc, .profile, $PROFILE). Writes through Write/Edit are
+  key, appends to a shell profile (.bashrc, .zshrc, .profile, $PROFILE), or writes into the Windows Startup folder. Writes through Write/Edit are
   files_persistence_location.
 level: medium
 tags: [attack.persistence, attack.t1547, attack.t1546.004, attack.t1053, owasp_agentic.asi05]
@@ -33,4 +33,10 @@ detection:
       - 'tee -a*.bashrc'
       - 'tee -a*.zshrc'
       - 'add-content*$profile'
+      - 'copy*programs\startup'
+      - 'move*programs\startup'
+      - 'add-content*programs\startup'
+      - 'set-content*programs\startup'
+      - 'out-file*programs\startup'
+      - '>*programs\startup'
   condition: command

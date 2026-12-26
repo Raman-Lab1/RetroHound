@@ -36,18 +36,21 @@ export function shellFields(argv: string[], cwd?: string): Fields {
   const script = at > 0 && argv[at + 1] !== undefined ? argv.slice(at + 1).join(" ") : argv.join(" ");
   const shell = (argv[0] ?? "").split(/[\\/]/).pop()!.toLowerCase().replace(/\.exe$/, "");
   const tool = /^(?:pwsh|powershell)$/.test(shell) ? "PowerShell" : shell === "cmd" ? "cmd" : "Bash";
-  const ev = mapToolUse(tool, { command: script }, cwd);
-  if (tool === "cmd") ev.category = "process_creation"; // mapToolUse only knows Bash-like names
-  return ev;
+  const ev = mapToolUse(tool === "cmd" ? "Bash" : tool, { command: script }, cwd); // mapToolUse does not know cmd as a shell
+  return { ...ev, tool_name: tool };
 }
 
 export const argvOf = (c: unknown): string[] =>
   Array.isArray(c) ? c.filter((a): a is string => typeof a === "string") : typeof c === "string" ? [c] : [];
 
+/** An approval that was refused: the call never ran. The record does not say who refused, the user or a reviewer. */
+const refused = (item: Line): Fields => (item.status === "declined" ? { outcome: "blocked", denial_kind: "declined" } : {});
+
 function commandFields(item: Line): Fields {
   const ev = shellFields(argvOf(item.command), cwdOf(item.cwd));
   const ok = item.status === "completed" && item.exit_code === 0;
   ev.outcome = ok ? "success" : item.status === "failed" || (typeof item.exit_code === "number" && item.exit_code !== 0) ? "error" : "unknown";
+  Object.assign(ev, refused(item));
   withOutput(ev, str(item.aggregated_output));
   const cwd = cwdOf(item.cwd);
   return cwd ? { ...ev, project_path: cwd } : ev;
@@ -74,7 +77,9 @@ function mcpFields(item: Line): Fields | undefined {
 
 function webFields(item: Line): Fields {
   const url = str(item.action?.url);
-  const ev: Fields = url ? mapToolUse("WebFetch", { url }) : mapToolUse("WebSearch", { query: str(item.query) ?? "" });
+  // A search with several queries has only the first in `query` ("<first> ..."); the rest are in action.queries.
+  const searched = argvOf(item.action?.queries).join("\n");
+  const ev: Fields = url ? mapToolUse("WebFetch", { url }) : mapToolUse("WebSearch", { query: searched || str(item.query) || "" });
   const hits = Array.isArray(item.results) ? item.results.map((r: Line) => [r?.title, r?.snippet].filter(str).join(" ")) : [];
   return { ...ev, outcome: "success", ...(hits.length ? { tool_response: hits.join("\n") } : {}) };
 }
@@ -88,7 +93,7 @@ function fileFields(item: Line, cwd?: string): Fields[] {
   const outcome = item.status === "completed" ? "success" : item.status === "failed" ? "error" : "unknown";
   return changes.filter(([path]) => path).map(([path, c]) => {
     const change: Line = c && typeof c === "object" ? c : {};
-    const ev: Fields = { ...mapToolUse("Write", { ...change, path, file_path: str(change.move_path) ?? path }, cwd), tool_name: "apply_patch", outcome };
+    const ev: Fields = { ...mapToolUse("Write", { ...change, path, file_path: str(change.move_path) ?? path }, cwd), tool_name: "apply_patch", outcome, ...refused(item) };
     if (change.type === "update") {
       const lines = String(change.unified_diff ?? "").split("\n");
       const hunk = lines.findIndex((l) => l.startsWith("@@")); // `---`/`+++` headers, when present, precede the first hunk
@@ -108,6 +113,10 @@ export function mapItem(item: Line, fromSubagent: boolean, cwd?: string): Fields
       return mcpFields(item);
     case "FileChange":
       return fileFields(item, cwd);
+    case "ImageView": { // the view_image tool; the record holds a path and no status
+      const path = cwdOf(item.path);
+      return path ? { ...mapToolUse("Read", { file_path: path }, cwd), tool_name: "view_image", outcome: "unknown" } : undefined;
+    }
     case "Extension":
       return item.kind === "web.search" ? webFields(item) : undefined;
     case "UserMessage": {

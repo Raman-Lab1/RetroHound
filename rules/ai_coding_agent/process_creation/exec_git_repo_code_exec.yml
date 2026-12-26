@@ -20,5 +20,5 @@ detection:
   config_key:
     command_line_unquoted|re|i: '\bgit\b[^;&|\n]{0,200}\sconfig\b[^;&|\n]{0,300}\s(?:core\.(?:fsmonitor|pager|hookspath|sshcommand)|filter\.[^\s=]{1,100}\.(?:smudge|clean|process)|diff\.[^\s=]{1,100}\.textconv|pager\.[\w-]{1,60})\s{1,5}[^\s;&|]'
   hook_write:
-    command_line_unquoted|re|i: '(?:>|\b(?:tee|cp|mv|ln|install|chmod)\b[^;&|\n]{0,300})\s{0,5}[^\s;&|]{0,200}\.git/hooks/[\w.-]'
+    command_line_unquoted|re|i: '(?:>\s{0,5}[^\s;&|]{0,200}|\b(?:tee|cp|mv|ln|install|chmod)\b[^;&|\n]{0,500})\.git/hooks/[\w.-]'
   condition: config_key or hook_write

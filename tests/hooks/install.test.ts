@@ -1,12 +1,14 @@
 // Installer: every test edits a temp settings file; none touches the real ~/.claude.
+import { spawnSync } from "node:child_process";
 import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { existsSync, readdirSync, readFileSync, rmSync, mkdtempSync, writeFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, mkdtempSync, writeFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Command } from "commander";
 import { registerHook } from "../../src/cli/hook.ts";
 import type { IO } from "../../src/cli/io.ts";
-import { checkPaths, inNpxCache, install, InstallUsageError, isOurs, settingsPath, status, uninstall, type InstallOpts, type SafetyEnv } from "../../src/hooks/install.ts";
+import { inNpxCache } from "../../src/version.ts";
+import { checkPaths, handlerFor, install, InstallUsageError, isOurs, realSafetyEnv, settingsPath, status, uninstall, type InstallOpts, type SafetyEnv } from "../../src/hooks/install.ts";
 import { UsageError } from "../../src/cli/io.ts";
 
 setDefaultTimeout(60_000);
@@ -81,6 +83,15 @@ describe("install", () => {
     const r = install(opts(p, { failClosed: true }));
     expect(read(p).hooks.PreToolUse[0].hooks[0].onFailure).toBe("block");
     expect(r.warnings.join()).toContain("BLOCKS");
+  });
+  test("a dry run shows the change and the reason where a real install is refused", () => {
+    const p = file(), unsafe = { ...opts(p).safety!, stat: () => ({ uid: 501, mode: 0o40777 }) } as never;
+    expect(() => install(opts(p, { safety: unsafe }))).toThrow(/refusing to install/);
+    const r = install(opts(p, { safety: unsafe, dryRun: true }));
+    expect(r.diff).toContain("retrohound");
+    expect(r.warnings.join()).toMatch(/without --dry-run this stops here: refusing to install/);
+    expect(install(opts(p, { safety: unsafe, dryRun: true, allowUnsafePath: true })).warnings.join()).toContain("this would install despite unsafe paths");
+    expect(() => readFileSync(p)).toThrow();
   });
   test("creates a missing file; dry-run writes nothing", () => {
     const p = file();
@@ -187,6 +198,20 @@ describe("path safety", () => {
     expect(s).toMatchObject({ installed: true, allowUnsafePath: true });
     expect(s.unsafe?.length).toBe(1);
   });
+  test("Windows: a refusal gives advice that works there, not chmod", () => {
+    const p = file(USER);
+    const win = world({ "D:\\tools\\node.exe": [0, 0], "D:\\tools\\cli.mjs": [0, 0] }, { platform: "win32", uid: undefined, home: "C:\\Users\\me", tmp: "C:\\Temp", programDirs: ["C:\\Program Files"] });
+    let m = "";
+    try {
+      install(opts(p, { command: "D:\\tools\\node.exe", entry: "D:\\tools\\cli.mjs", safety: win }));
+    } catch (e) {
+      m = (e as Error).message;
+    }
+    expect(m).toContain("D:\\tools\\cli.mjs: is not under your user profile or a Program Files directory");
+    for (const way of ["npm install -g retrohound", "under your user profile", "--allow-unsafe-path"]) expect(m).toContain(way);
+    expect(m).not.toMatch(/chmod|root|group-/);
+    expect(readFileSync(p, "utf8")).toBe(USER);
+  });
   test("an entry in the npx cache is refused (exit 2), even with --allow-unsafe-path; installed copies pass", () => {
     for (const e of ["/home/me/.npm/_npx/0a1b2c3d/node_modules/retrohound/dist/cli.mjs", "/Users/me/.npm/_npx/0a1b2c3d/node_modules/.bin/retrohound",
       "C:\\Users\\me\\AppData\\Local\\npm-cache\\_npx\\0a1b2c3d\\node_modules\\retrohound\\dist\\cli.mjs"]) expect(inNpxCache(e)).toBe(true);
@@ -215,12 +240,15 @@ test("CLI: install/status/uninstall against --settings only", async () => {
   const p = file(USER);
   const out: string[] = [];
   const io = { out: (s: string) => out.push(s), err: () => {}, isTTY: false, env: {} } as IO;
+  const argv1 = process.argv[1]!;
+  process.argv[1] = "/opt/cli.mjs"; // else the entry is this test file, recognised only in a checkout named retrohound
   // --allow-unsafe-path: the runner's own bun/entry paths vary by machine and CI image
   for (const argv of [["install", "--mode", "block", "--allow-unsafe-path", "--settings", p], ["status", "--settings", p], ["uninstall", "--settings", p]]) {
     const prog = new Command().exitOverride();
     registerHook(prog, async (fn) => void (await fn()), io);
     await prog.parseAsync(["hook", ...argv], { from: "user" });
   }
+  process.argv[1] = argv1;
   const text = out.join("");
   expect(text).toContain("installed (mode block)");
   expect(text).toContain("removed");
@@ -288,6 +316,8 @@ describe("--agent codex and antigravity (JSON hook files, command-string handler
   });
   test("CLI: --agent antigravity install/status/uninstall against --settings only", async () => {
     const p = file(AGY);
+    const argv1 = process.argv[1]!;
+    process.argv[1] = "/opt/cli.mjs"; // a checkout or temp path may hold a space or ~, which install refuses
     const out: string[] = [];
     const io = { out: (s: string) => out.push(s), err: () => {}, isTTY: false, env: {} } as IO;
     for (const argv of [["install", "--agent", "antigravity", "--mode", "block", "--allow-unsafe-path", "--settings", p], ["status", "--agent", "antigravity", "--settings", p],
@@ -296,11 +326,70 @@ describe("--agent codex and antigravity (JSON hook files, command-string handler
       registerHook(prog, async (fn) => void (await fn()), io);
       await prog.parseAsync(["hook", ...argv], { from: "user" });
     }
+    process.argv[1] = argv1;
     const text = out.join("");
     expect(text).toContain("Antigravity CLI");
     expect(text).toContain("installed (mode block)");
     expect(text).toContain("removed");
     expect(read(p)).toEqual(JSON.parse(AGY));
+  });
+});
+
+describe("Windows: paths with spaces for codex (PowerShell) and antigravity (cmd.exe)", () => {
+  const NODE = "C:\\Program Files\\nodejs\\node.exe", CLI = "C:\\Users\\a b\\npm\\cli.mjs", PLAIN = "C:\\Users\\me\\npm\\cli.mjs";
+  const SHORT: Record<string, string> = { [NODE]: "C:\\PROGRA~1\\nodejs\\node.exe", [CLI]: "C:\\Users\\AB~1\\npm\\cli.mjs" };
+  const long = (p: string) => Object.keys(SHORT).find((k) => SHORT[k] === p) ?? p;
+  const win = (extra: Partial<SafetyEnv> = {}): SafetyEnv => world({ [NODE]: [0, 0], [CLI]: [0, 0], [PLAIN]: [0, 0] },
+    { platform: "win32", uid: undefined, home: "C:\\Users", tmp: "C:\\Temp", programDirs: ["C:\\Program Files"], short: (p) => SHORT[p], real: long, ...extra });
+  const line = (agent: "codex" | "antigravity", command: string, entry: string, safety = win()) => handlerFor({ mode: "block", agent, command, entry, safety }).command;
+  const tail = (agent: string) => `hook run --agent ${agent} --mode block`;
+
+  test("codex: single quotes, with & only before a quoted program; antigravity: the 8.3 path, no quotes", () => {
+    expect(line("codex", NODE, CLI)).toBe(`& '${NODE}' '${CLI}' ${tail("codex")}`);
+    expect(line("codex", NODE, PLAIN)).toBe(`& '${NODE}' ${PLAIN} ${tail("codex")}`);
+    expect(line("codex", PLAIN, CLI)).toBe(`${PLAIN} '${CLI}' ${tail("codex")}`);
+    expect(line("antigravity", NODE, CLI)).toBe(`${SHORT[NODE]} ${SHORT[CLI]} ${tail("antigravity")}`);
+    for (const a of ["codex", "antigravity"] as const) expect(line(a, PLAIN, PLAIN)).toBe(`${PLAIN} ${PLAIN} ${tail(a)}`);
+  });
+  test("install, re-install, status and uninstall know the new form, and replace the old unquoted one", () => {
+    for (const agent of ["codex", "antigravity"] as const) {
+      const p = file("{}"), root = agent === "codex" ? "hooks" : "retrohound";
+      const o = opts(p, { agent, command: NODE, entry: CLI, safety: win() });
+      install({ ...o, command: PLAIN, entry: PLAIN }); // the unquoted form
+      expect(install(o).status).toBe("updated");
+      expect(install(o).status).toBe("unchanged");
+      expect(read(p)[root].PreToolUse.length).toBe(1);
+      expect(status(p, [], win(), agent)).toMatchObject({ installed: true, mode: "block", unsafe: [] });
+      const gone = status(p, [], win({ stat: () => undefined }), agent).unsafe!.map((f) => f.path); // the whole path is read back
+      expect(gone).toEqual(agent === "codex" ? [NODE, CLI] : [SHORT[NODE]!, SHORT[CLI]!]);
+      expect(uninstall(o).status).toBe("removed");
+      expect(read(p)).toEqual({});
+    }
+  });
+  test("still refused, nothing written: shell characters, no usable 8.3 name, and any space off Windows", () => {
+    const p = file("{}");
+    for (const c of ["'", "\u2019", '"', "%", "!", "^", "&", "|", "<", ">", "`", "$", ";", ",", "\n", "\t"]) for (const agent of ["codex", "antigravity"] as const) {
+      const entry = `C:\\Users\\a b\\x${c}y\\cli.mjs`;
+      expect(() => install(opts(p, { agent, command: NODE, entry, allowUnsafePath: true, safety: win({ short: (q) => SHORT[q] ?? q.replace("a b", "AB~1") }) }))).toThrow(/shell quoting/);
+    }
+    for (const short of [undefined, () => undefined, (q: string) => q]) expect(() => line("antigravity", NODE, CLI, win({ short }))).toThrow(/shell quoting.*8\.3 short names/);
+    for (const agent of ["codex", "antigravity"] as const) expect(() => line(agent, "/opt/my node", PLAIN, world())).toThrow(/shell quoting/);
+    expect(readFileSync(p, "utf8")).toBe("{}");
+  });
+  test("a quoted command of another tool is not ours", () => {
+    for (const command of [`& '${NODE}' 'C:\\other tool\\x.js' ${tail("codex")}`, `& '${NODE}' '${CLI}' hook run --policy x`]) expect(isOurs({ type: "command", command })).toBe(false);
+  });
+  test.skipIf(process.platform !== "win32")("real shells: the written command starts the entry and passes args and stdin", () => {
+    const d = join(dir, "sp ace");
+    mkdirSync(d, { recursive: true });
+    const entry = join(d, "cli.mjs");
+    writeFileSync(entry, 'import { readFileSync } from "node:fs"; console.log(JSON.stringify([process.argv.slice(2).join(" "), readFileSync(0, "utf8")]));');
+    const safety = realSafetyEnv();
+    const run = (agent: "codex" | "antigravity", exe: string, args: string[]) =>
+      JSON.parse(spawnSync(exe, [...args, line(agent, process.execPath, entry, safety)], { input: "{}", encoding: "utf8" }).stdout);
+    expect(run("codex", "powershell.exe", ["-NoProfile", "-Command"])).toEqual([tail("codex"), "{}"]);
+    if (safety.short!(entry)?.includes(" ") !== false) expect(() => line("antigravity", process.execPath, entry, safety)).toThrow(/shell quoting/); // no 8.3 names on this volume
+    else expect(run("antigravity", "cmd.exe", ["/C"])).toEqual([tail("antigravity"), "{}"]);
   });
 });
 

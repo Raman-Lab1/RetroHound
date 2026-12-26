@@ -4,12 +4,14 @@
 // 2-space indent; a no-op never rewrites. Uninstall drops groups/arrays/`hooks` that become empty, so install then
 // uninstall of a file that had no hooks gives back the same data (a file that did not exist ends up as `{}`).
 // Codex (~/.codex/hooks.json) and Antigravity CLI (~/.gemini/config/hooks.json) files are JSON too: same algorithm.
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { closeSync, copyFileSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeSync, chmodSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, win32 } from "node:path";
 import type { Agent } from "./agents.ts";
 import type { Mode } from "./run.ts";
+import { inNpxCache } from "../version.ts";
 
 export type Scope = "user" | "project" | "local";
 /** The settings scopes an agent has: only Claude Code has a `local` file. */
@@ -31,6 +33,7 @@ export type FsInfo = { uid: number; mode: number; isDir: boolean };
 export type SafetyEnv = {
   platform: NodeJS.Platform; uid?: number; stat: (p: string) => FsInfo | undefined; real?: (p: string) => string;
   tmp: string; home: string; programDirs: string[]; cwd: string;
+  short?: (p: string) => string | undefined; // Windows: the 8.3 form of a path, checked to be the same file
 };
 export type Finding = { path: string; reason: string };
 /** A refusal caused by the flags or paths given: the CLI exits 2 (usage), not 3. */
@@ -41,13 +44,24 @@ const EXTRA_FLAG = "--extra-rules";
 
 const realpath = (p: string) => {
   try {
-    return realpathSync(p);
+    return (process.platform === "win32" ? realpathSync.native : realpathSync)(p); // native also expands 8.3 names
   } catch {
     return p;
   }
 };
+/** Asks cmd.exe for the short name of the parent dir. The path goes in as the working directory, never as command text. */
+const shortPath = (p: string): string | undefined => {
+  try {
+    const cmd = win32.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "cmd.exe");
+    const dir = execFileSync(cmd, ["/d", "/c", "for %I in (.) do @echo %~sI"], { cwd: win32.dirname(p), encoding: "utf8", windowsHide: true, timeout: 5000 }).trim();
+    const s = win32.join(dir, win32.basename(p));
+    return realpathSync.native(s) === realpathSync.native(p) ? s : undefined;
+  } catch {
+    return undefined;
+  }
+};
 export const realSafetyEnv = (): SafetyEnv => ({
-  platform: process.platform, uid: process.getuid?.(), real: realpath, tmp: realpath(tmpdir()), home: realpath(homedir()), cwd: process.cwd(),
+  platform: process.platform, uid: process.getuid?.(), real: realpath, tmp: realpath(tmpdir()), home: realpath(homedir()), cwd: process.cwd(), short: shortPath,
   programDirs: [process.env.ProgramFiles, process.env["ProgramFiles(x86)"], process.env.ProgramW6432].filter((d): d is string => !!d),
   stat: (p) => {
     try {
@@ -146,11 +160,12 @@ export function settingsPath(scope: Scope, cwd = process.cwd(), env = process.en
 /** Where the PreToolUse groups live: Claude/Codex `hooks`; Antigravity's file is named groups, ours is `retrohound`. */
 const rootOf = (agent: Agent = "claude_code") => (agent === "antigravity" ? "retrohound" : "hooks");
 
-/** Exec form as is; a command string (which we write unquoted) split on whitespace. */
+/** Exec form as is; a command string split on whitespace, after PowerShell's `& ` and around its '...' (see shellWord). */
 function partsOf(h: any): { command: string; args: string[] } | undefined {
   if (Array.isArray(h.args)) return typeof h.command === "string" ? { command: h.command, args: h.args } : undefined;
   if (h.args !== undefined || typeof h.command !== "string") return undefined;
-  const [command = "", ...args] = h.command.trim().split(/\s+/);
+  const words: string[] = h.command.trim().replace(/^& /, "").match(/'[^']*'(?=\s|$)|\S+/g) ?? [];
+  const [command = "", ...args] = words.map((w) => w.replace(/^'([^']*)'$/, "$1"));
   return { command, args };
 }
 
@@ -174,20 +189,41 @@ export function isOurs(h: any): boolean {
   return rest.includes("--mode");
 }
 
-// Codex runs the string with `$SHELL -lc` or `cmd.exe /C` (codex-rs hooks command_runner); Antigravity's shell is not
-// documented. Paths made of these characters need no quoting in any of them.
+// Paths made of these characters need no quoting in sh, cmd.exe or PowerShell.
 const PLAIN = /^[\w.:/\\@+-]+$/;
+const PS_QUOTABLE = /^[\w.:/\\@+~() -]+$/; // literal inside PowerShell '...'
+const SHORT = /^[\w.:/\\@+~-]+$/; // PLAIN plus the ~ of an 8.3 name
 
-export function handlerFor(o: Pick<InstallOpts, "mode" | "command" | "entry" | "failClosed" | "allowUnsafePath" | "agent" | "extraRules">): Handler {
+/**
+ * A path as the agent's shell must see it; undefined = cannot be written safely, so install refuses. On Windows:
+ * - Codex uses the user's default shell, PowerShell (codex-rs core/src/session/mod.rs build_hooks_config and
+ *   shell-command/src/shell_detect.rs; cmd.exe only if no PowerShell or no shell is known): '...'.
+ * - Antigravity uses cmd.exe (antigravity.google/docs/hooks), and field reports show a `"` in the command reaching the
+ *   program as a literal character, so no quoting is safe there: the 8.3 short path, if the volume has one.
+ */
+function shellWord(p: string, agent: Agent, env: SafetyEnv): string | undefined {
+  if (PLAIN.test(p)) return p;
+  if (env.platform !== "win32") return undefined;
+  if (agent === "codex") return PS_QUOTABLE.test(p) ? `'${p}'` : undefined;
+  const s = env.short?.(p);
+  return s && SHORT.test(s) ? s : undefined;
+}
+
+export function handlerFor(o: Pick<InstallOpts, "mode" | "command" | "entry" | "failClosed" | "allowUnsafePath" | "agent" | "extraRules" | "safety">): Handler {
   const extra = (o.extraRules ?? []).flatMap((d) => [EXTRA_FLAG, d]);
   const args = [o.entry, "hook", "run", ...(o.agent && o.agent !== "claude_code" ? ["--agent", o.agent] : []), "--mode", o.mode, ...extra, ...(o.allowUnsafePath ? [UNSAFE_FLAG] : [])]; // flag is inert at run time; `status` reads it
   if (!o.agent || o.agent === "claude_code") return { type: "command", command: o.command, args, timeout: 5, ...(o.failClosed ? { onFailure: "block" as const } : {}) };
   if (o.failClosed) throw new InstallUsageError(`--fail-closed is not available for ${o.agent}: its hook docs define no fail-closed setting`);
   if (o.mode === "warn") throw new InstallUsageError(`${o.agent} has no user warning channel; use --mode log or block`);
   if (o.agent === "codex" && o.mode === "confirm") throw new InstallUsageError("codex does not support ask (Codex runs the tool when a hook answers ask); use --mode log or block");
-  const bad = [o.command, o.entry, ...(o.extraRules ?? [])].filter((p) => !PLAIN.test(p));
-  if (bad.length) throw new UnsafePathError(`refusing to install: ${bad.join(", ")} would need shell quoting in a ${o.agent} hook command. Nothing was written. Install from a path without spaces or special characters.`);
-  return { type: "command", command: [o.command, ...args].join(" "), timeout: 5 };
+  const env = o.safety ?? realSafetyEnv();
+  const paths = [o.command, o.entry, ...(o.extraRules ?? [])];
+  const words = new Map(paths.map((p) => [p, shellWord(p, o.agent!, env)]));
+  const bad = paths.filter((p) => !words.get(p));
+  const hint = o.agent === "antigravity" && env.platform === "win32" ? " A path with spaces works only on a drive with 8.3 short names; `npm install -g retrohound` normally installs to your user profile on C:, which has them." : "";
+  if (bad.length) throw new UnsafePathError(`refusing to install: ${bad.join(", ")} would need shell quoting in the ${o.agent} hook command. Nothing was written. Install from a path without spaces or special characters.${hint}`);
+  const line = [o.command, ...args].map((a) => words.get(a) ?? a).join(" ");
+  return { type: "command", command: line.startsWith("'") ? `& ${line}` : line, timeout: 5 }; // PowerShell runs a quoted path only after `&`
 }
 
 function readSettings(path: string, root = "hooks"): { text: string | undefined; obj: Json } {
@@ -302,22 +338,25 @@ function change(o: InstallOpts, build: (orig: Json) => Json, countOurs: number):
   throw new Error(`${path} keeps changing; giving up without writing`);
 }
 
-/** npx runs packages from its cache (`<npm cache>/_npx/<hash>/...`), which `npm cache clean` deletes: the hook would break. */
-export const inNpxCache = (entry: string): boolean => /(^|[\\/])_npx([\\/]|$)/.test(entry);
+/** What to do about a refused path. Windows has no `chmod`: there the check is only about where the files are. */
+const unsafePathFix = (platform: NodeJS.Platform): string => platform === "win32"
+  ? "  - move what is listed under your user profile or Program Files, outside the temp directory: `npm install -g retrohound` normally installs under your user profile, and Node's installer uses Program Files; then run `retrohound hook install` again. Move an extra rules folder the same way;\n"
+  : "  - fix each path listed: `chmod go-w <path>` for a group- or world-writable one you own; a path owned by another user or in the temp directory needs moving;\n" +
+    "  - or run RetroHound with a node or bun and from an install that only you or root can write (for example under your home directory);\n";
 
 export function install(o: InstallOpts): Outcome {
   if (inNpxCache(o.entry)) throw new InstallUsageError(`refusing to install: RetroHound is running from the npx cache (${o.entry}), which npm deletes when it cleans its cache, and the hook would then fail on every tool call. Nothing was written. Install the package first (\`npm install -g retrohound\`, or \`npm install --save-dev retrohound\` in the project), then run \`retrohound hook install\` (or \`npx retrohound hook install\` inside that project).`);
   const h = handlerFor(o);
   const bad = checkPaths(o.command, o.entry, o.safety, [...(o.rulesDir ? [o.rulesDir] : []), ...(o.extraRules ?? [])]);
-  if (bad.length && !o.allowUnsafePath) throw new UnsafePathError(
-    `refusing to install: the hook would run ${o.command} ${o.entry} on every tool call, and these paths may be modifiable by others:\n${bad.map((x) => `  ${x.path}: ${x.reason}\n`).join("")}` +
+  const refusal = () => `refusing to install: the hook would run ${o.command} ${o.entry} on every tool call, and these paths may be modifiable by others:\n${bad.map((x) => `  ${x.path}: ${x.reason}\n`).join("")}` +
     "Nothing was written. Options:\n" +
-    "  - fix each path listed: `chmod go-w <path>` for a group- or world-writable one you own; a path owned by another user or in the temp directory needs moving;\n" +
-    "  - or run RetroHound with a node or bun and from an install that only you or root can write (for example under your home directory);\n" +
-    `  - or pass ${UNSAFE_FLAG} to install anyway: \`hook status\` keeps warning about these paths.`);
+    unsafePathFix(o.safety?.platform ?? process.platform) +
+    `  - or pass ${UNSAFE_FLAG} to install anyway: \`hook status\` keeps warning about these paths.`;
+  if (bad.length && !o.allowUnsafePath && !o.dryRun) throw new UnsafePathError(refusal());
   const root = rootOf(o.agent);
   const out = change(o, (orig) => withInstalled(orig, h, root), oursIn(readSettings(o.path, root).obj, root).length);
-  if (bad.length) out.warnings.push(`${UNSAFE_FLAG}: installed despite unsafe paths (${describe(bad)}); \`hook status\` keeps reporting this`);
+  if (bad.length) out.warnings.push(!o.allowUnsafePath ? `without --dry-run this stops here: ${refusal()}`
+    : `${UNSAFE_FLAG}: ${o.dryRun ? "this would install" : "installed"} despite unsafe paths (${describe(bad)}); \`hook status\` keeps reporting this`);
   if (o.failClosed) out.warnings.push("--fail-closed: if retrohound is missing or crashes, Claude Code BLOCKS every tool call until you run `retrohound hook uninstall`");
   return out;
 }

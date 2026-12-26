@@ -39,6 +39,7 @@ export function mapCall(name: string, a: Line, cwd?: string): ToolFields | undef
       return q && URL_LIKE.test(q) ? mapToolUse("WebFetch", { url: q }) : { category: "web_request", tool_name: name };
     }
     case "invoke_subagent":
+    case "send_message":
     case "ask_question": return { category: "tool_call", tool_name: name };
     default: return undefined;
   }
@@ -60,13 +61,7 @@ export async function parseFile(path: string): Promise<ParsedFile & { sha256?: s
   const events: RawEvent[] = [];
   const unknown = new Map<string, number>(); // a Map: names come from the transcript
   const stats: ParsedFile["stats"] = { lines: 0, malformed: 0, unknown_types: {} };
-  let bytes: Buffer;
-  try {
-    bytes = readFileSync(path);
-  } catch {
-    stats.malformed++; // unreadable or removed mid-scan
-    return { events, stats };
-  }
+  const bytes = readFileSync(path);
   const count = (k: string) => unknown.set(k, (unknown.get(k) ?? 0) + 1);
   let pending: RawEvent[] = []; // calls awaiting their GENERIC result, in order
 

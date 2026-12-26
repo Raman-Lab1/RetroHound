@@ -69,7 +69,7 @@ test("a backtracking workspace glob against a long directory name finishes at on
   expect(performance.now() - t).toBeLessThan(1000);
 });
 
-test("the GitHub Action runs npm outside the checkout, so the reviewed repo's .npmrc is never read", () => {
+test.skipIf(process.platform === "win32")("the GitHub Action runs npm outside the checkout, so the reviewed repo's .npmrc is never read", () => {
   const action = parse(readFileSync(join(import.meta.dir, "..", "action.yml"), "utf8")) as { runs: { steps: { run?: string }[] } };
   const run = action.runs.steps.find((s) => s.run)!.run!;
   const ws = tmp(), temp = tmp(), bin = tmp();

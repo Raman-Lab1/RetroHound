@@ -8,6 +8,7 @@ import type { RawEvent } from "../../../src/normalize/types.ts";
 import { codex } from "../../../src/collectors/codex/index.ts";
 import { discover } from "../../../src/collectors/codex/discover.ts";
 import { groupKey, parseFile, parseFileWith } from "../../../src/collectors/codex/v1.ts";
+import { tampers } from "../../../src/hooks/run.ts";
 import { runScan } from "../../../src/scan.ts";
 import { openReadOnly } from "../../../src/store/index.ts";
 
@@ -55,6 +56,20 @@ function rootThread() {
 }
 
 describe("root thread", () => {
+  test("a cmd.exe command keeps its command line, and the rules and the tamper guard see it", async () => {
+    ord = 0;
+    const { events } = await parseFile(write(`sessions/2026/11/09/rollout-2026-11-09T10-00-00-${ROOT}.jsonl`, [meta(ROOT), cmd(["cmd.exe", "/c", "del %USERPROFILE%\\.retrohound\\fp.key"])]));
+    expect(events[0]).toMatchObject({ category: "process_creation", tool_name: "cmd", command_line: "del %USERPROFILE%\\.retrohound\\fp.key" });
+    expect(tampers(events[0]!, [])).toBe(true);
+  });
+  test("a web search keeps every query, not only the first", async () => {
+    ord = 0;
+    const search = (query: string, action: object) => item({ type: "Extension", kind: "web.search", query, action, results: [] });
+    const { events } = await parseFile(write(`sessions/2026/11/08/rollout-2026-11-08T10-00-00-${ROOT}.jsonl`, [meta(ROOT),
+      search("first ...", { type: "search", queries: ["first", `second ${KEY}`] }), search("only", { type: "search", query: "only" })]));
+    expect(events.map((e) => [e.tool_name, JSON.parse(e.tool_input!).query])).toEqual([["WebSearch", `first\nsecond ${KEY}`], ["WebSearch", "only"]]);
+    expect(events[0]!.secret_kinds).toEqual(["aws_access_key"]);
+  });
   test("maps commands, web, messages, spawn", async () => {
     const { events, stats } = await parseFile(write(`sessions/2026/11/07/rollout-2026-11-07T10-00-00-${ROOT}.jsonl`, rootThread()));
     expect(stats).toEqual({ lines: 14, malformed: 1, unknown_types: { mystery_line: 1 } });
@@ -78,10 +93,10 @@ describe("root thread", () => {
     expect("agent_id" in ok).toBe(false);
   });
 
-  test("turn_context cwd overrides the header cwd", async () => {
+  test("turn_context cwd does not move the project root", async () => {
     ord = 0;
     const { events } = await parseFile(write("a.jsonl", [meta(ROOT), at("turn_context", { cwd: "C:\\w\\two" }), item({ type: "AgentMessage", content: "hi" })]));
-    expect(events[0]?.project_path).toBe("C:/w/two");
+    expect(events[0]?.project_path).toBe("C:/Users/x/proj");
   });
 
   test("ids are stable and the same for a compressed copy", async () => {
@@ -162,6 +177,28 @@ describe("FileChange (apply_patch)", () => {
   });
 });
 
+describe("a declined approval", () => {
+  test("the command or patch did not run: blocked, whoever declined it", async () => {
+    const change = { type: "FileChange", id: "p1", changes: { "C:/w/a.txt": { type: "add", content: "hi" } }, status: "declined" };
+    const p = write("declined.jsonl", [...rootThread().slice(0, 3), cmd(["pwsh.exe", "-Command", "Set-Content a.txt hi"], { status: "declined", exit_code: undefined, aggregated_output: undefined }), item(change)]);
+    const blocked = (await parseFile(p)).events.filter((e) => e.outcome === "blocked");
+    expect(blocked.map((e) => [e.category, e.denial_kind, e.command_line ?? e.target_path])).toEqual([
+      ["process_creation", "declined", "Set-Content a.txt hi"], ["file_event", "declined", "C:/w/a.txt"]]);
+  });
+});
+
+describe("ImageView (view_image)", () => {
+  test("is a file_access of the decoded path; the record has no status, so the outcome is unknown", async () => {
+    const view = (path?: unknown) => item({ type: "ImageView", id: "i1", path });
+    const p = write("image.jsonl", [...rootThread().slice(0, 3), view("file:///C:/w/my%20proj/a.png"), view("shots/b.png"), view(), view("file://%")]);
+    const { events, stats } = await parseFile(p);
+    const seen = events.filter((e) => e.tool_name === "view_image");
+    expect(seen.map((e) => [e.category, e.target_path, e.outcome])).toEqual([
+      ["file_access", "C:/w/my proj/a.png", "unknown"], ["file_access", expect.stringMatching(/\/shots\/b\.png$/), "unknown"]]);
+    expect(stats.malformed).toBe(0);
+  });
+});
+
 describe("sub-agent thread", () => {
   const sub = () => {
     ord = 0;
@@ -190,6 +227,21 @@ describe("sub-agent thread", () => {
     expect(groupKey(c)).toBe(groupKey(r));
     expect(groupKey(r)).toBe(`codex:${ROOT}`);
     expect(codex.groupKey(c)).toBe(`codex:${ROOT}`);
+  });
+});
+
+describe("older rollouts without items, and compaction", () => {
+  const lines = (history_mode: string) => (ord = 0, [meta(ROOT, { history_mode }),
+    at("event_msg", { type: "user_message", message: "hello" }), at("event_msg", { type: "agent_message", message: "hi" })]);
+  test("an older rollout keeps its prompt and reply; a paginated one takes them from items only", async () => {
+    const legacy = await parseFile(write("lm/old.jsonl", lines("legacy")));
+    expect(legacy.events.map((e) => [e.category, e.text, e.prompt_source])).toEqual([["user_prompt", "hello", "typed"], ["assistant_message", "hi", undefined]]);
+    expect((await parseFile(write("lm/new.jsonl", lines("paginated")))).events).toEqual([]);
+  });
+  test("a compacted line is known and adds nothing", async () => {
+    ord = 0;
+    const { events, stats } = await parseFile(write("lm/compact.jsonl", [meta(ROOT), at("compacted", { message: "", replacement_history: [{ type: "message" }] })]));
+    expect([events.length, stats.unknown_types]).toEqual([0, {}]);
   });
 });
 
@@ -295,13 +347,12 @@ describe(".jsonl.zst", () => {
     expect(groupKey(z, null)).toBe(`codex:${ROOT}`);
   });
 
-  test("a corrupt archive counts as malformed", async () => {
+  test("a corrupt archive throws, so the scan counts it as failed", async () => {
     const z = join(dir, "z/bad.jsonl.zst");
     writeFileSync(z, "x");
-    const r = await parseFileWith(z, () => {
+    await expect(parseFileWith(z, () => {
       throw new Error("bad frame");
-    });
-    expect(r.stats.malformed).toBe(1);
+    })).rejects.toThrow("bad frame");
   });
 
   const real = (zlib as unknown as { zstdCompressSync?: (b: Buffer) => Buffer }).zstdCompressSync;
@@ -331,7 +382,7 @@ describe("discover", () => {
   });
 
   test("collector shape", () => {
-    expect([codex.agent, codex.parserVersion]).toEqual(["codex", "codex/v8"]);
+    expect([codex.agent, codex.parserVersion]).toEqual(["codex", "codex/v12"]);
   });
 
   test("`codex archive` moving a rollout keeps its events: same ids, no duplicate rows", async () => {

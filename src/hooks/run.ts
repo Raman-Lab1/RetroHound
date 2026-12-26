@@ -32,23 +32,37 @@ const attack = (r: DetectionRule) => r.tags.find((t) => /^attack\.t\d/i.test(t))
 // Built in, not a rule file: a forged cache or an edited rules dir loads no rules, so rule files cannot guard themselves.
 const TAMPER = { kind: "detection", id: "retrohound_hook_tamper", name: "retrohound_hook_tamper", title: "Write to RetroHound's own state or rules",
   level: "critical", lane: "enforce", tags: ["attack.t1562.001"], falsepositives: [], path: "(built in)", doc: 0, silenced: false, fields: [], matches: () => false } satisfies DetectionRule;
+// The agent drops a hook that runs over its 5 s timeout and goes ahead with the call, so a command padded until the rules are
+// too slow would pass unchecked. 64 KB takes about 1 s at worst (tests/hooks/slow-commands.test.ts); a heredoc body written to a file is not counted.
+const MAX_COMMAND = 64 * 1024;
+const OVERSIZE = { ...TAMPER, id: "retrohound_hook_oversize", name: "retrohound_hook_oversize", title: "Shell command over 64 KB, too long to check in time", level: "high" } satisfies DetectionRule;
 // macOS and Windows volumes are case-insensitive by default: ~/.RetroHound is ~/.retrohound there.
 const FOLD = process.platform === "darwin" || process.platform === "win32";
-const STATE = new RegExp(String.raw`/\.retrohound(?:[/\s"';|&)]|$)`, FOLD ? "i" : ""); // ~/.retrohound: ignore.yml, rules caches, hook log
-const low = (s: string) => (FOLD ? s.toLowerCase() : s);
+// ~/.retrohound: ignore.yml, rules caches, hook log. A backslash counts only after a path character ($HOME\.retrohound,
+// "$HOME"\.retrohound, C:\Users\José\.retrohound), so a grep for '\.retrohound' is not a path.
+const STATE = new RegExp(String.raw`(?:/|[\p{L}\p{M}\p{N}_~%})]["']?\\{1,2})\.retrohound(?:[/\\\s"';|&)]|$)`, FOLD ? "iu" : "u");
+const low = (s: string) => (process.platform === "win32" ? s.replace(/\\+/g, "/").toLowerCase() : FOLD ? s.toLowerCase() : s);
 // ponytail: literal text only; a write through a variable, a script file or a relative path is not seen. It stops the
 // obvious one-liner, not code that already runs as you (that can always switch a same-user hook off).
-const WRITES = />|\b(?:tee|cp|mv|rm|ln|install|touch|truncate|dd|chmod|sed\s+-i|perl|python3?|node|bun|deno|ruby)\b/;
+const WRITES = />|\b(?:tee|cp|mv|rm|ln|install|touch|truncate|dd|chmod|sed\s+-i|perl|python3?|node|bun|deno|ruby|curl|wget)\b/;
+// PowerShell and cmd: the writing cmdlets and .NET file calls; their aliases (`del/q` too) only outside Bash, where they
+// are ordinary words.
+const PS_WRITES = /\b(?:(?:set|add|clear)-(?:content|item)|(?:remove|move|copy|new|rename)-item|out-file|tee-object|expand-archive|export-\w+|xcopy|robocopy)\b|\s-outfile\b|::(?:write|append|delete|move|copy|create|openwrite)/i;
+const PS_ALIASES = /(?:^|[\s;|&({])(?:sc|ac|clc|ri|del|erase|rd|rmdir|move|mi|copy|cpi|ren|rni|ni)[\s/]/i;
+const DISCARD = /[\d&*]?>{1,2}\s{0,3}(?:\$null|\/dev\/null|nul)(?=[\s;|&)]|$)|\d>&\d/gi; // output thrown away, not a write
 function inside(path: string, dir: string): boolean {
   const p = low(path), d = low(dir).replace(/\/+$/, "");
   return p === d || p.startsWith(d + "/");
 }
 
+/** How a command may name `dir`: as is, and on Windows also the Git Bash way (/c/x for C:\x). */
+const spellings = (dir: string) => [low(dir), ...(process.platform === "win32" ? [low(dir).replace(/^([a-z]):/, "/$1")] : [])];
+
 /** A write to ~/.retrohound or to a protected path (the rules dirs): it could switch enforcement off. */
 export function tampers(e: RawEvent, protect: string[]): boolean {
   if (e.category === "file_event") return !!e.target_path && (STATE.test(e.target_path) || protect.some((d) => inside(e.target_path!, d)));
-  const c = e.category === "process_creation" ? e.command_line : undefined;
-  return !!c && WRITES.test(c) && (STATE.test(c) || protect.some((d) => low(c).includes(low(d))));
+  const c = e.category === "process_creation" ? e.command_line?.replace(DISCARD, " ") : undefined;
+  return !!c && (WRITES.test(c) || PS_WRITES.test(c) || (e.tool_name !== "Bash" && PS_ALIASES.test(c))) && (STATE.test(c) || protect.some((d) => spellings(d).some((s) => low(c).includes(s))));
 }
 
 /** The most severe enforce-lane rule the call trips, or none. Throws on a payload that is not a PreToolUse object. */
@@ -56,6 +70,8 @@ export function decide(stdin: string, rules: Rule[], ignore: Ignore = NO_IGNORE,
   const events = toEvents(agent, JSON.parse(stdin)).map(markHooksEdit);
   const guarded = events.find((e) => tampers(e, protect));
   if (guarded) return { rule: TAMPER, event: guarded }; // never suppressed: the ignore file is one of the guarded files
+  const long = events.find((e) => (e.command_line?.length ?? 0) > MAX_COMMAND);
+  if (long) return { rule: OVERSIZE, event: long };
   const hits = evaluate(rules.filter(isEnforce), events).map((m) => ({ rule: m.rule as DetectionRule, event: m.events[0]! }))
     .filter((h) => !isSuppressed({ rule_id: mask(h.rule.id), events: [toStored(h.event)] } as unknown as Finding, ignore)); // stored (masked) values, as scan
   hits.sort((a, b) => LEVELS.indexOf(b.rule.level) - LEVELS.indexOf(a.rule.level));
@@ -82,7 +98,7 @@ export function runHook(stdin: string, mode: Mode, rules: Rule[], logPath = defa
   const would: Decision = mode === "confirm" ? "ask" : "deny";
   const tag = attack(hit.rule);
   // What the user reads in the permission prompt (ask) or as a warning line (deny, warn): the title says what was seen.
-  const reason = mask(`RetroHound warning: ${hit.rule.title}. Rule ${name}${tag ? ` (${tag})` : ""}, level ${hit.rule.level}. Explain: retrohound rules show ${name}`);
+  const reason = mask(`RetroHound warning: ${hit.rule.title}. Rule ${name}${tag ? ` (${tag})` : ""}, level ${hit.rule.level}.${hit.rule.path === TAMPER.path ? "" : ` Explain: retrohound rules show ${name}`}`);
   if (mode === "log" || mode === "warn") {
     logTrial(logPath, { ts: hit.event.ts, agent, session_id: hit.event.session_id, tool: hit.event.tool_name ?? "", rule: name, would_decide: "deny" });
     // warn: the call runs, the user is told now. No decision is emitted, so permissions work as without the hook.

@@ -59,7 +59,7 @@ echo multi
   put(join(proj, ".codex", "hooks.json"), JSON.stringify({ hooks: { PreToolUse: [{ matcher: "*", hooks: [{ command: "echo pre" }] }] } }));
   put(join(proj, ".agents", "skills", "p-skill", "SKILL.md"), skill("'quoted'"));
   put(join(outside, "SKILL.md"), skill("escaped"));
-  symlinkSync(outside, join(proj, ".agents", "skills", "linked"));
+  symlinkSync(outside, join(proj, ".agents", "skills", "linked"), "junction");
   put(join(proj, ".agents", "skills", "big", "SKILL.md"), "x".repeat(MAX_FILE_BYTES + 1));
   const r = readCodexConfig({ home, projects: [proj, home, join(base, "c-missing")], env: { CODEX_HOME: codexHome } });
 
@@ -139,4 +139,12 @@ describe("readAntigravityConfig", () => {
     expect(json).not.toContain(TOKEN);
     expect(r.skipped).toEqual([{ path: join(proj, ".agents", "hooks.json"), reason: "not JSON" }]);
   });
+});
+
+test("Codex: a BOM before the first table, and the Windows-only hook command", () => {
+  const home = join(base, "c-win");
+  put(join(home, ".codex/config.toml"), "\uFEFF[mcp_servers.first]\r\ncommand = 'npx.cmd'\r\n[[hooks.Stop.hooks]]\r\ncommand = 'sh a.sh'\r\ncommand_windows = 'powershell -File .\\a.ps1'\r\n");
+  expect(rows(readCodexConfig({ home, projects: [], env: {} }))).toEqual([
+    "hook | powershell -File .\\a.ps1 | user | hook:Stop", "hook | sh a.sh | user | hook:Stop", "mcp_server | first | user | stdio",
+  ]);
 });

@@ -67,12 +67,11 @@ describe("a deeply nested line loses only itself", () => {
 test("a .zst rollout is decompressed with an output cap", async () => {
   const path = put("codex/rollout-z-11111111-1111-4111-8111-111111111111.jsonl.zst", ["x"]);
   let cap: number | undefined;
-  const r = await parseFileWith(path, (_b, opts) => {
+  await expect(parseFileWith(path, (_b, opts) => {
     cap = opts?.maxOutputLength;
     throw new RangeError("Cannot create a Buffer larger than the cap");
-  });
+  })).rejects.toThrow("larger than the cap"); // the scan counts it as failed
   expect(cap).toBe(MAX_ZSTD_BYTES);
-  expect(r.stats.malformed).toBe(1);
 });
 
 describe("heredoc readers that may not be cat", () => {
@@ -92,6 +91,22 @@ describe("heredoc readers that may not be cat", () => {
     "GIT_EDITOR=sh git commit -e -F - <<E",
     "git commit -F - --edit <<E",
     "ls && git add -A && git commit -F - <<E",
+    "PATH=/tmp/x; cat <<E",
+    'path="/tmp/x"; cat <<E',
+    "LD_PRELOAD=/tmp/x.so; tee a <<E",
+    "GIT_EDITOR=sh; git commit -F - <<E",
+    "HOME=/tmp/x; git commit -F - <<E",
+    "BASH_ENV=/tmp/x; cat <<E",
+    "aliases[cat]=sh; cat <<E",
+    "A=1 alias cat=sh; cat <<E",
+    'A="x"; cat() { sh; }; cat <<E',
+    "A=${B:=c}; cat <<E",
+    "A=$(sh x); cat <<E",
+    "A=`sh x`; cat <<E",
+    "A=(x); cat <<E",
+    "mkdir -p $(sh x); cat <<E",
+    'A="x"; cat <<E | sh',
+    'A="x"; sh <<E',
   ])("the body stays in command_line: %j", (head) => {
     const cmd = `${head}\n${CURL}\nE`;
     expect(mapToolUse("Bash", { command: cmd })).toMatchObject({ command_line: cmd, domain: "example.invalid" });

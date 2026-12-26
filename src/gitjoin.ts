@@ -8,11 +8,13 @@ import { openReadOnly } from "./store/index.ts";
 
 export type Seen = { kinds: Set<string>; sessions: Set<string>; first_ts: string };
 export type Hit = { fp: string; kinds: string[]; project: string; commit: string; file: string; date: string; sessions: string[] };
-export type JoinResult = { hits: Hit[]; secrets: number; scanned: string[]; skipped: string[] };
+/** `unchecked`: steps whose output held a secret. Only its kind is stored (0007), so git cannot be searched for it. */
+export type JoinResult = { hits: Hit[]; secrets: number; unchecked: number; scanned: string[]; skipped: string[] };
 
 /** Fingerprints the agent saw (with kinds, sessions, first ts) and the projects of the sessions carrying them. */
-export function seenSecrets(dbPath: string, project?: string): { seen: Map<string, Seen>; projects: string[] } {
+export function seenSecrets(dbPath: string, project?: string): { seen: Map<string, Seen>; projects: string[]; unchecked: number } {
   const db = openReadOnly(dbPath);
+  const wanted = (path: unknown) => project === undefined || String(path ?? "").toLowerCase().includes(project.toLowerCase()); // as scan --project
   try {
     const rows = db.prepare(`SELECT j.value AS fp, e.secret_kinds AS kinds, e.session_id AS sid, e.ts, s.project_path AS project
       FROM events e JOIN json_each(e.secret_fps) j JOIN sessions s ON s.session_id = e.session_id
@@ -20,7 +22,7 @@ export function seenSecrets(dbPath: string, project?: string): { seen: Map<strin
     const seen = new Map<string, Seen>();
     const projects = new Set<string>();
     for (const r of rows) {
-      if (project !== undefined && !String(r.project ?? "").includes(project)) continue;
+      if (!wanted(r.project)) continue;
       const fp = String(r.fp);
       const s = seen.get(fp) ?? { kinds: new Set(), sessions: new Set(), first_ts: String(r.ts) };
       for (const k of fpKinds(fp, JSON.parse(String(r.kinds ?? "[]")))[1]) s.kinds.add(k);
@@ -28,7 +30,9 @@ export function seenSecrets(dbPath: string, project?: string): { seen: Map<strin
       seen.set(fp, s);
       if (r.project) projects.add(String(r.project));
     }
-    return { seen, projects: [...projects].sort() };
+    const unchecked = db.prepare(`SELECT s.project_path AS project FROM events e JOIN sessions s ON s.session_id = e.session_id
+      WHERE e.result_secret_kinds IS NOT NULL`).all().filter((r) => wanted(r.project)).length;
+    return { seen, projects: [...projects].sort(), unchecked };
   } finally {
     db.close();
   }
@@ -71,8 +75,8 @@ export async function scanHistory(dir: string, wanted: Set<string>, found: (fp: 
 }
 
 export async function joinSecrets(dbPath: string, project?: string): Promise<JoinResult> {
-  const { seen, projects } = seenSecrets(dbPath, project);
-  const res: JoinResult = { hits: [], secrets: seen.size, scanned: [], skipped: [] };
+  const { seen, projects, unchecked } = seenSecrets(dbPath, project);
+  const res: JoinResult = { hits: [], secrets: seen.size, unchecked, scanned: [], skipped: [] };
   const key = new Set<string>();
   for (const p of seen.size ? projects : []) {
     // ponytail: whole history every run, one project at a time; fine for typical repos, slow on huge monorepos
