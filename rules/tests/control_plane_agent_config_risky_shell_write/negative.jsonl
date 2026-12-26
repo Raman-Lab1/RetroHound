@@ -15,3 +15,4 @@
 {"category": "process_creation", "tool_name": "Bash", "command_line": "node scripts/check.js .mcp.json"}
 {"category": "process_creation", "tool_name": "Bash", "command_line": "bun run lint .cursor/mcp.json"}
 {"category": "process_creation", "tool_name": "Bash", "command_line": "bun test && cat .claude/settings.json\nnode scripts/write-docs.js"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "python3 -m json.tool .mcp.json\ncp dist/a.js out/"}
