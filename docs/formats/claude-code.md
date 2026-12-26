@@ -195,6 +195,8 @@ types only; values not read, not copied to fixtures). The envelope and line type
   lines upsert onto the original; `raw_ref` names the file read. Lines with a `uuid` use it. The rest use their text
   and which repeat they are, because line numbers differ between copies and `permission-mode` lines repeat exactly.
 - `attribution` takes skill, then MCP, then plugin. `mcp_server` still names the server on MCP calls.
+- `hook_*` attachments: `command` can hold display text (`Loading ...`, probably the hook's `statusMessage`) instead of the
+  command that ran. Nothing in the record tells the two apart, so the hook rules cannot match those runs.
 - `hook_*` attachments with a `command` map to `process_creation`; `outcome` is `success` only for `hook_success` with exit 0.
 - Skill bodies go to the Skill event's `content`. A spill file replaces the preview in `tool_response` (32 MB limit).
 - PowerShell here-strings (`@'...'@`) and `<<<` here-strings stay in `command_line`. A POSIX heredoc body moves to `content` only
