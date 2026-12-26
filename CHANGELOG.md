@@ -3,7 +3,7 @@
 All notable changes to this project are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.4.0] - 2026-12-27
 
 ### Changed
 - `scan` reads every supported agent by default (Claude Code, Codex CLI and Antigravity CLI), not only Claude Code. The first
@@ -97,6 +97,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ### Fixed
 - `git-secrets` said nothing about secrets the agent only read, such as with `cat .env`, so its result looked clean. It now says how
   many steps it could not check (`results_not_checked` in JSON), and `scan` tells you to replace those secrets too.
+  Its `--project` ignores letter case, as in `scan`.
 - A finding was dropped, and the scan looked clean, when its lines were cut out of a transcript that is still on disk. The index
   keeps the events, and now the finding stays too.
 - `secrets_read_secret_file_shell` no longer fires on `cat .env` in text that is only printed, searched for or stored: `echo "…"`,

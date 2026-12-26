@@ -74,6 +74,9 @@ Node 26.5, Bun 1.4.4, one run each, other work running. In-process ms, p50 / p95
 | `bun dist/cli.mjs` | 28.0 / 30.1 / 31.1 | 26.2 / 27.8 / 29.3 |
 | `bun src/cli/bin.ts` (dev) | 97.6 / 107.5 / 109.9 | 67.9 / 74.3 / 76.7 |
 
+Check for 0.4.0 on 2026-12-26, the same machine under more load: 0.4.0 and 0.3.5 in turn, whole process under Node, p50 105 ms
+against 102 ms, of which 64 ms is Node's own start. In-process under that load: 52 / 68 / 72, over the target.
+
 What changed: `hook run` goes from `bin.ts`/`entry.ts` straight to `hookMain` (node:util `parseArgs`) through a
 dynamic import, so commander, `scan.ts`, the store and the other commands are not loaded (from source) or not
 initialised (in the bundle, where Bun wraps dynamically imported modules in lazy initialisers). Stdin is read with one

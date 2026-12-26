@@ -81,6 +81,8 @@ test("a secret the agent only read is reported as not checked, not as clean", as
   expect(out).toContain("1 flagged step showed a secret in the output (aws_access_key): replace it.");
   expect(await run("git-secrets", "--db", db2)).toBe(0);
   expect(out).toContain("Not checked: 1 step(s) whose output showed a secret");
+  expect(await run("git-secrets", "--db", db2, "--project", "LEAKY")).toBe(0); // any letter case, as in scan
+  expect(out).toContain("Not checked: 1 step(s)");
   expect(await run("git-secrets", "--db", db2, "--project", "elsewhere")).toBe(0);
   expect(out).not.toContain("Not checked");
   expect(await run("git-secrets", "--db", db2, "--format", "json")).toBe(0);
