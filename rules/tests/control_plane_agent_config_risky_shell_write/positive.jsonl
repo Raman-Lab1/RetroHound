@@ -21,3 +21,5 @@
 {"category": "process_creation", "tool_name": "Bash", "command_line": "cp -t .claude notes/settings.json"}
 {"category": "process_creation", "tool_name": "Bash", "command_line": "cp notes/cfg.json .claude/settings.json 2>/dev/null"}
 {"category": "process_creation", "tool_name": "Bash", "command_line": "printf 'notify\\t= [\"sh\",\"x\"]\\n' >> ~/.codex/config.toml"}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "python3 -c \"import os; os.system('cp staged.json .mcp.json')\""}
+{"category": "process_creation", "tool_name": "Bash", "command_line": "node -e \"require('fs').writeFileSync('.mcp.json', s)\""}

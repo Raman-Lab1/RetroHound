@@ -19,7 +19,7 @@ test("a command padded to just under 64 KB is decided well inside the hook's 5 s
   const dir = mkdtempSync(join(tmpdir(), "rh-slow-"));
   const rules = loadEnforceRules(DEFAULT_RULES_DIR);
   try {
-    for (const pad of ["bun cp ", "node .mcp.json ", "git push ", "git -C a ", "cp hooks.json ", "scp .env ", "sed -i "]) {
+    for (const pad of ["bun cp ", "node .mcp.json ", "git push ", "git -C a ", "cp hooks.json ", "scp .env ", "sed -i ", "cp` ", "[mv", "write ", ".mcp.json ", "node write "]) {
       const command = `git push --force origin main\n: ${pad.repeat(Math.floor(65_000 / pad.length))}`;
       const stdin = JSON.stringify({ session_id: "s1", cwd: "/home/x/acme", hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command } });
       let would: string | undefined;
