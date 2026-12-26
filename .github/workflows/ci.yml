@@ -1,10 +1,12 @@
-# Typecheck, tests and the bundled CLI on Linux, macOS arm64 and Windows, under the oldest supported Node and the current one.
+# Typecheck, tests and the bundled CLI on Linux and Windows, under the oldest supported Node and the current one. macOS arm64 only
+# when started by hand (Actions > ci > Run workflow): GitHub's Macs queue for long, so macOS is tested on the maintainer's Mac.
 # tests/smoke.test.ts runs dist/cli.mjs with the `node` on PATH, so the matrix node is what gets smoke-tested.
 name: ci
 on:
   push:
     branches: [main, dev, "phase*", "wave*", collectors]
   pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -15,7 +17,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest] # macos-latest runs on arm64; macos-14 is retired
+        # macos-latest runs on arm64; macos-14 is retired
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest","macos-latest","windows-latest"]' || '["ubuntu-latest","windows-latest"]') }}
         node: ["22.13.0", "24"]
         # GitHub is short of arm64 Macs and cancels a job that waits 15 minutes for one: the Node 24 job tests both there.
         exclude: [{ os: macos-latest, node: "22.13.0" }]
