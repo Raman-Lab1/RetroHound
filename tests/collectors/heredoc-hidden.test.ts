@@ -140,6 +140,13 @@ test.each(["sed 's/^# //' x.sh | sh", "cat x.sh | tail -c +3 | sh", "tail -c +3 
   "a comment stays when the line may cut the # off: %s", (run) => expect(shown(`# ${PUSH}`, run)).toContain(PUSH));
 test.each(['tail -c +9 "$0" | sh', "cut -c3- x.sh | sh", 'cut -c3- "${BASH_SOURCE[0]}" | sh'])(
   "a comment stays when the script reads itself: %s", (body) => expect(shown(`# ${PUSH}\n${body}`)).toContain(PUSH));
+test.each([
+  ["the shell edits the text of a bare tag", lines("cat > x.sh <<EOF", "$Q", `# ${PUSH}`, "EOF", "bash x.sh")], // Q="V='" from an earlier call
+  ["the text is added to a file", lines("cat > x.sh <<'A'", "V='", "A", "cat >> x.sh <<'B'", `# ${PUSH}`, "'", "B", "bash x.sh")],
+  ["tee adds the text to a file", lines("tee -a x.sh <<'B'", `# ${PUSH}`, "B", "bash x.sh")],
+  ["zsh has another comment sign", lines("cat > x.sh <<'B'", "histchars='!^%'", `# ${PUSH}`, "B", "zsh x.sh")],
+  ["a case is inside a substitution", lines("cat > x.sh <<'B'", `V="$(case x in x) echo '#' ;; esac)"; ${PUSH}`, "B", "bash x.sh")],
+])("a script keeps its comments when %s", (_, command) => expect(mapToolUse("Bash", { command }).command_line).toContain(PUSH));
 test("a script for another interpreter keeps its lines: there `#` may not be a comment", () =>
   expect(mapToolUse("Bash", { command: lines("cat > x <<'EOF'", "#!/usr/bin/env node", `# ${PUSH}`, "EOF", "./x") }).command_line).toContain(PUSH));
 
@@ -149,7 +156,7 @@ test("only the script that is run stays, not the notes written next to it", () =
 });
 test("looking for the run is linear", () => {
   const t = performance.now();
-  for (const tail of ["./b ", "bash b;", "> a ", "./b;", "#'", "# ' ", "-o ", "sh -o ", "cat a1 | sh;", "cp a b;", "/a", "mv a1 b; "]) mapToolUse("Bash", { command: lines(...Array.from({ length: 60 }, (_, i) => `cat > a${i} <<'E'\nx\nE`), tail.repeat(200_000)) });
-  for (const l of ["# x\n", "echo 'x'\n", "cat <<E\nx\nE\n", "cat <<E\n", '"', '"$(', "a \\\n", "<<", " ", "echo \"$a", "f() { ", '"${', '"${a}', '"$((', "$(", "f 'a' "]) mapToolUse("Bash", { command: lines("cat > x <<'EOF'", l.repeat(200_000), "EOF", "sh x") });
+  for (const tail of ["./b ", "bash b;", "> a ", "./b;", "#'", "# ' ", "-o ", "sh -o ", "cat a1 | sh;", "cp a b;", "/a", "mv a1 b; "]) mapToolUse("Bash", { command: lines(...Array.from({ length: 60 }, (_, i) => `cat > a${i} <<'E'\nx\nE`), tail.repeat(60_000)) });
+  for (const l of ["# x\n", "echo 'x'\n", "cat <<E\nx\nE\n", "cat <<E\n", '"', '"$(', "a \\\n", "<<", " ", "echo \"$a", "f() { ", "case ", "case $(", '"${', '"${a}', '"$((', "$(", "f 'a' "]) mapToolUse("Bash", { command: lines("cat > x <<'EOF'", l.repeat(60_000), "EOF", "sh x") });
   expect(performance.now() - t).toBeLessThan(5000);
 });

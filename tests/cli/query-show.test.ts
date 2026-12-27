@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import type { IO } from "../../src/cli/io.ts";
 import { main } from "../../src/cli/main.ts";
 import { COLLECTORS } from "../../src/collectors/index.ts";
+import { arg } from "../../src/outputs/table.ts";
 
 const base = mkdtempSync(join(tmpdir(), "rh-qs-"));
 afterAll(() => rmSync(base, { recursive: true, force: true }));
@@ -183,7 +184,7 @@ describe("show", () => {
       expect(out).toContain("8 events, 3 findings");
       expect(kept()).toEqual(["n1", "--", "n3", "--", "n7"]);
       expect(out).toMatch(/Bash  \[interrupted or no recorded result\]\n {6}HIGH  Hit command \(hit\)\n {6}hitcmd n1\n/);
-      expect(out).toContain(`retrohound rules show hit --rules ${join(dir, "rules")}\n`);
+      expect(out).toContain(`retrohound rules show hit --rules ${arg(join(dir, "rules"))}\n`);
     });
 
     test("context windows that overlap merge into one block", async () => {

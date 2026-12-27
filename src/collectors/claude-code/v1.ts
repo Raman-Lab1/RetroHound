@@ -85,7 +85,7 @@ function isData(before: string, after: string): boolean {
 function splitHeredocs(cmd: string): [string, string | undefined] {
   if (cmd.split("<<").length > MAX_HEREDOCS) return [cmd, undefined];
   const bodies: string[] = [];
-  const stored: { at: number; whole: string; header: string }[] = []; // at: where the header starts in `line`
+  const stored: { at: number; whole: string; header: string; exact: boolean }[] = []; // at: where the header starts in `line`
   let line = ""; // the command so far, without stored bodies: what the shell runs before this heredoc
   let last = 0;
   for (const m of cmd.matchAll(HEREDOC)) {
@@ -100,7 +100,7 @@ function splitHeredocs(cmd: string): [string, string | undefined] {
     if (certain && (quote || !SUBSTITUTION.test(body)) && isData(line, rest)) {
       if (body) bodies.push(body);
       const header = `<<${tag}${rest}`;
-      stored.push({ at: line.length, whole, header });
+      stored.push({ at: line.length, whole, header, exact: !!quote || !/[$\\]/.test(body) });
       line += header;
     } else line += whole;
     if (!certain) break;
@@ -108,11 +108,13 @@ function splitHeredocs(cmd: string): [string, string | undefined] {
   line += cmd.slice(last);
   if (bodies.length) {
     const outer = line, runs = scriptsRun(line); // only cd, git and the like may come before a stored body, so what runs the file comes after
-    for (const { at, whole, header } of stored.reverse()) { // from the end, so the earlier places stay right
+    for (const { at, whole, header, exact } of stored.reverse()) { // from the end, so the earlier places stay right
       const command = line.slice(line.lastIndexOf("\n", at) + 1, at) + header;
       if (!filesWritten(command).some(runs)) continue;
       const from = whole.indexOf("\n") + 1, to = whole.lastIndexOf("\n");
-      const kept = to < from ? whole : whole.slice(0, from) + scriptCode(whole.slice(from, to), outer) + whole.slice(to);
+      // comments go only when the file will hold this text and no more: the shell edits `$x` and `\` under a bare tag, and `>>` adds to a file
+      const adds = command.includes(">>") || (/\btee\b/.test(command) && /\s-(?:\w*a|-append)/.test(command));
+      const kept = to < from || !exact || adds ? whole : whole.slice(0, from) + scriptCode(whole.slice(from, to), outer) + whole.slice(to);
       line = line.slice(0, at) + kept + line.slice(at + header.length);
     }
   }

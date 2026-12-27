@@ -35,6 +35,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - The commands that `scan`, `show` and the report page suggest quote the session id and rule name. A tampered session id could add a
   command of its own to the line you copy.
 - A long project path is cut, so that it cannot wrap into a line that looks like a result.
+- One malformed hook entry in a repo's config hid the other hooks of that file from `preflight`.
 
 ### Changed
 - The first scan after the upgrade reads every transcript again, once, so it takes as long as a first scan. It can show new

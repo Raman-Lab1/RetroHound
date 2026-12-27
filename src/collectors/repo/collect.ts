@@ -69,8 +69,8 @@ export const readText = (file: string) => readFileSync(file, "utf8").replace(/^\
  * is never opened: reading a named pipe hangs, and a device such as /dev/zero has no end. */
 function locate(root: string, rel: string): { real: string; size: number } | "outside" | undefined {
   try {
-    const real = fwd(realpathSync(join(root, rel)));
-    if (!inside(root, real)) return "outside";
+    const real = realpathSync(join(root, rel)); // as it is: on macOS and Linux a name may hold a backslash
+    if (!inside(root, fwd(real))) return "outside";
     const st = statSync(real);
     return st.isFile() ? { real, size: st.size } : undefined;
   } catch {
@@ -132,7 +132,7 @@ export function hookCommands(text: string): [string, string][] {
     const hooks = (parseJsonc(text) as { hooks?: Record<string, unknown> }).hooks ?? {};
     return Object.entries(hooks).flatMap(([name, groups]) =>
       (Array.isArray(groups) ? groups : []).flatMap((g: { hooks?: { command?: unknown; commandWindows?: unknown; command_windows?: unknown; args?: unknown }[] }) =>
-        (g?.hooks ?? []).flatMap((h) => {
+        [g?.hooks].flat().flatMap((h) => { // one malformed group must not hide the others
           const args = Array.isArray(h?.args) ? h.args.filter((a): a is string => typeof a === "string") : [];
           return [h?.command, h?.commandWindows, h?.command_windows].filter((c): c is string => typeof c === "string")
             .map((c): [string, string] => [name, [c, ...args].join(" ")]);
