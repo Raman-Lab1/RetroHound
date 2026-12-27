@@ -25,11 +25,11 @@ Evidence of what an agent did disappears unless something keeps it.
   `.orphaned-*`) map onto the original's events, so a trimmed rewrite cannot drop indexed events. Only a parser
   version change rebuilds events, and only for files still on disk.
 - `scan` indexes by default, so preservation is on by default; `--no-index` and `purge` remain.
-- The scan summary prints the history window (`cleanupPeriodDays`, default 30), the number of `history.jsonl`
-  sessions with no transcript, and the number of sessions kept in the index after the agent deleted them.
-  `src/cli/summary.ts` reads only `cleanupPeriodDays` and the session ids; prompt text is never read.
-- When `cleanupPeriodDays` is 30 or less, `scan` suggests `"cleanupPeriodDays": 3650`, with the caveat to deal with
-  secret findings first. RetroHound never edits the agent's settings.
+- The scan summary prints how many sessions may be deleted within 7 days (`cleanupPeriodDays`, default 30, against file
+  times), the number of `history.jsonl` sessions with no transcript, and the number of sessions kept in the index after
+  the agent deleted them. `src/cli/summary.ts` reads only that setting, session ids and file times, never prompt text.
+- When some session is that close to deletion, `scan` suggests `"cleanupPeriodDays": 3650`, with the caveat to deal
+  with secret findings first. Otherwise it says nothing. RetroHound never edits the agent's settings.
 - The index also remembers which findings scan reports showed (`reported_findings`, not chained, 0015), so a scan can
   say which are new. A finding that a filter or the ignore file left out was not shown and stays new.
 - A scan marks the scopes it is indexing until their findings are stored (`unchecked_scopes`, not chained). If it is

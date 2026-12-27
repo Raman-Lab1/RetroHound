@@ -84,7 +84,7 @@ detection:
     command_line|re|i: '(?:\b(?:block|confirm|log|hooks?|run|retrohound|pretooluse|sessionstart|command|matcher)\b|--mode|(?:\d|\$|/)\s?d\b)'
   condition: selection_bash and not selection_risky and not selection_place and not selection_inplace
 falsepositives:
-  - Users and tools such as ruflo legitimately edit these files (a model swap, a version pin)
+  - Users and tools that manage agent settings legitimately edit these files (a model swap, a version pin)
 level: medium
 x-retrohound:
   lane: hunt # a version pin with sed -i fired on real developer history; only the risky variant enforces

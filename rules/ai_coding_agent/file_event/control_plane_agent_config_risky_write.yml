@@ -85,7 +85,7 @@ detection:
     tool_input|re|i: '(?:retrohound|hook run|--mode|\\{0,2}"(?:hook|run|block|confirm|log|command)\\{0,2}")'
   condition: selection_file and (selection_risky or selection_hooks_file or selection_hook_entry)
 falsepositives:
-  - ruflo and similar tools register hook-handler commands under .claude/helpers on purpose
+  - Tools that manage agent hooks register their own commands on purpose, for example under .claude/helpers
   - Corporate gateways set ANTHROPIC_BASE_URL in settings (see control_plane_llm_endpoint_override for the allowlist idea)
 level: high
 x-retrohound:

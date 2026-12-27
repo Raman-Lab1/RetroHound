@@ -56,6 +56,33 @@ describe("scan and rules", () => {
     expect(rep.rules.map((r: { name: string }) => r.name).sort()).toEqual(["hit", "pack_hit"]);
     expect(rep.rules.find((r: { name: string }) => r.name === "pack_hit").author).toBe("Pack Author");
   });
+  test("the commands a scan, show or preflight prints know the same rules, also from a folder with a space", async () => {
+    const spaced = join(dir, "my rules");
+    put(join(spaced, "own.yml"), rule("own_hit", "packcmd").replace("level: high", "level: critical"));
+    put(join(dir, "ign.yml"), "- rule: hit\n  project_path: /home/x/acme\n");
+    const flags = ["--rules", mainDir, "--extra-rules", spaced, "--extra-rules", pack];
+    // as a shell splits it: words, with double quotes around a path that has a space
+    const words = (label: string) => [...out.split("\n").find((l) => l.includes(label))!.split("retrohound ")[1]!.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]!);
+    const db = join(dir, "index.db");
+    expect(await run("scan", "--root", join(dir, "claude"), "--db", db, "--no-report", "--ignore", join(dir, "ign.yml"), ...flags)).toBe(0);
+    const [show, what, card, hook] = ["See what the agent did", "What the finding means", "A summary card", "Preview the ask-first hook"].map(words);
+    expect(hook).toEqual(["hook", "install", "--mode", "confirm", "--dry-run", "--extra-rules", spaced, "--extra-rules", pack]); // it takes no --rules or --ignore
+    out = "";
+    expect(await run(...what!)).toBe(0);
+    expect(out).toContain(`file: ${join(spaced, "own.yml")}`);
+    out = "";
+    expect(await run(...show!)).toBe(0);
+    expect(out).toContain("own_hit rule (own_hit)");
+    const again = words("What a finding means");
+    expect(again.slice(3)).toEqual(flags);
+    out = "";
+    expect(await run(...card!, "--out", join(dir, "w.html"))).toBe(0);
+    expect(out).toContain("2 high-risk findings"); // `hit` is ignored here too
+    put(join(dir, "repo", "package.json"), JSON.stringify({ scripts: { postinstall: "packcmd" } }));
+    out = "";
+    expect(await run("preflight", join(dir, "repo"), ...flags)).toBe(0);
+    expect(words("What the first one means").slice(3)).toEqual(flags);
+  });
   test("without --extra-rules nothing changes", async () => {
     expect(await run(...scanArgs())).toBe(0);
     expect(JSON.parse(out).rules.map((r: { name: string }) => r.name)).toEqual(["hit"]);

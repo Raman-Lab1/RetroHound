@@ -5,6 +5,7 @@
 import { CREDIT, Html, RESULT_NOTE, TABLE_CSS, count, h, resultHtml, table as sharedTable } from "../incident/html.ts";
 import { LEVELS, type Level } from "../normalize/types.ts";
 import { resultOf } from "../outputs/group.ts";
+import { command } from "../outputs/table.ts";
 import type { FindingGroupRow, Footprint, Seen, SessionNode } from "./types.ts";
 
 const raw = (s: string) => new Html(s);
@@ -35,7 +36,7 @@ th,td{border:1px solid var(--bd);padding:3px 6px;text-align:left;vertical-align:
 .b.critical,.b.high{background:var(--bad)}.b.medium{background:var(--warn)}
 details details{margin-left:18px}summary{cursor:pointer;padding:2px 0}
 svg.a{display:block;width:100%;height:64px;background:var(--sf)}svg.a rect{fill:var(--ac)}svg.a .x{fill:var(--ok)}svg.a .f{fill:var(--warn)}
-.bw{width:120px;background:var(--sf)}.bar{height:10px;background:var(--ac)}code{font:12px ui-monospace,monospace}footer{margin-top:32px;color:var(--mu)}a{color:var(--ac)}${TABLE_CSS}`;
+.m{min-width:16em}.bw{width:120px;background:var(--sf)}.bar{height:10px;background:var(--ac)}code{font:12px ui-monospace,monospace}footer{margin-top:32px;color:var(--mu)}a{color:var(--ac)}${TABLE_CSS}`;
 
 function trust(t: Footprint["trust"]): string {
   const c = t.chain;
@@ -67,7 +68,7 @@ function activity(a: Footprint["activity"]): string {
 
 const session = (s: SessionNode) => `<details><summary>${id8(s.session_id)} ${h(s.first_ts)} to ${h(s.last_ts)} · `
   + `${counts(s.events, s.blocked, s.findings, s.worst)} ${s.archived ? badge("archived") : ""} · ${count(s.sub_agents.length, "sub-agent")}</summary>`
-  + `<p class="mu">details: <code>retrohound show ${h(s.session_id.slice(0, 8))}</code></p>`
+  + `<p class="mu">details: <code>retrohound ${h(command("show", s.session_id.slice(0, 8)))}</code></p>`
   + (s.sub_agents.length ? `<ul>${s.sub_agents.map((x) => `<li>sub-agent ${id8(x.agent_id)} · ${h(x.events)} events · ${blk(x.blocked)}</li>`).join("")}</ul>` : "")
   + "</details>";
 
@@ -119,8 +120,8 @@ function changes(c: NonNullable<Footprint["config_changes"]>): string {
 const steps = (g: FindingGroupRow) => (g.steps
   ? `${g.steps} step${g.steps === 1 ? "" : "s"}: ${Object.entries(g.outcomes).map(([o, n]) => `${n} ${o}`).join(", ")}` : "no steps recorded");
 const happened = (g: FindingGroupRow) => raw(`${resultHtml(resultOf(g.outcomes))} (${h(steps(g))})`);
-const findingRow = (g: FindingGroupRow) => [raw(badge(g.level)), g.rules.join(", "), g.findings, g.first_ts, g.last_ts, happened(g),
-  raw(id8(g.session_id)), g.agent_id ? raw(`sub-agent ${id8(g.agent_id)}`) : "main", g.project, g.message, g.action ?? "-"];
+const findingRow = (g: FindingGroupRow) => [raw(badge(g.level)), raw(`<div class="m">${h(g.message)}</div>`), g.action ?? "-", g.rules.join(", "), g.findings, g.first_ts, g.last_ts, happened(g),
+  raw(id8(g.session_id)), g.agent_id ? raw(`sub-agent ${id8(g.agent_id)}`) : "main", g.project];
 
 export function renderFootprint(d: Footprint): string {
   const T = d.totals;
@@ -135,8 +136,8 @@ export function renderFootprint(d: Footprint): string {
   const body = [
     `<header><h1>RetroHound footprint</h1><p>What AI coding agents did on this computer, read from their own transcripts.</p><p class="mu">generated ${h(d.generated_at)} · retrohound ${h(d.tool_version)}</p></header>`,
     section("Overview", `<div class="g">${tiles.join("")}</div>`),
-    section("Findings", `<p class="mu">One row per agent action, with every rule that fired on it. The command, URL or file is cut at 200 characters. ${RESULT_NOTE}</p>`
-      + table(["level", "rules", "findings", "first step", "action time", "result (steps and outcomes)", "session", "agent", "project", "message", "command, URL or file"], d.finding_groups.map(findingRow))),
+    section("Findings", `<p class="mu">One row per agent action, with every rule that fired on it. The command, URL or file is cut at 200 characters. Findings that an ignore file leaves out of <code>scan</code> are listed and counted here too. ${RESULT_NOTE}</p>`
+      + table(["level", "message", "command, URL or file", "rules", "findings", "first step", "action time", "result (steps and outcomes)", "session", "agent", "project"], d.finding_groups.map(findingRow))),
     section("What must I rotate?", `<p class="mu">Secrets seen in transcripts, to be replaced with new ones. Shown as fingerprints, never values. A domain listed here was contacted in the same session; that is no proof a secret was sent there.</p>`
       + table(["fingerprint", "kinds", "sessions", "sub-agents", "projects", "domains contacted in the same sessions", "first seen", "last seen"],
         d.secrets.map((s) => [s.fingerprint, s.kinds.join(", ") || "secret", s.sessions, s.sub_agents, s.projects.join(", ") || "-",

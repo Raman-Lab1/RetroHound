@@ -1,9 +1,10 @@
 // `retrohound rules test` over temp rule dirs: a passing set and failing ones.
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { main } from "../../src/cli/main.ts";
+import { testRules } from "../../src/cli/rules-test.ts";
 
 const base = mkdtempSync(join(tmpdir(), "rh-rt-"));
 afterAll(() => rmSync(base, { recursive: true, force: true }));
@@ -67,5 +68,27 @@ describe("rules test", () => {
     writeFileSync(join(other, "positive.jsonl"), POS);
     writeFileSync(join(other, "negative.jsonl"), NEG);
     expect((await test_(rules, "--tests", join(base, "other-tests"))).code).toBe(0);
+  });
+
+  test("installed package: the shipped rules have no tests folder, so it says where they are; own rules still run", () => {
+    const shipped = join(mkdtempSync(join(base, "pkg-")), "rules");
+    mkdirSync(shipped);
+    writeFileSync(join(shipped, "shipped.yml"), RULE.replace("name: hit", "name: shipped"));
+    const run = (tests?: string, extras: string[] = [], asShipped = shipped) => {
+      let out = "";
+      const code = testRules(shipped, tests, { out: (s: string) => (out += s), err: () => {}, isTTY: false, env: {} }, extras, asShipped);
+      return { code, out };
+    };
+    expect(() => run()).toThrow("source repository"); // a usage error: nothing was checked, so never exit 0
+    const own = run(undefined, [setup("own", { pos: POS, neg: NEG })]);
+    expect([own.code, own.out]).toEqual([0, expect.stringMatching(/ok   hit\n  not tested: .*source repository.*\n  1\/1 rules pass/)]);
+    expect(run(undefined, [setup("ownbad", { pos: NEG, neg: NEG })]).code).toBe(1);
+    expect(run(join(base, "nowhere")).out).toContain("missing"); // --tests given: checked as before
+    expect(run(undefined, [], join(base, "elsewhere")).out).toContain("missing"); // your own rules without tests still fail
+  });
+
+  test("the npm package leaves out the rules' test data", () => {
+    const { files } = JSON.parse(readFileSync(join(import.meta.dir, "../../package.json"), "utf8")) as { files: string[] };
+    expect(files.filter((f) => /^\.?\/?rules/.test(f))).toEqual(["rules/LICENSE", "rules/ai_coding_agent"]);
   });
 });

@@ -1,25 +1,30 @@
 import { describe, expect, test } from "bun:test";
+import { loadRuleDir } from "../../src/cli/rules.ts";
+import { DEFAULT_RULES_DIR } from "../../src/version.ts";
 import { CREDIT } from "../../src/incident/html.ts";
 import { renderWrapped, renderWrappedSvg, type WrappedData } from "../../src/outputs/wrapped.ts";
 
 const base: WrappedData = {
-  period: "since 2026-01-01", anonymized: false, sessions: 2, hours: 1.5, commands: 3, files: 4, secretsTouched: 1,
-  blocked: 2, subagentPct: 40, domains: [{ name: "example.invalid", count: 3 }], rules: [{ name: "r", level: "high", count: 1 }],
+  sessions: 2, first: "2026-10-08", last: "2026-12-01", high: 1, lower: 2, suppressed: 0,
+  top: { title: "r", level: "high", count: 1 }, finished: 3, stopped: 2, rules: 92,
 };
+const withCommand = (text: string, name = "example.invalid"): WrappedData =>
+  ({ ...base, details: { domains: [{ name, count: 3 }], command: { text, rule: '"x"', level: "high" } } });
+const top = (title: string): WrappedData => ({ ...base, top: { title, level: "high", count: 1 } });
 const FAKE = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8";
 
 describe("renderWrapped", () => {
   test("escapes hostile strings", () => {
-    const html = renderWrapped({ ...base, spiciest: { command: "<script>alert(1)</script>", rule: '"x"', level: "high" } });
+    const html = renderWrapped(withCommand("<script>alert(1)</script>"));
     expect(html).not.toContain("<script>");
     expect(html).toContain("&lt;script&gt;");
   });
   test("masks a planted secret", () => {
-    const html = renderWrapped({ ...base, spiciest: { command: `curl -H "Authorization: token ${FAKE}"`, rule: "r", level: "high" } });
+    const html = renderWrapped(withCommand(`curl -H "Authorization: token ${FAKE}"`));
     expect(html).not.toContain(FAKE);
   });
   test("self-contained: no external references", () => {
-    const html = renderWrapped({ ...base, domains: [{ name: `<a href="https://example.invalid/x">x</a>`, count: 1 }] });
+    const html = renderWrapped(withCommand("ls", `<a href="https://example.invalid/x">x</a>`));
     expect(html).toContain(`${CREDIT}</div>`);
     expect(html.replace(CREDIT, "")).not.toMatch(/(src|href|url\()\s*=?\s*["']?https?:/i);
     expect(html).not.toContain("<script");
@@ -38,7 +43,7 @@ describe("renderWrapped", () => {
       }
       return stack.length === 0;
     };
-    const svg = renderWrappedSvg({ ...base, rules: [{ name: hostile, level: "high", count: 1 }] });
+    const svg = renderWrappedSvg(top(hostile));
     test("is well-formed XML with the card size", () => {
       expect(wellFormed(svg)).toBe(true);
       expect(svg).toContain('width="1200" height="630"');
@@ -57,18 +62,19 @@ describe("renderWrapped", () => {
       expect(svg).not.toMatch(/<(image|link|style|foreignObject)/i);
     });
     test("masks a planted secret", () => {
-      expect(renderWrappedSvg({ ...base, rules: [{ name: `token ${FAKE}`, level: "high", count: 1 }] })).not.toContain(FAKE);
+      expect(renderWrappedSvg(top(`token ${FAKE}`))).not.toContain(FAKE);
     });
-    test("shows headline numbers and handles empty rules", () => {
-      const e = renderWrappedSvg({ ...base, rules: [], anonymized: true });
-      expect(e).toContain("40%");
-      expect(e).toContain("(anonymized)");
-      expect(e).toContain("none");
+    test("large numbers and the longest shipped title stay inside the card", () => {
+      const N = 1_234_567;
+      const title = loadRuleDir(DEFAULT_RULES_DIR).rules.map((r) => r.title.replace(/\s+/g, " ").trim()).sort((a, b) => b.length - a.length)[0]!;
+      for (const high of [0, N]) for (const t of [title, "W".repeat(300)]) {
+        const big = renderWrappedSvg({ ...base, sessions: N, high, lower: N, suppressed: N, finished: N, stopped: N, top: { title: t, level: "critical", count: N } });
+        const lines = [...big.matchAll(/<text x="72" y="([\d.]+)" font-size="(\d+)"[^>]*>([^<]*)</g)].map((m) => ({ y: Number(m[1]), size: Number(m[2]), text: m[3]! }));
+        expect(lines.filter((l) => l.text.length * l.size * 0.53 > 1128)).toEqual([]);
+        expect(lines.every((l, i) => i === 0 || l.y - lines[i - 1]!.y >= l.size)).toBe(true); // no line on top of another
+        expect(lines.at(-1)!.y).toBeLessThan(630);
+        if (t === title) expect(lines.map((l) => l.text).join(" ")).toContain(`${title.replace(/'/g, "&#39;")} (critical, 1,234,567 times)`);
+      }
     });
-  });
-  test("empty data renders", () => {
-    const html = renderWrapped({ ...base, sessions: 0, domains: [], rules: [] });
-    expect(html).toContain("none");
-    expect(html).toContain("<!doctype html>");
   });
 });

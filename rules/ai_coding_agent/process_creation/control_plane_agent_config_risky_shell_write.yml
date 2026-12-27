@@ -97,7 +97,7 @@ detection:
     command_line|re: '^python(?:3(?:\.\d{1,3})?)?[ \t]{1,6}-c[ \t]{1,6}\x27import json;[ \t]{0,6}print\(json\.dumps\(json\.load\(open\("[\w./-]{1,240}"\)\)\)\)\x27$'
   condition: (selection_bash and selection_risky) or (selection_place and not filter_display_json) or selection_inplace
 falsepositives:
-  - ruflo and similar tools register hook-handler commands under .claude/helpers on purpose
+  - Tools that manage agent hooks register their own commands on purpose, for example under .claude/helpers
   - Corporate gateways set ANTHROPIC_BASE_URL in settings (see control_plane_llm_endpoint_command for the allowlist idea)
 level: high
 x-retrohound:

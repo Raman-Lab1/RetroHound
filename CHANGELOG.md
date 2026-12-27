@@ -5,8 +5,75 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+- **Secrets could be stored and shown in plain text (0.4.0 and earlier).** They could be in the index, the scan output, the report
+  page and incident packs, also with `--anonymize`. All of these are masked now:
+  - a key or token straight after a percent-encoded character, as in `token%3D<key>` in a URL. It was not reported either, and is now;
+  - a password or key given as an option (`--token`, `--api-key`, `--secret` and similar, `sshpass -p`, `redis-cli -a`,
+    `docker login -p`), in a variable such as `PGPASSWORD=` with a value under 8 characters, in quotes with spaces in it, or in a URL
+    without a user name (`redis://:<password>@host`). `scan` still does not report these as findings;
+  - a secret next to an escaped `/`, `=`, `:` or `&` in JSON, as in `postgres:\/\/`.
+
+  What to do:
+  - Upgrade and run `retrohound scan`. It reads your sessions again, cleans their rows in the index and lists the keys to rotate. Replace
+    passwords of the second kind yourself.
+  - Delete reports, exports and incident packs made with an older version, or make them again before you share them.
+  - Rows of sessions whose transcript is already deleted cannot be read again. Every output masks them now, but the file
+    `~/.retrohound/index.db` keeps the old text. `retrohound purge --yes` removes it, together with the whole index, which may be
+    the only record of those sessions.
+- A token at the start of a line in a multi-line command was masked but not reported as a finding. It is now.
+- A shell script that a command wrote and then ran (`cat > x.sh <<EOF … EOF` and `bash x.sh`) was read as file content only, so
+  the command rules and the live hook did not see what it ran. They do now, also for `cat x.sh | bash` and a copy that is run. Comments
+  in the script are ignored; text it prints with `echo` is not, so a message that names a forbidden command can match.
+- Characters that hide or reorder text are spelled out (`\u202E`) in the terminal and on the HTML pages, so a command cannot look
+  like another one.
+- A repo could hang `preflight` or use up memory: `package.json` or `pnpm-workspace.yaml` as a link to a pipe or a device, a deeply
+  nested YAML file. It now opens only regular files inside the repo, and reads at most 64 KB of YAML and 2,000 commands.
+- `preflight` called some repos clean that start commands: MCP and language servers, monitors and source commands of a plugin, hooks in the
+  frontmatter of a skill, agent or command, and linked skill folders. They are checked now, and a command that no rule covers is named.
+- `preflight` says `not everything was checked` instead of `no findings` when it left something out.
+- The commands that `scan`, `show` and the report page suggest quote the session id and rule name. A tampered session id could add a
+  command of its own to the line you copy.
+- A long project path is cut, so that it cannot wrap into a line that looks like a result.
+
 ### Changed
+- The first scan after the upgrade reads every transcript again, once, so it takes as long as a first scan. It can show new
+  findings in old sessions.
+- `scan --fail-on` also exits 3 when a transcript is in a format this version does not know. Such a file counted as read before,
+  and the scan looked clean. Without `--fail-on` the scan warns and exits 0.
+- The live hook refuses more in `block` mode, and asks more in `confirm`: percent-encoded secrets, tokens at the start of a line, and
+  the commands of a script that the same call writes and runs. Such a script over 64 KB is a hit too (`retrohound_hook_oversize`).
+- `wrapped` is a new card: one sentence and up to three facts, also printed as text. It shows rule titles, leaves out names
+  instead of hashing them, and applies your ignore file (`--ignore`, as in `scan`). Without `--since` it covers every session in the
+  index, not only the last year. With no sessions to show it writes nothing and exits 2.
+- The npm package no longer holds the rules' test data, whose sample commands antivirus tools can flag. `retrohound rules test` from
+  an installed package says so and exits 2; it still tests your own rules (`rules test <dir>` or `--extra-rules`).
+- `scan` mentions Claude Code's deletion of old sessions only when some may go within 7 days, and says how many.
+- The report page shows the message and the command next to the level, and says that it also lists findings your ignore file hides
+  in `scan`.
 - The Homebrew formula and the Velociraptor artifact pin the published 0.4.0 tarball and its SHA-256.
+
+### Added
+- Each entry of `scan` shows the command, file or URL behind it (`Action:`), and high and critical ones a harmless cause from the rule.
+- A scan without findings says how many rules it checked over how many sessions. `Next` also names `wrapped` and a preview of the live hook.
+- A scan that takes longer than a second shows how far it is, in a terminal only.
+- `preflight` reports passwords, keys and tokens saved in agent and editor config files: one high finding per file, naming the kind
+  and never the value. Well-known local defaults, placeholders and references such as `${TOKEN}` are not reported. Instruction files
+  and `package.json` are checked only for tokens in a known vendor format. `--fail-on high` can now fail on a repo that passed before.
+- `preflight` reads Claude Code plugins in a repo: manifests, skills, commands, agents, hooks and MCP config.
+- A Claude Code plugin with `/retrohound:scan` and `/retrohound:explain`, which run only when you type them. Use it with a release after
+  0.4.0. The masked output enters the model's context (`integrations/claude-plugin/README.md`).
+
+### Fixed
+- `scan --since` and `--project` left out a finding that joins several sessions when only one of the others matched the filter.
+- `wrapped` counted findings your ignore file hides, blocked commands as run and interrupted steps as blocked, and showed the search
+  window as the dates of your sessions.
+- An index in a read-only folder can be read under Node. Under Bun, old rows could be shown without a word when changes were waiting
+  in `index.db-wal`; it now says what to do. `scan` names the read-only file and suggests `--db` or `--no-index`.
+- The commands that `scan`, `show` and `preflight` suggest keep the `--rules`, `--extra-rules`, `--ignore` and `--db` you gave, where the
+  suggested command accepts them. Before, `rules show` could not find a rule of your own.
+- `scan` said that a session had no transcript when the file was still there, but not in the index or not readable.
+- `preflight` on a folder without agent files says that nothing was checked, instead of `no findings`.
 
 ## [0.4.0] - 2026-12-27
 
