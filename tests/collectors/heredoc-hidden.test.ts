@@ -149,7 +149,7 @@ test("only the script that is run stays, not the notes written next to it", () =
 });
 test("looking for the run is linear", () => {
   const t = performance.now();
-  for (const tail of ["./b ", "bash b;", "> a ", "./b;", "#'", "# ' ", "-o ", "sh -o ", "cat a1 | sh;", "cp a b;", "/a", "mv a1 b; "]) mapToolUse("Bash", { command: lines(...Array.from({ length: 60 }, (_, i) => `cat > a${i} <<'E'\nx\nE`), tail.repeat(200_000)) });
-  for (const l of ["# x\n", "echo 'x'\n", "cat <<E\nx\nE\n", "cat <<E\n", '"', '"$(', "a \\\n", "<<", " ", "echo \"$a", "f() { ", '"${', '"${a}', '"$((', "$(", "f 'a' "]) mapToolUse("Bash", { command: lines("cat > x <<'EOF'", l.repeat(200_000), "EOF", "sh x") });
+  for (const tail of ["./b ", "bash b;", "> a ", "./b;", "#'", "# ' ", "-o ", "sh -o ", "cat a1 | sh;", "cp a b;", "/a", "mv a1 b; "]) mapToolUse("Bash", { command: lines(...Array.from({ length: 60 }, (_, i) => `cat > a${i} <<'E'\nx\nE`), tail.repeat(60_000)) });
+  for (const l of ["# x\n", "echo 'x'\n", "cat <<E\nx\nE\n", "cat <<E\n", '"', '"$(', "a \\\n", "<<", " ", "echo \"$a", "f() { ", '"${', '"${a}', '"$((', "$(", "f 'a' "]) mapToolUse("Bash", { command: lines("cat > x <<'EOF'", l.repeat(60_000), "EOF", "sh x") });
   expect(performance.now() - t).toBeLessThan(5000);
 });

@@ -35,9 +35,13 @@ type Engine = {
   exec(sql: string): unknown;
   close(): void;
 };
-type EngineClass = new (path: string, options?: object) => Engine;
+type EngineClass = new (path: string, options?: object | number) => Engine;
 
 const require = createRequire(import.meta.url);
+
+// SQLITE_OPEN_READONLY | SQLITE_OPEN_URI. With `{ readonly: true }` it depends on how SQLite was built whether Bun takes a URI:
+// it does on macOS, and did not on Linux.
+const BUN_READ_ONLY = 0x01 | 0x40;
 
 // What SQLite says when a WAL index has no -wal/-shm beside it and they cannot be created.
 const NO_SHM = /unable to open|readonly|disk I\/O|shm/i;
@@ -56,7 +60,7 @@ const patient = (db: Engine, wait: boolean): Engine => {
 /** Opens `path` read-only. `name` is what a second open must use: the path, or a URI that reads it as immutable. */
 function connectReadOnly(path: string, wait: boolean): { db: Engine; name: string } {
   const Sqlite = engine();
-  const readOnly = process.versions.bun ? { readonly: true } : { readOnly: true }; // Bun refuses Node's spelling
+  const readOnly = process.versions.bun ? BUN_READ_ONLY : { readOnly: true };
   let db: Engine | undefined;
   try {
     db = patient(new Sqlite(path, readOnly), wait);
@@ -123,7 +127,7 @@ export function open(path: string, { readonly = false, wait = false }: { readonl
 const CHILD = `const [p, sql, max] = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
 const cell = (v) => (typeof v === "bigint" ? Number(v) : v instanceof Uint8Array ? "<blob>" : v);
 try {
-  const db = process.versions.bun ? new (require("bun:sqlite").Database)(p, { readonly: true }) : new (require("node:sqlite").DatabaseSync)(p, { readOnly: true });
+  const db = process.versions.bun ? new (require("bun:sqlite").Database)(p, ${BUN_READ_ONLY}) : new (require("node:sqlite").DatabaseSync)(p, { readOnly: true });
   const rows = [];
   for (const r of db.prepare(sql).iterate()) {
     rows.push(Object.fromEntries(Object.entries(r).map(([k, v]) => [k, cell(v)])));
