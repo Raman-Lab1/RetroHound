@@ -1,5 +1,6 @@
 // `retrohound preflight`: a cloned repo's agent surface through the existing rules, in memory (no index, no network).
 import { collectRepo, SESSION_ID, type Skipped } from "./collectors/repo/collect.ts";
+import { PLAIN_KINDS } from "./collectors/repo/saved-secrets.ts";
 import { evaluate, type Match } from "./engine/evaluate.ts";
 import { loadRuleDir, requireRules } from "./cli/rules.ts";
 import type { Rejection } from "./engine/load.ts";
@@ -33,6 +34,10 @@ export const REPO_WORDING = new Map([
   ["secrets_read_secret_file_shell", "A command in the repo's config reads a secret file"],
 ]);
 
+/** Here the secret is saved in a file, not typed by an agent: say which kinds, and what to do. */
+const savedSecret = (kinds: string[]) =>
+  `A secret is saved in this file (${kinds.map((k) => PLAIN_KINDS[k] ?? k).join(", ")}). Replace the key or password with a new one, remove the entry, and check whether the file was ever committed`;
+
 /** A settings hook is two events, `hook:<Event>` for the hook rules and `open:hook:<Event>` for files_config_runs_repo_script. A rule that
  * reads only the command matches both: keep the `hook:` one. */
 function withoutHookTwins(matches: Match<RawEvent>[]): Match<RawEvent>[] {
@@ -44,13 +49,14 @@ function withoutHookTwins(matches: Match<RawEvent>[]): Match<RawEvent>[] {
 
 function toFinding(m: Match<RawEvent>): Finding {
   const events = m.events.map(toStored);
+  const wording = m.rule.name === "secrets_literal_in_tool_input" ? savedSecret(events[0]!.secret_kinds ?? []) : REPO_WORDING.get(m.rule.name ?? "");
   return {
     id: findingId(m.rule.id, events.map((e) => e.id)),
     rule_id: mask(m.rule.id),
     level: m.rule.level,
     ts: events[0]!.ts,
     session_id: SESSION_ID,
-    message: mask((REPO_WORDING.get(m.rule.name ?? "") ?? m.rule.title).replace(/\s+/g, " ").trim()),
+    message: mask((wording ?? m.rule.title).replace(/\s+/g, " ").trim()),
     events,
   };
 }

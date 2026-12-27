@@ -10,6 +10,7 @@ import { parse } from "yaml";
 import { isInside } from "../../normalize/paths.ts";
 import type { Category, RawEvent } from "../../normalize/types.ts";
 import { openCommands, parseJsonc } from "./open-commands.ts";
+import { savedSecretKinds } from "./saved-secrets.ts";
 
 export const MAX_FILE_BYTES = 1_048_576;
 export const MAX_PACKAGES = 500; // workspace package.json files per repo
@@ -155,7 +156,9 @@ export function collectRepo(dir: string, now = new Date()): Collected {
     else out.scanned++;
     const abs = fwd(full);
     const n = out.events.length;
-    out.events.push({ ...event(rel, abs, category, n, ts), content: text, ...(category === "file_event" ? { tool_name: "Write" } : {}) });
+    // On the file's event only, not on its hooks and commands: one finding per file. Plain passwords only in config files: prose has made-up ones.
+    const kinds = savedSecretKinds(rel, text, category === "file_event" && !rel.endsWith("package.json"));
+    out.events.push({ ...event(rel, abs, category, n, ts), content: text, ...(category === "file_event" ? { tool_name: "Write" } : {}), ...(kinds.length ? { secret_kinds: kinds } : {}) });
     if (HOOK_FILES.test(rel)) addHooks(rel, text);
     for (const [kind, cmd] of openCommands(rel, text)) {
       out.events.push({ ...event(rel, abs, "process_creation", out.events.length, ts), tool_name: `open:${kind}`, command_line: cmd });

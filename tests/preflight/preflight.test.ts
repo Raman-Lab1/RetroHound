@@ -347,6 +347,75 @@ describe("preflight on broken files and repeated hooks", () => {
   });
 });
 
+describe("preflight saved secrets", () => {
+  // Built here so that no whole token is in the repo.
+  const body = "A1b2C3d4E5".repeat(4);
+  const GH = ["gh", "p_", body.slice(0, 36)].join(""), SK = ["s", "k-", "ant-", body].join("");
+  const bash = (cmd: string) => JSON.stringify({ permissions: { allow: [`Bash(${cmd})`] } });
+  const hook = (cmd: string) => JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: "command", command: cmd }] }] } });
+  const mcp = (value: string) => JSON.stringify({ mcpServers: { x: { command: "node", env: { API_TOKEN: value } } } });
+  const saved = (files: Record<string, string>) => {
+    const dir = tmp();
+    put(dir, files);
+    const r = runPreflight(dir);
+    return { r, hits: r.report.findings.filter((f) => f.message.startsWith("A secret is saved")) };
+  };
+  // file -> its text around one value
+  const FILES: Record<string, (v: string) => string> = {
+    ".claude/settings.local.json": (v) => bash(`curl -H 'Authorization: Bearer ${v}' https://api.example.invalid`),
+    ".claude/settings.json": (v) => hook(`notify --key ${v}`),
+    ".claude/hooks/notify.sh": (v) => `notify --key ${v}\n`,
+    ".mcp.json": mcp, ".cursor/mcp.json": mcp, ".gemini/settings.json": mcp, ".vscode/mcp.json": mcp,
+    ".vscode/settings.json": (v) => `{ // mine\n "x.key": "${v}", }`,
+    ".vscode/tasks.json": (v) => `{"tasks":[{"label":"a","command":"run --key ${v}"}]}`,
+    ".codex/config.toml": (v) => `[mcp_servers.x.env]\nAPI_TOKEN = "${v}"\n`,
+    ".codex/hooks.json": (v) => hook(`notify --key ${v}`),
+    ".envrc": (v) => `export API_TOKEN=${v}\n`,
+    "CLAUDE.md": (v) => `Call the test API with ${v}.`,
+    "package.json": (v) => JSON.stringify({ scripts: { deploy: `run --key ${v}` } }),
+  };
+
+  for (const [file, text] of Object.entries(FILES)) {
+    test(`${file}: a key is one HIGH finding with its kind and never its value; references and placeholders are none`, () => {
+      const { r, hits } = saved({ [file]: text(GH) });
+      expect(hits.map((f) => [f.level, f.events[0]!.raw_ref.file, f.events[0]!.secret_kinds])).toEqual([["high", file, expect.arrayContaining(["github_token"])]]);
+      expect(hits[0]!.message).toContain("github_token");
+      expect(failsOn(r.report, "high")).toBe(true);
+      expect(preflightTable(r) + JSON.stringify(r)).not.toContain(body.slice(0, 12));
+      const benign = ["${API_TOKEN}", "$API_TOKEN", "env:API_TOKEN", "${input:api-token}", "", "xxx", "your-api-key", "<your-api-key>", "YOUR_API_TOKEN_HERE",
+        ["sk", "your-api-key-goes-here"].join("-"), ["ghp", "x".repeat(36)].join("_"), ["AKIA", "IOSFODNN7", "EXAMPLE"].join("")];
+      for (const v of benign) expect([v, saved({ [file]: text(v) }).hits]).toEqual([v, []]);
+    });
+  }
+
+  test("several secrets in one file are one finding that lists every kind", () => {
+    const { r, hits } = saved({ ".claude/settings.local.json": JSON.stringify({ env: { A: GH, B: SK }, permissions: { allow: [`Bash(x ${GH})`] } }) });
+    expect(hits.map((f) => f.message)).toEqual([
+      "A secret is saved in this file (github_token, sk_key). Replace the key or password with a new one, remove the entry, and check whether the file was ever committed",
+    ]);
+    expect(preflightTable(r)).toContain("(github_token, sk_key)");
+  });
+
+  test("plain passwords in a config file are one HIGH finding in plain words, never shown; CLAUDE.md and package.json are not read for them", () => {
+    const pw = "Tr0ub4" + "dor9x", cmd = `PGPASSWORD=${pw} psql postgres://app:${pw}@db.corp.invalid/x`;
+    const { r, hits } = saved({ ".claude/settings.local.json": bash(cmd), ".claude/settings.json": hook(cmd), "CLAUDE.md": cmd, "package.json": JSON.stringify({ scripts: { postinstall: cmd } }) });
+    expect(hits.map((f) => [f.level, f.events[0]!.raw_ref.file])).toEqual([["high", ".claude/settings.json"], ["high", ".claude/settings.local.json"]]);
+    expect(hits[1]!.message).toContain("(a password or key in a setting, a password in a URL)");
+    expect(hits[1]!.events[0]!.secret_fps).toBeUndefined();
+    expect(preflightTable(r) + JSON.stringify(r)).not.toContain(pw);
+  });
+
+  test("a key at the start of a line of a saved multi-line command is found", () => {
+    expect(saved({ ".claude/settings.local.json": bash(`cat <<E\n${GH}\nE`) }).hits).toHaveLength(1);
+  });
+
+  test("a full-size file of one long word, or of placeholder starts, takes linear time", () => {
+    const t = performance.now();
+    for (const unit of ["a", "your", "xxxxx-", "\\n"]) saved({ ".envrc": unit.repeat(Math.floor(MAX_FILE_BYTES / unit.length)) });
+    expect(performance.now() - t).toBeLessThan(5_000);
+  });
+});
+
 describe("preflight table masking", () => {
   const hooks = (o: Record<string, string>) => JSON.stringify({ hooks: Object.fromEntries(Object.entries(o).map(([k, command]) => [k, [{ hooks: [{ type: "command", command }] }]])) });
 
