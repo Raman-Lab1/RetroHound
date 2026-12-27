@@ -58,7 +58,7 @@ installer and path checks. Set up from the vendors' documentation, tested on tem
 - Amendment 2026-12-23, command length. An agent drops a hook that passes its 5 s timeout and runs the call, so padding a
   command until the rules were too slow got it past the guard. A `command_line` over 64 KB is now a hit of a built-in rule,
   `retrohound_hook_oversize`: denied, asked about or logged by mode, and not silenced by an ignore entry. File bodies
-  (Write, a heredoc into a file) are not counted; 1 MB of them is checked in about 0.2 s.
+  (Write, a heredoc into a file that the same command does not run) are not counted; 1 MB of them is checked in about 0.2 s.
   `tests/hooks/slow-commands.test.ts` times the shipped rules on padded commands just under the limit (about 1 s at worst).
 - Amendment 2026-12-02: the user sees every hit. The reason reads `RetroHound warning: <title>. Rule <name> (<ATT&CK
   id>), level <level>. Explain: retrohound rules show <name>`. For Claude Code the same text is also sent as

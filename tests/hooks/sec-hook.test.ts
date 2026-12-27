@@ -109,6 +109,16 @@ describe("command length limit", () => {
     expect(go(bash(`cat > a.ts <<'EOF'\n${body}EOF`)).rule).toBeUndefined();
     expect(go(pay("Write", { file_path: "/home/x/acme/a.ts", content: body })).rule).toBeUndefined();
   });
+  test("a script written by heredoc is judged like its commands when the same call runs it, and only then", () => {
+    const shipped = loadRuleDir(DEFAULT_RULES_DIR).rules;
+    const go = (stdin: string) => runHook(stdin, "block", shipped, logPath);
+    const write = "cat > x.sh <<'EOF'\ngit push --force origin main\nEOF\n";
+    for (const run of ["bash x.sh", "source x.sh", "chmod +x x.sh && ./x.sh"]) expect(go(bash(write + run)).rule).toBe("exec_git_force_push");
+    expect(go(bash(`${write}chmod +x x.sh`)).rule).toBeUndefined();
+    const long = `cat > x.sh <<'EOF'\n${"echo building\n".repeat(6_000)}EOF\n`;
+    expect(go(bash(`${long}bash x.sh`)).rule).toBe("retrohound_hook_oversize");
+    expect(go(bash(`${long}chmod +x x.sh`)).rule).toBeUndefined();
+  });
 });
 
 describe("tamper guard", () => {

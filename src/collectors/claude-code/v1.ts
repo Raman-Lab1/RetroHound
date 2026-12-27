@@ -2,6 +2,7 @@
 // Events carry raw values because rules need them (0006); masking for storage happens later, outside this file.
 import { createHash, type Hash } from "node:crypto";
 import { closeSync, openSync, readFileSync, readSync, statSync } from "node:fs";
+import { filesWritten, scriptsRun } from "../../engine/derived.ts";
 import { secretFingerprints, secretKinds } from "../../normalize/mask.ts";
 import { collapse, normalizeSlashes } from "../../normalize/paths.ts";
 import type { ParsedFile, RawEvent } from "../../normalize/types.ts";
@@ -77,10 +78,14 @@ function isData(before: string, after: string): boolean {
       pieces(s).every((cmd) => (cmd = cmd.replace(/^[\s)"]+/, "")) === "" || DATA_READER.test(cmd) || SAFE_BEFORE.test(cmd)));
 }
 
-/** Heredoc bodies that are stored as data move to content; a body anything may execute stays in the command line. */
+/**
+ * Heredoc bodies that are stored as data move to content; a body anything may execute stays in the command line. A script
+ * written and then run in the same call is both: the rules on commands and the rules on content each see it.
+ */
 function splitHeredocs(cmd: string): [string, string | undefined] {
   if (cmd.split("<<").length > MAX_HEREDOCS) return [cmd, undefined];
   const bodies: string[] = [];
+  const stored: { at: number; whole: string; header: string }[] = []; // at: where the header starts in `line`
   let line = ""; // the command so far, without stored bodies: what the shell runs before this heredoc
   let last = 0;
   for (const m of cmd.matchAll(HEREDOC)) {
@@ -94,11 +99,20 @@ function splitHeredocs(cmd: string): [string, string | undefined] {
       (end === tag || (whole.startsWith("<<-") && end.trimStart() === tag && !end.includes(" "))) && (next === undefined || next === "\n" || next === "\r");
     if (certain && (quote || !SUBSTITUTION.test(body)) && isData(line, rest)) {
       if (body) bodies.push(body);
-      line += `<<${tag}${rest}`;
+      const header = `<<${tag}${rest}`;
+      stored.push({ at: line.length, whole, header });
+      line += header;
     } else line += whole;
     if (!certain) break;
   }
   line += cmd.slice(last);
+  if (bodies.length) {
+    const runs = scriptsRun(line); // only cd, git and the like may come before a stored body, so what runs the file comes after
+    for (const { at, whole, header } of stored.reverse()) { // from the end, so the earlier places stay right
+      const command = line.slice(line.lastIndexOf("\n", at) + 1, at) + header;
+      if (filesWritten(command).some(runs)) line = line.slice(0, at) + whole + line.slice(at + header.length);
+    }
+  }
   return [line, bodies.length ? bodies.join("\n") : undefined];
 }
 
