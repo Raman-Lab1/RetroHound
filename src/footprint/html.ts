@@ -135,7 +135,7 @@ export function renderFootprint(d: Footprint): string {
   const body = [
     `<header><h1>RetroHound footprint</h1><p>What AI coding agents did on this computer, read from their own transcripts.</p><p class="mu">generated ${h(d.generated_at)} · retrohound ${h(d.tool_version)}</p></header>`,
     section("Overview", `<div class="g">${tiles.join("")}</div>`),
-    section("Findings", `<p class="mu">One row per agent action, with every rule that fired on it. The command, URL or file is cut at 200 characters. ${RESULT_NOTE}</p>`
+    section("Findings", `<p class="mu">One row per agent action, with every rule that fired on it. The command, URL or file is cut at 200 characters. Findings that an ignore file leaves out of <code>scan</code> are listed and counted here too. ${RESULT_NOTE}</p>`
       + table(["level", "message", "command, URL or file", "rules", "findings", "first step", "action time", "result (steps and outcomes)", "session", "agent", "project"], d.finding_groups.map(findingRow))),
     section("What must I rotate?", `<p class="mu">Secrets seen in transcripts, to be replaced with new ones. Shown as fingerprints, never values. A domain listed here was contacted in the same session; that is no proof a secret was sent there.</p>`
       + table(["fingerprint", "kinds", "sessions", "sub-agents", "projects", "domains contacted in the same sessions", "first seen", "last seen"],
