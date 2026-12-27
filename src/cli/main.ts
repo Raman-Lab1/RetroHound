@@ -99,7 +99,7 @@ async function scanCommand(f: ScanFlags, io: IO): Promise<number> {
     }
     const filter = [f.since && `--since ${f.since}`, f.project && `--project ${f.project}`].filter(Boolean).join(" ");
     const db = f.index && f.db && resolve(f.db) !== resolve(defaultDbPath()) ? f.db : undefined; // `show` needs the same index
-    io.out(toTable(report, { color: useColor(io), agent, db, level, onlyNew: f.new, filter, notes: summary, reportUrl, noIndex: !f.index, rulesChecked,
+    io.out(toTable(report, { color: useColor(io), agent, db, rules: f.rules, extraRules: f.extraRules, ignore: f.ignore, level, onlyNew: f.new, filter, notes: summary, reportUrl, noIndex: !f.index, rulesChecked,
       width: io.isTTY ? process.stdout.columns : undefined }));
   }
   const shown = format === "attack-layer" ? { ...report, findings: inLayer(report) } : report;
