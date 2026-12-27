@@ -1,7 +1,7 @@
 // A scan must not look clean because something went wrong: a transcript that cannot be read again, two scans at once, a
 // format that leaves findings out, an index another process holds. Hand-written transcripts, defanged data only.
 import { afterAll, beforeEach, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { writeAll } from "../src/cli/io.ts";
@@ -306,4 +306,19 @@ withModes("a transcript folder that cannot be opened counts as unread, for every
     }
     expect((await scan({ agent })).scan.files.failed).toBe(0);
   }
+});
+
+withModes("an index that cannot be written: the error says so and what to do, and names no other cause", async () => {
+  put(file, [cmd("a", "hitcmd one", 1)]);
+  await scan();
+  const ro = join(dir, "ro");
+  mkdirSync(ro);
+  copyFileSync(opts.dbPath!, join(ro, "index.db"));
+  await closed(ro, 0o500, async () => {
+    for (const db of ["index.db", "new.db", "sub/new.db"]) {
+      let err = "";
+      const code = await main(["scan", "--root", join(dir, "claude_code"), "--rules", opts.rulesDir!, "--db", join(ro, db)], { out: () => {}, err: (s) => (err += s), isTTY: false, env: {} });
+      expect([code, err]).toEqual([3, expect.stringMatching(/^retrohound: cannot write the index .*read-only\. Pass a file you can write to with --db .*--no-index\)\n$/)]);
+    }
+  });
 });

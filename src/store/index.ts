@@ -170,11 +170,11 @@ function useWal(db: Db): void {
 
 export type Store = ReturnType<typeof openStore>;
 
-/** Opens the index, creating and migrating it as needed. Always `close()`, or Windows keeps the file locked. */
-export function openStore(path: string = defaultDbPath()) {
-  createPrivate(path);
-  const db = open(path, { wait: true });
+function openWritable(path: string): Db {
+  let db: Db | undefined;
   try {
+    createPrivate(path);
+    db = open(path, { wait: true });
     const problem = schemaProblem(db); // before the chmod and the WAL switch below change the file
     if (problem) throw new Error(`${problem}; left unchanged`);
     restrict(path);
@@ -183,10 +183,17 @@ export function openStore(path: string = defaultDbPath()) {
     useWal(db);
     db.exec("PRAGMA synchronous = NORMAL");
     migrate(db);
+    return db;
   } catch (err) {
-    db.close();
-    throw err;
+    db?.close();
+    if (!/EACCES|EPERM|EROFS|readonly database|unable to open/.test(String(err))) throw err;
+    throw new Error(`cannot write the index ${path}: it or its folder is read-only. Pass a file you can write to with --db (scan also runs without an index: --no-index)`);
   }
+}
+
+/** Opens the index, creating and migrating it as needed. Always `close()`, or Windows keeps the file locked. */
+export function openStore(path: string = defaultDbPath()) {
+  const db = openWritable(path);
 
   // Every write to files_indexed, events and findings returns its rows to `chain` (ADR 0015).
   const chain = chainWriter(db);
