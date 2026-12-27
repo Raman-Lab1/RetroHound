@@ -100,6 +100,8 @@ describe("renderFootprint", () => {
     expect(html).not.toContain("more sessions not shown; use"); // footer: omitted.sessions is 0
   });
 
+  test("says that an ignore file does not apply here", () => expect(html).toContain("ignore file leaves out of <code>scan</code> are listed and counted here too"));
+
   test("the message and the command stand next to the level, so a narrow window shows them", () => {
     expect(html).toContain("<tr><th>level</th><th>message</th><th>command, URL or file</th><th>rules</th>");
     expect(html).toMatch(/<span class="b critical">critical<\/span><\/td><td><div class="m">ran: /);

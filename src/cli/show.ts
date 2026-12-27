@@ -2,7 +2,7 @@
 // Works on archived sessions identically: it reads only the index (ADR 0008).
 import pc from "picocolors";
 import { fpKinds, mask } from "../normalize/mask.ts";
-import { arg, LABEL, paint, plural, resultWords, term } from "../outputs/table.ts";
+import { arg, LABEL, paint, plural, resultWords, ruleFlags, term } from "../outputs/table.ts";
 import { outcomesOf, resultOf, stepIds } from "../outputs/group.ts";
 import { LEVELS, type AgentEvent, type Finding, type Level } from "../normalize/types.ts";
 import { DEFAULT_RULES_DIR } from "../scan.ts";
@@ -51,11 +51,11 @@ function eventBlock(e: AgentEvent, marks: Finding[], names: Names, c: Colors, ti
 }
 
 /** Under the timeline: the next command to copy. `top`: the rule of the highest finding shown. */
-function hint(id: string, db: string, top: string | undefined, onlyFindings: boolean): string[] {
+function hint(id: string, db: string, rules: string, top: string | undefined, onlyFindings: boolean): string[] {
   if (!top) return [];
   return ["", onlyFindings
-    ? `  What a finding means, and harmless causes: ${self()} rules show ${arg(term(top))}`
-    : `  Only the flagged steps, in full: ${self()} show ${arg(term(id.slice(0, 8)))}${dbFlag(db)} --findings`];
+    ? `  What a finding means, and harmless causes: ${self()} rules show ${arg(term(top))}${rules}`
+    : `  Only the flagged steps, in full: ${self()} show ${arg(term(id.slice(0, 8)))}${dbFlag(db)}${rules} --findings`];
 }
 
 /** `--findings [context]`: undefined when absent, 0 when given bare, else a non-negative integer. */
@@ -112,7 +112,7 @@ function showSession(prefix: string, dbPath: string, rulesDir: string, io: IO, e
       lines = kept.length ? kept : [all.length && level ? `  No findings at ${level} or above. ${plural(all.length, "finding")} below that: leave --level out to see them.` : "  No findings in this session."];
     }
     const top = findings.reduce<Finding | undefined>((a, f) => (a && LEVELS.indexOf(a.level) >= LEVELS.indexOf(f.level) ? a : f), undefined);
-    lines.push(...hint(s.session_id, dbPath, top && (names.get(top.rule_id)?.name ?? top.rule_id), context !== undefined));
+    lines.push(...hint(s.session_id, dbPath, ruleFlags(rulesDir, extras), top && (names.get(top.rule_id)?.name ?? top.rule_id), context !== undefined));
     // Masked line by line: term() leaves no newline inside a value, and a command that ends in `--password` or
     // `TOKEN=` must not take the next line's first word (the `rotate:` label, a timestamp) for its secret.
     io.out((head + lines.join("\n") + "\n").split("\n").map(mask).join("\n"));

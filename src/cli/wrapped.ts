@@ -17,7 +17,7 @@ import { dbFlag, requireIndex } from "./db.ts";
 import { parseSince, UsageError, type IO, type Registrar } from "./io.ts";
 import { EXTRA_HELP, loadRuleDir, loadSources, repeat, ruleSetHash, ruleSources } from "./rules.ts";
 
-type Flags = { since: string; anonymize?: boolean; showDetails?: boolean; out: string; db: string; rules: string; extraRules?: string[]; ignore?: string };
+type Flags = { since?: string; anonymize?: boolean; showDetails?: boolean; out: string; db: string; rules: string; extraRules?: string[]; ignore?: string };
 
 const rank = (l: Level) => LEVELS.indexOf(l);
 const top = (m: Map<string, number>, n: number) => [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, n);
@@ -34,7 +34,7 @@ const QUOTED_HOME = new RegExp(String.raw`(["'])` + HOME + String.raw`([\\/](?:(
 const ANY_HOME = new RegExp(`${QUOTED_HOME.source}|${UNDER_HOME.source}`, "gi");
 // a field that is only a path: everything after the home is path, spaces included
 const PATH_HOME = new RegExp(HOME + String.raw`([\\/].*)`, "is");
-export type Anonymizer = ((s: string) => string) & { host: (h: string) => string; path: (s: string) => string };
+export type Anonymizer = ((s: string) => string) & { path: (s: string) => string };
 
 const LOCAL = /^(localhost|127\.\d+\.\d+\.\d+|\[?::1\]?|0\.0\.0\.0)$/i;
 const FORGE = /(github|gitlab|bitbucket|codeberg|sr\.ht)/i;
@@ -88,7 +88,7 @@ export function anonymizer(events: Pick<AgentEvent, "raw_ref">[], projects: stri
       `${cmd}${opts.replace(OPT_RE, (_o, f: string, sp: string, v: string) => `${f}${sp}${optVal(f, v)}`)} ${user === undefined ? "" : `${hash(user)}@`}${host(h)}`);
   const names = (s: string) => (re ? s.replace(re, hash) : s);
   const path = (s: string) => hosts(names(s).replace(PATH_HOME, (_m, head: string, rest: string) => under(head, rest)));
-  return Object.assign((s: string) => hosts(dirs(names(s))), { host, path });
+  return Object.assign((s: string) => hosts(dirs(names(s))), { path });
 }
 
 function riskiest(findings: Finding[]): { session: string; findings: number; level: Level } | undefined {
@@ -99,7 +99,7 @@ function riskiest(findings: Finding[]): { session: string; findings: number; lev
   return best && { session: best[0], findings: best[1].length, level: LEVELS[Math.max(...best[1].map((f) => rank(f.level)))]! };
 }
 
-/** Undefined when the window holds no session. `details`: also the parts that name projects, hosts and commands. */
+/** `since`: only sessions active since then, "" for all. Undefined when that leaves none. `details`: also the parts that name projects, hosts and commands. */
 export function collect(f: Pick<Flags, "db" | "rules" | "extraRules" | "ignore">, since: string, details: boolean): WrappedData | undefined {
   const sources = ruleSources(f.rules, f.extraRules);
   const { rules } = loadSources(sources);
@@ -157,8 +157,8 @@ function wrapped(f: Flags, io: IO): number {
   requireIndex(f.db); // openStore would create it
   const svg = name.endsWith(".svg");
   const details = Boolean(f.showDetails) && !f.anonymize && !svg; // both given: hiding wins
-  const data = collect(f, parseSince(f.since), details);
-  if (!data) throw new UsageError(`no sessions in the index for --since ${f.since}, so no card was written. Look further back with --since, or scan first:\n  ${self()} scan${dbFlag(f.db)}`);
+  const data = collect(f, f.since ? parseSince(f.since) : "", details);
+  if (!data) throw new UsageError(`no sessions in the index${f.since ? ` for --since ${f.since}` : ""}, so no card was written. ${f.since ? "Leave --since out for all of them, or scan" : "Scan"} first:\n  ${self()} scan${dbFlag(f.db)}`);
   if (!existsSync(dirname(resolve(f.out)))) throw new UsageError(`--out: the folder ${dirname(resolve(f.out))} does not exist. Create it first`);
   // a cloned repo can hold a `wrapped.html` that links to a file of yours; /dev/stdout is a link too, but not one of those
   if (!f.out.startsWith("/dev/") && lstatSync(f.out, { throwIfNoEntry: false })?.isSymbolicLink()) throw new UsageError(`--out: ${f.out} is a link to another file. Remove it or choose another name`);
@@ -173,7 +173,7 @@ function wrapped(f: Flags, io: IO): number {
 
 export const registerWrapped: Registrar = (program, run, io) => {
   program.command("wrapped").description("Write a summary card you can share, and print it as text; names and commands are left out")
-    .option("--since <when>", "window: 30d, 12h or a date", "365d")
+    .option("--since <when>", "only sessions active since: 30d, 12h or a date (default: every session in the index)")
     .option("--show-details", "include project paths, user and host names and a full command (read the page before you share it)")
     .option("--anonymize", "hide them; this is the default now, kept so that older commands work")
     .option("--out <file>", "output file (.html, or .svg for a 1200x630 share card)", "wrapped.html")

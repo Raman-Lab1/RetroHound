@@ -73,6 +73,10 @@ describe("wrapped command", () => {
     expect(html).toContain("<h1>I checked 1 AI coding agent session: 1 high-risk finding.</h1>");
     expect(html).not.toContain("Hit command");
   });
+  test("without --since every session counts, however old", async () => {
+    const c = await setup(HIT.map((l) => ({ ...l, timestamp: "2019-03-01T10:00:00.000Z" })));
+    expect((await card(c)).slice(0, 2)).toEqual(["I checked 1 AI coding agent session: 1 high-risk finding.", "2019-03-01"]);
+  });
   test("a shipped rule appears by its title", async () => {
     const c = await setup([row(1, "git push --force origin main"), ok(1)]);
     await c.scan();
@@ -106,7 +110,7 @@ describe("wrapped command", () => {
   test("zero sessions: a usage error (exit 2) and no card", async () => {
     const { dir, db, rules } = await setup();
     const file = join(dir, "e.html");
-    await expect(wrapped(["--db", db, "--rules", rules, "--out", file, "--since", "2030-01-01"])).rejects.toThrow(/no sessions in the index for --since 2030-01-01/);
+    await expect(wrapped(["--db", db, "--rules", rules, "--out", file, "--since", "2030-01-01"])).rejects.toThrow(/no sessions in the index for --since 2030-01-01.*Leave --since out/);
     expect(existsSync(file)).toBe(false);
   });
   // project, user name, host and command of the only finding

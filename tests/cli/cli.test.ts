@@ -253,6 +253,21 @@ describe("scan", () => {
     expect(out).toContain("1 session in history.jsonl has no transcript");
     expect(out).not.toContain("prompt text");
   });
+
+  test("a session whose transcript is on disk is not called deleted: an index without it, a file that cannot be read", async () => {
+    await run("scan", ...common());
+    put(join(dir, "claude", "projects", "-home-x-acme", "fresh222.jsonl"), [line("fresh222", 2)]);
+    writeFileSync(join(dir, "claude", "history.jsonl"), '{"sessionId":"fresh222"}\n{"sessionId":"gone1"}\n');
+    out = "";
+    await run("scan", ...common(), "--no-index"); // compared with the older index
+    expect(out).toContain("1 session in history.jsonl has no transcript");
+    const claude = COLLECTORS.claude_code!;
+    COLLECTORS.claude_code = { ...claude, parseFile: (p, ...rest) => (p.includes("fresh222") ? Promise.reject(new Error("EACCES")) : claude.parseFile(p, ...rest)) };
+    out = "";
+    await run("scan", ...common());
+    expect(out).toContain("could not be read");
+    expect(out).toContain("1 session in history.jsonl has no transcript");
+  });
 });
 
 describe("rules", () => {

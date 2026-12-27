@@ -5,6 +5,7 @@ import { scopesFor, settingsPath, status, type Finding as PathFinding } from "..
 import { mask } from "../normalize/mask.ts";
 import { LEVELS, type Level } from "../normalize/types.ts";
 import { maskDeep, toJson } from "../outputs/json.ts";
+import { ruleFlags } from "../outputs/table.ts";
 import { failsOn, preflightTable, runPreflight } from "../preflight.ts";
 import { DEFAULT_RULES_DIR } from "../scan.ts";
 import { EXTRA_HELP, repeat } from "./rules.ts";
@@ -33,7 +34,7 @@ function preflightCommand(dir: string, f: Flags, io: IO): number {
   if (result.rejected.length) io.err(`${result.rejected.length} rules rejected, see \`retrohound rules list\`\n`);
   const unsafe_hooks = unsafeHooks(dir, io.env);
   if (format === "json") io.out(JSON.stringify(maskDeep({ ...JSON.parse(toJson(result.report)), preflight: { skipped: result.skipped, unsafe_hooks } }), null, 2) + "\n");
-  else io.out(preflightTable(result));
+  else io.out(preflightTable(result, ruleFlags(f.rules, f.extraRules)));
   for (const h of unsafe_hooks) io.err(mask(`WARNING: the RetroHound hook in ${h.path} runs files others may be able to modify:\n${h.unsafe.map((x) => `  ${x.path}: ${x.reason}`).join("\n")}\n  Fix the permissions, or run \`hook uninstall\`.\n`));
   return failsOn(result.report, failOn, unsafe_hooks.length) ? 1 : 0;
 }

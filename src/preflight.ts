@@ -77,8 +77,8 @@ export function runPreflight(dir: string, opts: { rulesDir?: string; extraRules?
 
 const rank = (l: Level) => LEVELS.indexOf(l);
 
-/** Minimal table: toTable is worded for transcripts ("Indexed N sessions"). Level order, highest first. */
-export function preflightTable({ report, skipped }: PreflightResult): string {
+/** `flags`: the rule folders given, for the hint. Minimal table: toTable is worded for transcripts ("Indexed N sessions"). Level order, highest first. */
+export function preflightTable({ report, skipped }: PreflightResult, flags = ""): string {
   const { scan } = report;
   const sorted = report.findings.slice().sort((a, b) => rank(b.level) - rank(a.level));
   const lines = [`  Preflight ${term(scan.root)}: ${plural(scan.files.indexed, "agent file")}, ${plural(scan.events, "event")}`, ""];
@@ -92,7 +92,7 @@ export function preflightTable({ report, skipped }: PreflightResult): string {
   const top = sorted[0];
   lines.push("  " + "─".repeat(45), ...(top ? [
     `  ${plural(sorted.length, "finding")}: read the files named above before you open this repo with an agent`,
-    `  What the first one means: ${self()} rules show ${arg(term(names.get(top.rule_id) ?? top.rule_id))}`,
+    `  What the first one means: ${self()} rules show ${arg(term(names.get(top.rule_id) ?? top.rule_id))}${flags}`,
   ] : [scan.files.indexed ? "  no findings" : "  Nothing was checked: no agent files were read in this folder. Is it the root of the repo?"]));
   // Masked line by line, as in show.ts: a value that ends in `--password` or `TOKEN=` must not take the next line's first word for its secret.
   return lines.map(mask).join("\n") + "\n";

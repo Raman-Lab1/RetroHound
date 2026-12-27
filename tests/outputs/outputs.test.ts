@@ -213,8 +213,6 @@ describe("toTable", () => {
     expect(out("critical")).toContain("Can be harmless");
     expect(out("medium")).not.toContain("harmless");
     expect(toTable(report(), { color: false })).not.toContain("harmless"); // the rule lists none
-    rule.falsepositives = ["Some helpers (by path) are filtered by name; others too"];
-    expect(out("high")).not.toContain("harmless"); // what never fires is no explanation
   });
   test("term: characters that reorder or hide text are spelled out; other languages and emoji stay as they are", () => {
     for (const c of [0x061c, 0x200b, 0x200c, 0x200d, 0x200e, 0x200f, 0x2028, 0x2029, 0x202a, 0x202e, 0x2060, 0x2066, 0x2069, 0xfeff])

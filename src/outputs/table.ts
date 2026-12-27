@@ -4,7 +4,7 @@ import { LEVELS, type AgentEvent, type Finding, type Level } from "../normalize/
 import { fpKinds, mask } from "../normalize/mask.ts";
 import { ACTION_READ, actionOf, groupFindings, outcomesOf, resultOf, stepIds, type Result } from "./group.ts";
 import type { ScanReport } from "./report.ts";
-import { self } from "../version.ts";
+import { DEFAULT_RULES_DIR, self } from "../version.ts";
 
 type Colors = ReturnType<typeof pc.createColors>;
 const spell = (c: string) => {
@@ -110,12 +110,11 @@ function actionLine(f: Finding, of: number, width: number): string[] {
   return [label + cut(steps[0]!, both - last.length) + arrow + last];
 }
 
-/** The first harmless cause of a serious rule, without its asides, as an example only: it may not fit this action. One that
- * names what the rule already filters out explains nothing here. */
+/** The first harmless cause of a serious rule, without its asides, as an example only: it may not fit this action. */
 function harmlessLine(cause: string | undefined, width: number): string[] {
   const s = term((cause ?? "").replace(/\s*\([^)]*\)/g, "").split(/[;.] /)[0]!.replace(/\s+/g, " ").trim().replace(/\.$/, ""));
   const label = `${INDENT}Can be harmless, e.g.: `;
-  return s && !/\bfiltered\b/.test(s) ? [label + cut(s, Math.max(20, width - label.length))] : [];
+  return s ? [label + cut(s, Math.max(20, width - label.length))] : [];
 }
 
 /** One block per rule: what it is, what happened, the action, where, and the rule name `rules show` takes. */
@@ -158,6 +157,11 @@ export const AGENT_LABEL: Record<string, string> = { claude_code: "Claude Code",
 export const arg = (p: string) =>
   /^[\w./~:-]+$/.test(p) ? p : /^(?!.*\\$)[\p{L}\p{N}_./~:\\ ()&,@+=#-]+$/u.test(p) ? `"${p}"` : `'${p.replace(/'/g, `'\\''`)}'`;
 
+const flag = (name: string, path?: string) => (path ? ` --${name} ${arg(term(path))}` : "");
+/** The rule folders a command was given, for a hint to pass on: without them the next command does not know the same rules. */
+export const ruleFlags = (rules?: string, extras: string[] = []) =>
+  flag("rules", rules === DEFAULT_RULES_DIR ? undefined : rules) + extras.map((d) => flag("extra-rules", d)).join("");
+
 /** Counts by level, what happened to the serious ones, and what is new. Says so when an option left
  * findings out, so an empty result does not read as clean. */
 function verdictLines({ scan, findings }: ScanReport, c: Colors, { level, onlyNew, filter, rulesChecked }: TableOptions): string[] {
@@ -185,28 +189,31 @@ function verdictLines({ scan, findings }: ScanReport, c: Colors, { level, onlyNe
 /** The finding to open first (highest level, then new ones) as commands to copy, and the report page. */
 function nextLines(report: ScanReport, opts: TableOptions): string[] {
   const top = entriesOf(report)[0]?.top;
-  const db = opts.db ? ` --db ${arg(term(opts.db))}` : "";
+  const db = flag("db", opts.db);
+  const rules = ruleFlags(opts.rules, opts.extraRules);
+  const ignore = flag("ignore", opts.ignore);
   // the hook command is for Claude Code: no use to someone who has no sessions of it
   const claude = report.scan.agents ? report.scan.agents.claude_code?.sessions : (opts.agent ?? "claude_code") === "claude_code";
   const level = !top || rank(top.level) < rank("medium") ? "" : ` --level ${isSerious(top) ? "high" : "medium"}`;
   const steps = [
     ...(top ? [
-      opts.noIndex ? `    See what the agent did:     scan without --no-index, then ${self()} show ${short(top.session_id)} --findings${level}`
-        : `    See what the agent did:     ${self()} show ${short(top.session_id)}${db} --findings${level}`,
-      `    What the finding means:     ${self()} rules show ${arg(term(report.rules.find((r) => r.id === top.rule_id)?.name ?? top.rule_id))}`,
+      opts.noIndex ? `    See what the agent did:     scan without --no-index, then ${self()} show ${short(top.session_id)}${rules} --findings${level}`
+        : `    See what the agent did:     ${self()} show ${short(top.session_id)}${db}${rules} --findings${level}`,
+      `    What the finding means:     ${self()} rules show ${arg(term(report.rules.find((r) => r.id === top.rule_id)?.name ?? top.rule_id))}${rules}`,
     ] : []),
     ...(opts.reportUrl ? [`    Full report, ${opts.filter ? "all sessions" : "in a browser"}:  ${opts.reportUrl}`] : []),
-    ...(!top ? [`    Check a repo you cloned:    ${self()} preflight <folder>`]
-      : opts.noIndex ? [] : [`    A summary card to share:    ${self()} wrapped${db}`]),
-    ...(claude ? [`    Ask me before risky steps:  ${self()} hook install --mode confirm --dry-run`] : []),
+    ...(!top ? [`    Check a repo you cloned:    ${self()} preflight <folder>${rules}${ignore}`]
+      : opts.noIndex ? [] : [`    A summary card to share:    ${self()} wrapped${db}${rules}${ignore}`]),
+    ...(claude ? [`    Preview the ask-first hook: ${self()} hook install --mode confirm --dry-run${ruleFlags(undefined, opts.extraRules)}`] : []),
   ];
   return ["", "  Next:", ...steps];
 }
 
 /** `agent`: the --agent value; `db`: the --db path when it is not the default, so the hint's command finds the same index;
+ * `rules`, `extraRules`, `ignore`: as given to the scan, for the hints;
  * `level`: the --level value; `onlyNew`: --new was given; `filter`: the options that chose sessions; `notes`: lines printed above the result;
  * `noIndex`: nothing was stored, so `show` has nothing to read; `width`: the terminal's; `rulesChecked`: how many rules can report. */
-type TableOptions = { color: boolean; agent?: string; db?: string; level?: Level; onlyNew?: boolean; filter?: string; notes?: string[]; reportUrl?: string; noIndex?: boolean; width?: number; rulesChecked?: number };
+type TableOptions = { color: boolean; agent?: string; db?: string; rules?: string; extraRules?: string[]; ignore?: string; level?: Level; onlyNew?: boolean; filter?: string; notes?: string[]; reportUrl?: string; noIndex?: boolean; width?: number; rulesChecked?: number };
 
 /** A scan that could not read some files must not look clean. Undefined when all were read. */
 export function unreadWarning(scan: ScanReport["scan"]): string | undefined {

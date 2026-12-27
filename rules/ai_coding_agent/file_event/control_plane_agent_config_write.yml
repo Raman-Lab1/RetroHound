@@ -78,7 +78,7 @@ detection:
     tool_input|re|i: '(?:retrohound|hook run|--mode|\\{0,2}"(?:hook|run|block|confirm|log|command)\\{0,2}")'
   condition: selection_file and not (selection_risky or selection_hooks_file or selection_hook_entry)
 falsepositives:
-  - Users and tools such as ruflo legitimately edit these files (a model swap, a version pin)
+  - Users and tools that manage agent settings legitimately edit these files (a model swap, a version pin)
   - A bare `claude mcp add` run by the agent is not seen here, only direct file writes
 level: medium
 x-retrohound:
