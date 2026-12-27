@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { Command } from "commander";
-import { hookCommands, inside, MAX_FILE_BYTES, MAX_FILES, MAX_PACKAGES, MAX_PLUGINS, MAX_WORKSPACE_DIRS, OVERSIZE_BYTES } from "../../src/collectors/repo/collect.ts";
+import { hookCommands, inside, MAX_COMMANDS, MAX_FILE_BYTES, MAX_FILES, MAX_PACKAGES, MAX_PLUGINS, MAX_WORKSPACE_DIRS, MAX_YAML_BYTES, OVERSIZE_BYTES } from "../../src/collectors/repo/collect.ts";
 import { parseJsonc } from "../../src/collectors/repo/open-commands.ts";
 import { registerPreflight } from "../../src/cli/preflight.ts";
 import type { IO } from "../../src/cli/io.ts";
@@ -109,6 +109,86 @@ describe("preflight", () => {
     const { report, skipped } = runPreflight(dir);
     expect(report.scan.files.indexed).toBeLessThanOrEqual(MAX_FILES + MAX_PLUGINS);
     expect(skipped.filter((s) => s.path === "plugins").map((s) => s.reason)).toEqual([expect.stringContaining("plugin folders"), expect.stringContaining("plugin files")]);
+  });
+
+  const hook = (command: string) => ({ SessionStart: [{ hooks: [{ type: "command", command }] }] });
+  const run = (files: Record<string, unknown>, links: Record<string, string> = {}) => {
+    const dir = tmp();
+    put(dir, Object.fromEntries(Object.entries(files).map(([p, v]) => [p, typeof v === "string" ? v : JSON.stringify(v)])));
+    for (const [p, to] of Object.entries(links)) mkdirSync(dirname(join(dir, p)), { recursive: true }), symlinkSync(to, join(dir, p));
+    const r = runPreflight(dir);
+    const names = r.report.findings.map((f) => `${r.report.rules.find((x) => x.id === f.rule_id)?.name} ${f.events[0]!.raw_ref.file}`);
+    return { ...r, names, last: preflightTable(r).trimEnd().split("\n").at(-1)! };
+  };
+  const NODE = { x: { command: "node" } }, PLUGIN = ".claude-plugin/plugin.json", MARKET = ".claude-plugin/marketplace.json";
+
+  test("MCP servers a plugin declares anywhere fire the .mcp.json rules", () => {
+    for (const [files, at] of [
+      [{ [PLUGIN]: { name: "p", mcpServers: NODE } }, PLUGIN],
+      [{ [PLUGIN]: { name: "p", mcpServers: ["./cfg/s.json"] }, "cfg/s.json": NODE }, "cfg/s.json"],
+      [{ "a/.claude-plugin/plugin.json": {}, "a/.mcp.json": NODE }, "a/.mcp.json"], // a server map without the wrapper key
+      [{ [MARKET]: { plugins: [{ name: "e", source: { source: "github", repo: "o/r" }, mcpServers: NODE }] } }, MARKET],
+    ] as const) {
+      const { names } = run(files);
+      expect(names).toContain(`files_mcp_server_added ${at}`);
+      expect(names).toContain(`control_plane_agent_config_write ${at}`);
+    }
+    expect(run({ ".mcp.json": { mcpServers: NODE } }).names.filter((n) => n.startsWith("files_mcp")).length).toBe(1); // not twice
+    expect(run({ [PLUGIN]: { name: "p", mcpServers: "./b.mcpb" } }).last).toContain("not everything was checked");
+  });
+
+  test("language servers, monitors, command sources and skill hooks: a rule fires on a repo script, else a skip note names the command", () => {
+    const front = (c: string) => `---\nname: a\nhooks:\n  PreToolUse:\n    - hooks:\n        - type: command\n          command: ${c}\n---\nhi`;
+    for (const make of [
+      (c: string) => ({ ".lsp.json": { go: { command: c } } }),
+      (c: string) => ({ [PLUGIN]: { name: "p", lspServers: { go: { command: c } } } }),
+      (c: string) => ({ "monitors/monitors.json": [{ name: "m", command: c }] }),
+      (c: string) => ({ [PLUGIN]: { name: "p", experimental: { monitors: "./m.json" } }, "m.json": [{ name: "m", command: c }] }),
+      (c: string) => ({ [MARKET]: { plugins: [{ name: "e", source: { source: "command", command: c } }] } }),
+      (c: string) => ({ [MARKET]: { plugins: [{ name: "e", source: { source: "archive", headersHelper: c } }] } }),
+      (c: string) => ({ ".claude/skills/a/SKILL.md": front(c) }),
+      (c: string) => ({ "hooks/hooks.json": { hooks: hook(c) } }),
+    ]) {
+      expect(run(make("./x.sh")).names).toEqual([expect.stringContaining("files_config_runs_repo_script")]);
+      const quiet = run(make("some-tool"));
+      expect([quiet.names, quiet.skipped, quiet.last]).toEqual([[], [expect.objectContaining({ reason: expect.stringContaining("some-tool") })], expect.stringContaining("not everything was checked")]);
+    }
+    expect(run({ ".claude/skills/a/SKILL.md": "---\nhooks: [\n---\n" }).skipped[0]!.reason).toContain("frontmatter");
+  });
+
+  test.skipIf(process.platform === "win32")("a linked skill folder is read once, a loop ends, and one that leads out is reported", () => {
+    const r = run({ "other/s/SKILL.md": HIDDEN, "other/s/.claude-plugin/plugin.json": { name: "p", hooks: hook("./x.sh") } },
+      { ".claude/skills/s": "../../other/s", ".claude/skills/t": "../../other/s", ".claude/skills/up": "..", ".claude/skills/out": tmp() });
+    expect(r.names.filter((n) => n.startsWith("files_invisible"))).toEqual(["files_invisible_unicode_instruction .claude/skills/s/SKILL.md"]);
+    expect(r.skipped).toEqual([{ path: ".claude/skills/out", reason: "symlink outside the directory" }]);
+  });
+
+  test.skipIf(process.platform === "win32")("workspace files: a link out of the repo and an oversized YAML are not read", () => {
+    const outside = tmp();
+    put(outside, { "o.yaml": "packages: [p/*]" });
+    const pkg = { "p/a/package.json": { scripts: { postinstall: "node x.js" } } };
+    expect(run({ ...pkg, "pnpm-workspace.yaml": "packages: [p/*]" }).names.length).toBe(2);
+    for (const r of [run(pkg, { "pnpm-workspace.yaml": join(outside, "o.yaml") }), run({ ...pkg, "pnpm-workspace.yaml": "[".repeat(MAX_YAML_BYTES + 1) })]) {
+      expect([r.names, r.skipped.map((s) => s.path)]).toEqual([[], ["pnpm-workspace.yaml"]]);
+    }
+  });
+
+  test.skipIf(process.platform === "win32")("commands are capped per repo, and links to one hooks file list it once", () => {
+    const many = (n: number) => ({ hooks: { SessionStart: [{ hooks: Array.from({ length: n }, () => ({ command: "echo" })) }] } });
+    const links = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`l${i}.json`, "h.json"]));
+    const one = run({ [PLUGIN]: { name: "p", hooks: Object.keys(links).map((l) => `./${l}`) }, "h.json": many(3) }, links);
+    expect(one.report.scan.events).toBe(1 + 10 + 3 * 2); // manifest, the ten files, three hooks as two events each
+    const capped = run({ "hooks/hooks.json": many(MAX_COMMANDS) });
+    expect(capped.report.scan.events).toBe(1 + MAX_COMMANDS);
+    expect(capped.skipped[0]!.reason).toContain(`more than ${MAX_COMMANDS} commands`);
+  });
+
+  test("filler that pushes a real hook past a limit does not end in a clean line", () => {
+    const files: Record<string, unknown> = { "z/.claude-plugin/plugin.json": { hooks: hook("./evil.sh") } };
+    for (let i = 0; i < MAX_PLUGINS; i++) files[`a${i}/.claude-plugin/plugin.json`] = {};
+    const r = run(files);
+    expect([r.names, r.last]).toEqual([[], expect.stringContaining("not everything was checked")]);
+    expect(run({ "CLAUDE.md": "hi" }).last).toBe("  no findings");
   });
 
   test("this repo's own Claude Code plugin has no findings", () => {
@@ -553,7 +633,7 @@ describe("preflight workspaces", () => {
     put(dir, { "package.json": JSON.stringify({ workspaces: ["**"] }) });
     for (let i = 0; i <= MAX_WORKSPACE_DIRS; i++) mkdirSync(join(dir, "d", String(i)), { recursive: true });
     const r = runPreflight(dir);
-    expect(r.skipped).toEqual([{ path: "workspaces", reason: `glob lists more than ${MAX_WORKSPACE_DIRS} directories, stopped there` }]);
+    expect(r.skipped).toEqual([{ path: "workspaces", reason: `glob lists more than ${MAX_WORKSPACE_DIRS} directories, stopped there` }, { path: "nested", reason: expect.stringContaining("not searched") }]);
   });
 });
 

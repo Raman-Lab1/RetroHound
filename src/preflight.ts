@@ -66,7 +66,9 @@ export function runPreflight(dir: string, opts: { rulesDir?: string; extraRules?
   const rulesDir = opts.rulesDir ?? DEFAULT_RULES_DIR;
   const { rules, rejected } = requireRules(rulesDir, loadRuleDir(rulesDir, opts.extraRules));
   const { events, scanned, skipped } = collectRepo(dir);
-  const { kept: findings, suppressed } = applyIgnore(withoutHookTwins(evaluate(rules, events) as Match<RawEvent>[]).map(toFinding), loadIgnore(rules, { file: opts.ignore }));
+  const matches = evaluate(rules, events) as Match<RawEvent>[];
+  skipped.push(...quietCommands(events, matches));
+  const { kept: findings, suppressed } = applyIgnore(withoutHookTwins(matches).map(toFinding), loadIgnore(rules, { file: opts.ignore }));
   const fired = new Set(findings.map((f) => f.rule_id));
   const report: ScanReport = {
     schema: "retrohound.scan/0.1",
@@ -79,6 +81,17 @@ export function runPreflight(dir: string, opts: { rulesDir?: string; extraRules?
     findings,
   };
   return { report, skipped, rejected };
+}
+
+/** Files that start a command on their own while no rule reported anything in them: said, so that they do not look clean. */
+function quietCommands(events: RawEvent[], matches: Match<RawEvent>[]): Skipped[] {
+  const reported = new Set(matches.flatMap((m) => m.events.map((e) => e.raw_ref.file)));
+  const quiet = new Map<string, string[]>();
+  for (const e of events) {
+    if (!/^open:(?:hook:|lsp$|monitor$|plugin-source$|headers-helper$)/.test(e.tool_name ?? "") || reported.has(e.raw_ref.file)) continue;
+    quiet.set(e.raw_ref.file, [...(quiet.get(e.raw_ref.file) ?? []), e.command_line ?? ""]);
+  }
+  return [...quiet].map(([path, c]) => ({ path, reason: `can start ${plural(c.length, "command")} on its own that no rule covers, read it yourself: ${mask(c[0]!).slice(0, 100)}` }));
 }
 
 const rank = (l: Level) => LEVELS.indexOf(l);
@@ -99,7 +112,8 @@ export function preflightTable({ report, skipped }: PreflightResult): string {
   lines.push("  " + "─".repeat(45), ...(top ? [
     `  ${plural(sorted.length, "finding")}: read the files named above before you open this repo with an agent`,
     `  What the first one means: ${self()} rules show ${arg(term(names.get(top.rule_id) ?? top.rule_id))}`,
-  ] : [scan.files.indexed ? "  no findings" : "  Nothing was checked: no agent files were read in this folder. Is it the root of the repo?"]));
+  ] : skipped.length ? [`  No findings in what was read, but not everything was checked: see the ${plural(skipped.length, "skipped line")} above`]
+    : [scan.files.indexed ? "  no findings" : "  Nothing was checked: no agent files were read in this folder. Is it the root of the repo?"]));
   // Masked line by line, as in show.ts: a value that ends in `--password` or `TOKEN=` must not take the next line's first word for its secret.
   return lines.map(mask).join("\n") + "\n";
 }
