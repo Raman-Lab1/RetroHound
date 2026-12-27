@@ -127,6 +127,19 @@ describe("preflight", () => {
     const dir = tmp();
     put(dir, { "CLAUDE.md": "Run the tests before committing.", "package.json": '{"name":"x","scripts":{"test":"bun test"}}' });
     expect(runPreflight(dir).report.findings).toEqual([]);
+    expect(preflightTable(runPreflight(dir))).toMatch(/: 2 agent files, [^]*\n  no findings\n$/);
+  });
+
+  test("a folder without agent files does not read as a pass; findings come with a next step", () => {
+    const dir = tmp();
+    const none = preflightTable(runPreflight(dir));
+    expect(none).toContain("0 agent files, 0 events");
+    expect(none).toContain("Nothing was checked");
+    expect(none).not.toContain("no findings");
+    put(dir, { "CLAUDE.md": HIDDEN });
+    const one = preflightTable(runPreflight(dir));
+    expect(one).toContain("1 agent file, 1 event\n");
+    expect(one).toMatch(/\n  2 findings: read the files named above before .*\n  What the first one means: retrohound rules show \w+\n$/);
   });
 
   test("node_modules and .git are ignored", () => {
