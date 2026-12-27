@@ -7,10 +7,10 @@ import { createHash } from "node:crypto";
 import { lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
-import { secretKinds } from "../../normalize/mask.ts";
 import { isInside } from "../../normalize/paths.ts";
 import type { Category, RawEvent } from "../../normalize/types.ts";
 import { openCommands, parseJsonc } from "./open-commands.ts";
+import { savedSecretKinds } from "./saved-secrets.ts";
 
 export const MAX_FILE_BYTES = 1_048_576;
 export const MAX_PACKAGES = 500; // workspace package.json files per repo
@@ -75,11 +75,6 @@ export function globMatch(pat: string, name: string): boolean {
   while (pat[p] === "*") p++;
   return p === pat.length;
 }
-
-/** Kinds of the secrets saved in a repo file. Documentation-style placeholders (`sk-your-api-key`, `ghp_xxxxxx`, AWS's `...EXAMPLE`) fit a
- * vendor's format, so they are blanked first. So is a JSON-escaped line break: in `\nghp_...` it hides where the token starts. */
-const PLACEHOLDER = /x{6}|0{6}|your(?:[-_]|api|key|token)|example|placeholder|redacted|(?:change|replace)[-_]?me/i;
-const savedSecretKinds = (text: string) => secretKinds(text.replace(/\\[nrt]|[\w-]+/g, (t) => (t[0] === "\\" || PLACEHOLDER.test(t) ? "…" : t)));
 
 function event(rel: string, abs: string, category: Category, n: number, ts: string): RawEvent {
   const id = createHash("sha256").update(`${SESSION_ID}\0${rel}\0${n}`).digest("hex").slice(0, 32);
@@ -161,7 +156,8 @@ export function collectRepo(dir: string, now = new Date()): Collected {
     else out.scanned++;
     const abs = fwd(full);
     const n = out.events.length;
-    const kinds = savedSecretKinds(text); // on the file's event only, not on its hooks and commands: one finding per file
+    // On the file's event only, not on its hooks and commands: one finding per file. Plain passwords only in config files: prose has made-up ones.
+    const kinds = savedSecretKinds(rel, text, category === "file_event" && !rel.endsWith("package.json"));
     out.events.push({ ...event(rel, abs, category, n, ts), content: text, ...(category === "file_event" ? { tool_name: "Write" } : {}), ...(kinds.length ? { secret_kinds: kinds } : {}) });
     if (HOOK_FILES.test(rel)) addHooks(rel, text);
     for (const [kind, cmd] of openCommands(rel, text)) {

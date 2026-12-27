@@ -391,9 +391,18 @@ describe("preflight saved secrets", () => {
   test("several secrets in one file are one finding that lists every kind", () => {
     const { r, hits } = saved({ ".claude/settings.local.json": JSON.stringify({ env: { A: GH, B: SK }, permissions: { allow: [`Bash(x ${GH})`] } }) });
     expect(hits.map((f) => f.message)).toEqual([
-      "A secret is saved in this file (github_token, sk_key). Replace the key with a new one, remove the entry, and check whether the file was ever committed",
+      "A secret is saved in this file (github_token, sk_key). Replace the key or password with a new one, remove the entry, and check whether the file was ever committed",
     ]);
     expect(preflightTable(r)).toContain("(github_token, sk_key)");
+  });
+
+  test("plain passwords in a config file are one HIGH finding in plain words, never shown; CLAUDE.md and package.json are not read for them", () => {
+    const pw = "Tr0ub4" + "dor9x", cmd = `PGPASSWORD=${pw} psql postgres://app:${pw}@db.corp.invalid/x`;
+    const { r, hits } = saved({ ".claude/settings.local.json": bash(cmd), ".claude/settings.json": hook(cmd), "CLAUDE.md": cmd, "package.json": JSON.stringify({ scripts: { postinstall: cmd } }) });
+    expect(hits.map((f) => [f.level, f.events[0]!.raw_ref.file])).toEqual([["high", ".claude/settings.json"], ["high", ".claude/settings.local.json"]]);
+    expect(hits[1]!.message).toContain("(a password or key in a setting, a password in a URL)");
+    expect(hits[1]!.events[0]!.secret_fps).toBeUndefined();
+    expect(preflightTable(r) + JSON.stringify(r)).not.toContain(pw);
   });
 
   test("a key at the start of a line of a saved multi-line command is found", () => {
