@@ -24,6 +24,14 @@ and versions follow [Semantic Versioning](https://semver.org/).
   the command rules and the live hook did not see what it ran.
 - Characters that hide or reorder text are spelled out (`\u202E`) in the terminal and on the HTML pages, so a command cannot look
   like another one.
+- A repo could hang `preflight` or use up memory: `package.json` or `pnpm-workspace.yaml` as a link to a pipe or a device, a deeply
+  nested YAML file. It now opens only regular files inside the repo, and reads at most 64 KB of YAML and 2,000 commands.
+- `preflight` called some repos clean that start commands: MCP and language servers, monitors and source commands of a plugin, hooks in the
+  frontmatter of a skill, agent or command, and linked skill folders. They are checked now, and a command that no rule covers is named.
+- `preflight` says `not everything was checked` instead of `no findings` when it left something out.
+- The commands that `scan`, `show` and the report page suggest quote the session id and rule name. A tampered session id could add a
+  command of its own to the line you copy.
+- A long project path is cut, so that it cannot wrap into a line that looks like a result.
 
 ### Changed
 - The first scan after the upgrade reads every transcript again, once, so it takes as long as a first scan. It can show new
