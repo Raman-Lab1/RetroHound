@@ -106,6 +106,9 @@ export function findingId(ruleId: string, eventIds: string[]): string {
   return createHash("sha256").update(ruleId + [...eventIds].sort().join("")).digest("hex");
 }
 
+/** Whether a finding has a step in one of `sessions`. One that joins sessions is filed under a single one of them. */
+export const touches = (f: Finding, sessions: Set<string>) => sessions.has(f.session_id) || f.events.some((e) => sessions.has(e.session_id));
+
 const SHOWN = ["ts", "category", "tool_name", "command_line", "target_path", "url", "mcp_server", "mcp_tool"] as const;
 /** What "already reported" means: this finding id with this content. Codex and Antigravity event ids come from line
  * numbers and step indexes, so a rewritten transcript can put another action behind the same id. The outcome is left

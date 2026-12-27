@@ -14,7 +14,7 @@ import { mask, maskEntropy, setKeepKey, setMaskEntropy } from "./normalize/mask.
 import { toStored } from "./normalize/stored.ts";
 import { LEVELS, type Finding, type Level, type ParsedFile, type RawEvent } from "./normalize/types.ts";
 import type { BlockedBreakdown, ReportRule, ScanReport } from "./outputs/report.ts";
-import { findingId, openReadOnly, openStore, reportKey, type Store } from "./store/index.ts";
+import { findingId, openReadOnly, openStore, reportKey, touches, type Store } from "./store/index.ts";
 import type { StepHit } from "./store/steps.ts";
 import { indexFiles } from "./store/indexer.ts";
 import { applyIgnore, loadIgnore, type Ignore } from "./suppress.ts";
@@ -352,12 +352,13 @@ export function markReported(report: ScanReport, dbPath?: string): void {
   }
 }
 
-/** Per-agent counts after the filters, so a multi-agent report says where findings came from. */
+/** Per-agent counts after the filters, so a multi-agent report says where findings came from. A finding that joins sessions of
+ * two agents counts for both. */
 function perAgent(agents: string[], kept: Sess[], findings: Finding[]): NonNullable<ScanReport["scan"]["agents"]> {
   return Object.fromEntries(agents.map((a) => {
     const mine = kept.filter((s) => s.agent === a);
     const ids = new Set(mine.map((s) => s.id));
-    return [a, { sessions: mine.length, events: mine.reduce((n, s) => n + s.events, 0), findings: findings.filter((f) => ids.has(f.session_id)).length }];
+    return [a, { sessions: mine.length, events: mine.reduce((n, s) => n + s.events, 0), findings: findings.filter((f) => touches(f, ids)).length }];
   }));
 }
 
@@ -397,7 +398,7 @@ function buildReport(opts: ScanOptions, view: View, rules: Rule[], root: string,
   );
   const ids = new Set(kept.map((s) => s.id));
   const min = opts.level ? LEVELS.indexOf(opts.level) : 0;
-  const { kept: all, suppressed } = applyIgnore(view.findings.filter((f) => ids.has(f.session_id) && LEVELS.indexOf(f.level) >= min), ignore);
+  const { kept: all, suppressed } = applyIgnore(view.findings.filter((f) => touches(f, ids) && LEVELS.indexOf(f.level) >= min), ignore);
   // The order store.listFindings gives, so --no-index output matches an indexed scan's.
   all.sort((a, b) => (a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const fresh = earlier && all.filter((f) => !earlier.seen.has(reportKey(f)));
