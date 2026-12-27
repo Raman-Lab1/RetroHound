@@ -88,7 +88,7 @@ describe("ndjson exports", () => {
 });
 
 test("wrapped card carries the same CSP as the other offline pages", () => {
-  const html = renderWrapped({ period: "p", anonymized: false, sessions: 0, hours: 0, commands: 0, files: 0, secretsTouched: 0, blocked: 0, subagentPct: 0, domains: [], rules: [] });
+  const html = renderWrapped({ sessions: 1, high: 0, lower: 0, suppressed: 0, finished: 0, stopped: 0 });
   expect(html).toContain(`content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"`);
 });
 
