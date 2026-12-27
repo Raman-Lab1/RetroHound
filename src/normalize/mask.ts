@@ -6,6 +6,14 @@ import { dirname, join } from "node:path";
 
 const MARK = "…[masked]";
 
+// Between an option and its value: a space, or the next string of a JSON argument list (`["--token","x"]`).
+const GAP = String.raw`(?:\s+|\\?["']\s*,\s*(?=\\?["']))(?:\\?["'])?`;
+// How the vendors' tokens start.
+const PREFIX = String.raw`AKIA|ASIA|gh[pousr]_|github_pat_|glpat-|xox[abprs]-|[srp]k_(?:live|test)_|sk-|AIza|npm_|hf_|eyJ`;
+// The value: to the closing quote if one opened it, else to a space or a `stop`. Not a variable, a placeholder, an option
+// or a masked value, also one that still shows what kind it was (`AKIA…[masked]`).
+const value = (stop = "") => String.raw`(?![$<{(…"'\x60-]|(?:${PREFIX})…)(?:(?<=["'])(?:[^"'\\\n]|\\(?!["'])){3,200}[^\s"'\\]*|(?:[^\s"'\\${stop}]|\\(?!["'])){3,})`;
+
 // Group 1 stays visible, the rest of the match is masked. `strong` = also detected and fingerprinted; the others are
 // too noisy to alert on. Transcripts hold attacker-influenced text, so no pattern may go quadratic: the bounds and
 // anchors below are what keep them linear (tests/mask.test.ts times each one).
@@ -40,8 +48,17 @@ const PATTERNS: { name: string; strong: boolean; re: RegExp }[] = [
   // `curl -u user:pw` and `--user=user:pw` (not `docker -u 1000:1000`), `mysql -p<pw>`, `--password <pw>`. A quoted
   // -u or -p value runs to its closing quote, spaces included.
   { name: "cli_user", strong: false, re: /((?:^|\s)(?:-u|--user)(?:\s+|=)?["']?[^\s:"']+:)(?![$<{(…]|\d+\b)(?:(?<=["'][^\s:"']{1,200}:)[^"'\n]{3,200}|[^\s"']{3,})/g },
+  // Right after sshpass: a later `-p` is the port of ssh. The lookbehind comes after the option, so it runs only there. Both
+  // before mysql, whose value may run on over an `&` and take the word `sshpass` with it.
+  { name: "sshpass_password", strong: false, re: new RegExp(String.raw`(\bsshpass(?:\s+-[vV]){0,2}(?:\s+|\\?["']\s*,\s*\\?["'])-p(?:${GAP}|["']?))${value()}`, "g") },
+  { name: "redis_password", strong: false, re: new RegExp(String.raw`([\s"']-a(?<=\bredis-cli\b[^\n|;&]{0,200})${GAP})${value()}`, "g") },
   { name: "mysql_password", strong: false, re: /(?<=\b(?:mysql|mysqldump|mysqladmin|mariadb)\b[^\n|;&]{0,200})(\s-p["']?)(?![$<{(…"'])(?:(?<=-p["'])[^"'\n]{1,200}|[^\s"']+)/g },
-  { name: "password_flag", strong: false, re: /(--password(?:=|\s+)["']?)(?![$<{(…-])[^\s"']{3,}/g },
+  // `--password x`, `--api-key=x`, `--github-token x`; not `--token-file x`, `--no-password x` or docker's `--secret id=x`.
+  {
+    name: "password_flag",
+    strong: false,
+    re: new RegExp(String.raw`(--(?!no-)(?:[a-z0-9]{1,30}[-_]){0,4}(?:pass(?:word|wd|phrase)?|(?:auth|access|api|bearer)?token|(?:client|api|app)?secret|(?:api|access|secret|auth)[-_]?key)(?:=(?:\\?["'])?|${GAP}))(?!(?:id|type)=)${value()}`, "gi"),
+  },
   // Masks KEY=<value ≥ 8 chars>, also JSON-escaped (`\"password\":\"x\"`), skipping $VAR, <placeholder>, ${VAR},
   // $(cmd) and an already masked value. PASS covers PASSWORD, PASSWD and DB_PASS; `_PWD` is MYSQL_PWD, not $PWD.
   {
@@ -49,9 +66,16 @@ const PATTERNS: { name: string; strong: boolean; re: RegExp }[] = [
     strong: false,
     re: /((?:KEY|TOKEN|SECRET|PASS|_PWD|CREDENTIALS?|AUTH)[A-Za-z0-9_]{0,64}(?:\\?["'])?\s*[=:]\s*(?:\\?["'])?)(?![$<{(…])[^\s"'&;,)}\\]{8,}/gi,
   },
+  // A variable that can only be a password is masked at any length; names in lower case or with spaces are code (`password: str`).
+  {
+    name: "password_variable",
+    strong: false,
+    re: new RegExp(String.raw`((?:PASSWORD|PASSWD|PASSPHRASE|_PASS|MYSQL_PWD|REDISCLI_AUTH)=(?:\\?["'])?)(?!(?:true|false|null|none)\b)${value("&;,)}")}`, "g"),
+  },
   { name: "url_credential", strong: false, re: /(\b\w+:\/\/[^\s:/@]+:)[^\s@/]{3,}(?=@)/g },
 ];
 const STRONG = PATTERNS.filter((p) => p.strong);
+const WEAK = PATTERNS.filter((p) => !p.strong);
 
 // Opt-in (`scan --mask-entropy`, ADR 0007): an unnamed run of 32+ word characters holding upper case, lower case and a
 // digit, at 4.5+ bits of Shannon entropy per character. Hex hashes (at most 4 bits) and UUIDs (hex) never qualify.
@@ -74,7 +98,7 @@ const ESCAPE = /%([\da-f]{2})|\\(?:u([\da-f]{4})|([nrtbf]))/gi;
 const CONTROL: Record<string, string> = { n: "\n", r: "\r", t: "\t", b: "\b", f: "\f" };
 const FORM = /(?:BEGIN|bearer|authorization(?::|%3A))\+/i; // a form writes a space as `+`
 // JSON escapes are in every multi-line tool input, so there only one right before a token is worth another reading.
-const ENCODED = /%[\da-f]{2}|\\(?:u[\da-f]{4}|[nrtbf])(?=AKIA|ASIA|gh[pousr]_|github_pat_|glpat-|xox|[srp]k[_-]|AIza|npm_|hf_|eyJ|bearer|authorization)/i;
+const ENCODED = new RegExp(String.raw`%[\da-f]{2}|\\(?:u[\da-f]{4}|[nrtbf])(?=${PREFIX}|bearer|authorization)`, "i");
 const MAX_LEVELS = 4;
 
 /** One level of `%XX`, `\n` and `\uXXXX` undone, one character for each. */
@@ -136,10 +160,30 @@ export function mask(s: string): string {
   return maskEntropy ? s.replace(ENTROPY, (t) => (highEntropy(t) ? MARK : t)) : s;
 }
 
+const textsOf = (s: string): string[] => [s, ...Array.from(readings(s), ([text]) => text)];
+
+/** `before`: up to 64 characters of a name right before the match, `API_` for `API_KEY=x` (for an option it is
+ * just the word before). `label`: what stays visible, `KEY=`. */
+export type WeakMatch = { name: string; before: string; label: string; value: string };
+
+/**
+ * Every match of a mask-only pattern in raw `s`, in the readings secretKinds uses; the same match in two readings is one.
+ * `value` IS THE SECRET, UNMASKED: decide on it in memory only. Never store, print or log a result, and keep it out of errors.
+ */
+export function weakMatches(s: string): WeakMatch[] {
+  const found = new Map<string, WeakMatch>();
+  for (const text of textsOf(s)) for (const { name, re } of WEAK) for (const m of text.matchAll(re)) {
+    const label = m[1]!, value = m[0].slice(label.length);
+    const before = /[\w-]*$/.exec(text.slice(Math.max(0, m.index - 64), m.index))![0];
+    found.set(JSON.stringify([name, before, label, value]), { name, before, label, value });
+  }
+  return [...found.values()];
+}
+
 /** Names of the strong patterns in `s`, in table order, then `high_entropy` when opted in and an unnamed token
  * qualifies. Never values. */
 export function secretKinds(s: string): string[] {
-  const texts = [s, ...Array.from(readings(s), ([text]) => text)];
+  const texts = textsOf(s);
   const kinds = STRONG.filter(({ re }) => texts.some((t) => t.search(re) >= 0)).map(({ name }) => name);
   return maskEntropy && [...named(s).matchAll(ENTROPY)].some(([t]) => highEntropy(t)) ? [...kinds, "high_entropy"] : kinds;
 }
@@ -205,7 +249,7 @@ export function readKey(path: string): Buffer {
  * not comparable across machines, and a weak value cannot be confirmed by guessing without the key. */
 export function secretFingerprints(s: string): string[] {
   const fps = new Map<string, string>();
-  const texts = [s, ...Array.from(readings(s), ([text]) => text)];
+  const texts = textsOf(s);
   for (const { name, re } of STRONG) for (const [i, text] of texts.entries()) {
     for (const m of text.matchAll(re)) {
       const [match] = m;
