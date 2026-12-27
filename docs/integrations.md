@@ -1,8 +1,8 @@
 # Integrations
 
-Ready-made configuration for SIEMs, DFIR, CI and package managers. RetroHound itself stays offline: these files only
+Ready-made configuration for SIEMs, DFIR, CI, package managers and Claude Code. RetroHound itself stays offline: these files only
 read its output or run it. `tests/integrations.test.ts` checks they parse, that Wazuh covers every level, and that
-the GitHub Action pins `package.json`'s version. Homebrew and Velociraptor pin the latest published one. None of them is published yet; each section ends with what that takes.
+the GitHub Action pins `package.json`'s version. Homebrew, Velociraptor and the Claude Code plugin pin the latest published one. None of them is published yet; each section ends with what that takes.
 
 ## Feeding a SIEM
 
@@ -154,4 +154,22 @@ To publish: create a public `homebrew-tap` repository, copy the file to `Formula
 that of the published tarball, `curl -sL <url> | shasum -a 256`), run
 `brew install --build-from-source ./Formula/retrohound.rb && brew test retrohound && brew audit --strict retrohound`,
 and push. Users run `brew install raman-lab1/tap/retrohound`. Update `url` and `sha256` after each release is on npm, in the
-same commit as the Velociraptor artifact (a test checks both pin one version with a real hash).
+same commit as the Velociraptor artifact and the Claude Code plugin (a test checks they pin one version).
+
+## Claude Code plugin
+
+`integrations/claude-plugin/`, listed by `.claude-plugin/marketplace.json` at the root: two skills, `/retrohound:scan` and
+`/retrohound:explain`, that run only when the user types them. No hook, no MCP server, no `npx`. Claude Code installs the
+one dependency from the lockfile into its own copy of the plugin, without lifecycle scripts, and the skills run that copy.
+The CLI makes no network calls, but **its output enters the model's context**; the plugin's README says what that means.
+
+Verified against: [plugin loading](https://code.claude.com/docs/en/plugins/loading) (dependencies from `package.json` plus
+`package-lock.json`), [skills](https://code.claude.com/docs/en/skills) (`${CLAUDE_PLUGIN_ROOT}` in a plugin skill's text),
+[plugins reference](https://code.claude.com/docs/en/plugins-reference),
+[marketplace reference](https://code.claude.com/docs/en/plugins/marketplace-reference), and `claude plugin validate`.
+Not yet installed from GitHub.
+
+To publish: merge to the default branch; `claude plugin marketplace add Raman-Lab1/RetroHound` then works. Test it once on
+a clean machine, and announce it only with a release later than 0.4.0, whose package still holds the rules' test data.
+After each npm release set the new version in `plugin.json` and `package.json`, then run
+`npm install --package-lock-only --ignore-scripts` in the plugin folder.
