@@ -204,7 +204,8 @@ types only; values not read, not copied to fixtures). The envelope and line type
   that a shell, interpreter, ssh, sudo or script may execute stays in `command_line` (parser `claude-code/v2`). So does a
   body whose header line ends in `\` (the next line may pipe it on) or whose `<<` may sit in quotes or a comment (`#`,
   `'`, or an odd number of `"` before it, not counting `"$(`). A script that the same call writes and then runs (`bash x.sh`,
-  `source x.sh`, `./x.sh`, `sh < x.sh`) is in both fields (parser `claude-code/v7`).
+  `source x.sh`, `./x.sh`, `sh < x.sh`, `cat x.sh | sh`, `cp x.sh y && sh y`) is in both fields (parser `claude-code/v7`); its
+  comments and the text it only prints are left out of `command_line` (`src/engine/scripts.ts`).
   Only `cd`, `git`, `gh`, `mkdir`, `cat`, `tee` and plain assignments may come before it: anything else could change what the
   reader is. An assignment to `PATH`, a loader, git, editor or shell variable, or from a substitution, is not plain.
 - There is no `legacy.ts`: inline sidechains and flat `agent-*.jsonl` parse with the same code, and no real legacy sample

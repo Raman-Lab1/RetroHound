@@ -57,6 +57,13 @@ test.each([
   ["by its full path", script("x.sh", "bash $PWD/x.sh")],
   ["in a loop", script("x.sh", "for i in 1 2; do ./x.sh $i; done")],
   ["after a comment with an apostrophe", script("x.sh", "# don't stop\nbash x.sh")],
+  ["piped into a shell", script("x.sh", "cat x.sh | bash")],
+  ["piped after a change", script("x.sh", "sed s/a/b/ < x.sh | sh -s now")],
+  ["a process substitution", script("x.sh", "bash <(cat x.sh)")],
+  ["copied first", script("x.sh", "cp x.sh y.sh && bash y.sh")],
+  ["moved to a folder", script("x.sh", "mkdir -p bin; mv x.sh bin/ && ./bin/x.sh")],
+  ["copied twice", script("x.sh", "cp x.sh y; install -m 755 y z; ./z")],
+  ["from a folder above", script("/tmp/a/x.sh", "cd /tmp && a/x.sh")],
   ["tee", lines("tee x.sh <<EOF", PUSH, "EOF", "sh x.sh")],
   ["a redirect after the tag, run on the same line", lines("cat <<'EOF' > x.sh && sh x.sh", PUSH, "EOF")],
 ])("a script that is run stays visible: %s", (_, command) => {
@@ -70,6 +77,9 @@ test.each([
   ["its name in a message", script("x.sh", 'git commit -m "docs; bash x.sh is next"')],
   ["a command with the file's name", script("test", "test -f x")],
   ["python runs it", script("x.py", "python3 x.py")],
+  ["syntax check", script("x.sh", "bash -n x.sh && zsh -o noglob -n x.sh")],
+  ["copied and not run", script("x.sh", "cp x.sh y.sh; mv y.sh z.sh; bash other.sh")],
+  ["piped to a reader", script("x.sh", "cat x.sh | grep push; bash --version")],
   ["checked only", script("x.sh", "shellcheck x.sh && bash -c 'echo x.sh'")],
 ])("a script that is not run as a shell script is content: %s", (_, command) => {
   const ev = mapToolUse("Bash", { command });
@@ -82,12 +92,59 @@ test("the shell rules fire on a script that is run, and not on one that is only 
   expect(fired(script("x.sh", "bash x.sh"))).toContain("exec_git_force_push");
   expect(fired(script("x.sh", "chmod +x x.sh"))).not.toContain("exec_git_force_push");
 });
+
+// What a script says is not what it does: a comment, a usage text or a message that names a command must not block it.
+const shown = (body: string, run = "bash x.sh") => mapToolUse("Bash", { command: script("x.sh", run, body) }).command_line;
+test.each([
+  ["a comment", `# never run ${PUSH} here\ngit status`],
+  ["an indented comment after a quote", `f() {\n  echo "it's $1"\n  # don't: ${PUSH}\n  ls\n}\nf "$(dirname "$0")"`],
+  ["a comment after quotes in a substitution", `V="$(git log --format='%h' "$1" | sed "s/'//")"\n# ${PUSH}`],
+  ["a comment at the end of a line", `ls -la # not ${PUSH}`],
+  ["a comment after a continued command", `ls \\\n  -la\n# ${PUSH}`],
+  ["a comment after a nested file", `cat > notes.txt <<'E'\nit's\nE\n# ${PUSH}`],
+  ["usage text", `usage() {\n  cat <<USAGE\n  Never $0 ${PUSH}\nUSAGE\n}\nusage`],
+  ["usage text to stderr", `cat >&2 <<-'E'\n\tit's not ${PUSH}\n\tE\nexit 1`],
+  ["a message", `set -euo pipefail\necho "Do not ${PUSH}, $USER"\nprintf '${PUSH}\\n' >&2\ncp a b\nnpm test > out.log 2>&1`],
+])("a script may name a command in %s", (_, body) => {
+  for (const run of ["bash x.sh", "chmod +x x.sh && ./x.sh 2>&1 | tail -5"]) expect(shown(body, run)).not.toContain(PUSH);
+  expect(mapToolUse("Bash", { command: script("x.sh", "bash x.sh", body) }).content).toContain(PUSH);
+});
+test.each([
+  ["a # in double quotes", `V="\n#"; ${PUSH}`],
+  ["a # in single quotes", `V='\n#'; ${PUSH}`],
+  ["a # after $'", `V=$'\\'\n#'; ${PUSH}`],
+  ["a # in a word that goes on", `V=a\\\n#b; ${PUSH}`],
+  ["an escaped space before #", `echo \\ #; ${PUSH}`],
+  ["a # in a parameter", `V=\${#A}; ${PUSH}`],
+  ["mixed quotes in a substitution", `V="$(echo "it's")\n#'"; ${PUSH}`],
+  ["a heredoc sign in quotes", `V="<<E"\nW="\nE\n#"; ${PUSH}`],
+  ["a substitution over two lines", `V="$(ls # "\n)\n#"; ${PUSH}`],
+  ["a parenthesis in a substitution", `V="$(case x in x) echo '"' ;; esac)"\nW="\n#"; ${PUSH}`],
+  ["quotes in a parameter", `V="\${A:-'"'}"\nW="\n#"; ${PUSH}`],
+  ["a nested shell", `sh <<E\n${PUSH}\nE`],
+  ["usage text with a substitution", `cat <<E\n$(${PUSH})\nE`],
+  ["usage text piped to a shell", `u() { cat <<E\n${PUSH}\nE\n}\nu | sh`],
+  ["cat defined again", `cat() { read x; }\ncat <<E\n${PUSH}\nE`],
+  ["a message piped on", `echo "${PUSH}" | sh`],
+  ["a message in a variable that is run", `f() {\necho '${PUSH}'\n}\nx=$(f)\n$x`],
+  ["a message that is a command", `f() {\necho '${PUSH}'\n}\n$(f)`],
+  ["a message in backquotes", `f() {\necho '${PUSH}'\n}\n\`f\``],
+  ["a message written to a file", `f() {\necho '${PUSH}'\n}\nf > .git/hooks/pre-commit`],
+  ["a message for a root shell", `f() {\necho '${PUSH}'\n}\nf | sudo -s`],
+  ["another language", `x`.replace("x", `V = 1\n${PUSH}`)],
+])("a script hides nothing behind %s", (_, body) => expect(shown(body)).toContain(PUSH));
+test.each(["./x.sh | sh", "bash x.sh > y; sh y", "eval \"$(./x.sh)\"", "sh <(./x.sh)", "./x.sh | xargs -I{} sh -c {}", "./x.sh | ./y.sh", "./x.sh > ~/.zshrc"])(
+  "a message stays when the line may run it: %s", (run) => expect(shown(`echo '${PUSH}'`, run)).toContain(PUSH));
+test("a script for another interpreter keeps its lines: there `#` may not be a comment", () =>
+  expect(mapToolUse("Bash", { command: lines("cat > x <<'EOF'", "#!/usr/bin/env node", `# ${PUSH}`, "EOF", "./x") }).command_line).toContain(PUSH));
+
 test("only the script that is run stays, not the notes written next to it", () => {
   const command = lines("cat > n.md <<'A'", "notes", "A", "cat > x.sh <<'B'", PUSH, "B", "cat > m.md <<'C'", "more", "C", "sh x.sh");
   expect(mapToolUse("Bash", { command }).command_line).toBe(lines("cat > n.md <<A", "cat > x.sh <<'B'", PUSH, "B", "cat > m.md <<C", "sh x.sh"));
 });
 test("looking for the run is linear", () => {
   const t = performance.now();
-  for (const tail of ["./b ", "bash b;", "> a ", "./b;", "#'", "# ' ", "-o ", "sh -o "]) mapToolUse("Bash", { command: lines(...Array.from({ length: 60 }, (_, i) => `cat > a${i} <<'E'\nx\nE`), tail.repeat(200_000)) });
+  for (const tail of ["./b ", "bash b;", "> a ", "./b;", "#'", "# ' ", "-o ", "sh -o ", "cat a1 | sh;", "cp a b;", "/a", "mv a1 b; "]) mapToolUse("Bash", { command: lines(...Array.from({ length: 60 }, (_, i) => `cat > a${i} <<'E'\nx\nE`), tail.repeat(200_000)) });
+  for (const l of ["# x\n", "echo 'x'\n", "cat <<E\nx\nE\n", "cat <<E\n", '"', '"$(', "a \\\n", "<<", " ", "echo \"$a", "f() { ", '"${', '"${a}', '"$((', "$(", "f 'a' "]) mapToolUse("Bash", { command: lines("cat > x <<'EOF'", l.repeat(200_000), "EOF", "sh x") });
   expect(performance.now() - t).toBeLessThan(5000);
 });

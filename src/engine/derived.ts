@@ -76,7 +76,7 @@ export function resetDerived(): void {
 // code string of a shell's `-c` or of `eval` is the exception: its quotes vanish without grouping, so
 // `bash -c "curl -o x u && bash x"` splits into both commands.
 // Backslashes stay, so `.\x.ps1` and `C:\t\x.ps1` survive; `c\url` is still read as curl (see `kind`).
-function commands(s: string): string[][] {
+export function commands(s: string): string[][] {
   const out: string[][] = [];
   let cmd: string[] = [];
   let word = "";
@@ -151,10 +151,10 @@ const KINDS = new Map<string, string>([
   [".", "source"],
   ...["sudo", "doas", "env", "eval", "nohup", "exec", "time", "command", "builtin", "then", "do", "else", "if", "!", "{", ...PREFIX_VALUED.keys()].map((n) => [n, "prefix"] as [string, string]),
 ]);
-const base = (p: string) => p.slice(p.lastIndexOf("/") + 1);
+export const base = (p: string) => p.slice(p.lastIndexOf("/") + 1);
 
 /** What a command word runs, by basename: `/usr/bin/curl`, `C:\x\curl.exe` and `c\url` are all curl. */
-function kind(w: string): string {
+export function kind(w: string): string {
   const l = w.toLowerCase().replace(/\.exe$/, "");
   for (const n of [base(l.replaceAll("\\", "/")), base(l.replace(/\\(?=\w)/g, ""))]) {
     const k = KINDS.get(n) ?? (/^python[0-9.]*$/.test(n) ? "python" : "");
@@ -164,7 +164,7 @@ function kind(w: string): string {
 }
 
 /** A path as a comparison key: `\` is `/`, and `./i.sh` is `i.sh`, so a bare basename download matches `./name`. */
-function norm(p: string): string {
+export function norm(p: string): string {
   let s = p.replaceAll("\\", "/");
   while (s.startsWith("./")) s = s.slice(2);
   return s;
@@ -230,7 +230,7 @@ const OPTION_NAME = /^[-+][a-zA-Z]*[oO]$/; // `bash -euo pipefail x.sh`: the nex
 const PWSH_VALUED = new Set(["-executionpolicy", "-ep", "-ex", "-exec", "-windowstyle", "-w", "-workingdirectory", "-wd"]);
 
 /** The file a runner command executes: the first operand of a shell or interpreter, `pwsh -File P`, `source P`. */
-function runs(k: string, args: string[]): string | undefined {
+export function runs(k: string, args: string[]): string | undefined {
   if (k === "source") return args[0];
   const code = CODE.get(k); // -c CODE, -e CODE, -m MODULE: no script file
   if (code) {
@@ -277,7 +277,7 @@ function start(words: string[]): number {
 }
 
 /** A simple command from its words: where its name is, its operands and options, and its redirects. */
-function split(words: string[]): { name: string; args: string[]; into: string[]; from?: string } | undefined {
+export function split(words: string[]): { name: string; args: string[]; into: string[]; from?: string } | undefined {
   const i = start(words);
   if (i >= words.length) return undefined;
   const args: string[] = [];
@@ -312,33 +312,6 @@ export function downloadExecuted(line: string): boolean {
     }
   }
   return false;
-}
-
-/** The files `line` writes with `>` or `tee`. */
-export const filesWritten = (line: string): string[] => commands(line).flatMap((words) => {
-  const cmd = split(words);
-  return cmd ? [...cmd.into, ...(base(cmd.name) === "tee" ? cmd.args.filter((a) => !a.startsWith("-")) : [])] : [];
-});
-
-/**
- * Whether `line` runs a file as a shell script: `bash f`, `sh < f`, `source f` or `./f` (python and the like are not
- * shells). A bare name on either side matches any folder: `cat > /tmp/x.sh`, then `cd /tmp && ./x.sh`. Linear, as above.
- */
-export function scriptsRun(line: string): (file: string) => boolean {
-  const run = new Set<string>();
-  for (const words of commands(line)) {
-    const cmd = split(words);
-    if (!cmd) continue;
-    const k = kind(cmd.name);
-    const file = k === "" ? (/[\\/]/.test(cmd.name) ? cmd.name : undefined) // a bare name is looked up in PATH
-      : /^(?:shell|pwsh|source)$/.test(k) ? (runs(k, cmd.args) ?? cmd.from) : undefined;
-    if (file) run.add(norm(file));
-  }
-  const names = new Set([...run].map(base));
-  return (file) => {
-    const f = norm(file);
-    return run.has(f) || run.has(base(f)) || (!f.includes("/") && names.has(f));
-  };
 }
 
 // A quoted heredoc to Python with nothing before it but `cd`, whose lines are blank, comments, `x = literal` or `print` of
