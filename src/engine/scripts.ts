@@ -65,6 +65,7 @@ const PARAMETER = /^\$\{(?![ \t|])[^"'{}\\$`]*\}/;
  * starts a comment: a heredoc, a word that goes on over the line end, brackets that stay open, and the like.
  */
 function scan(l: string, quote: string): [code: string, quote: string] | undefined {
+  if (l.includes("$(") && /\bcase\b/.test(l)) return; // shells disagree on the `)` of a pattern
   let square = 0, round = 0; // still open: `a[1 #2]`, `((1 #2))`, `[[ a =~ (b #c) ]]` and zsh's `ls (a #b)` hold no comment
   for (let j = 0; j < l.length; j++) {
     const c = l[j]!, next = l[j + 1], open = quote.at(-1);
@@ -128,8 +129,8 @@ function uncomments(body: string, line: string): boolean {
  * first line that is not certain all of the rest stays: a comment too many is seen and easy to change, a hidden command is not.
  */
 export function scriptCode(body: string, line: string): string {
-  // Another language, or `zsh -i`, where `#` starts no comment.
-  if (/^#!(?![ \t]*(?:\/\S*)?\/(?:env[ \t]+)?(?:ba|z|da|k)?sh(?:[ \t]+-[a-hj-z]+)*[ \t]*(?:\n|$))/.test(body) || /\s-[a-z]*i/.test(line) || uncomments(body, line)) return body;
+  // Another language, or a zsh where `#` starts no comment (`-i`) or another sign does (`histchars`).
+  if (/^#!(?![ \t]*(?:\/\S*)?\/(?:env[ \t]+)?(?:ba|z|da|k)?sh(?:[ \t]+-[a-hj-z]+)*[ \t]*(?:\n|$))/.test(body) || /\s-[a-z]*i/.test(line) || /histchars/i.test(body + line) || uncomments(body, line)) return body;
   const lines = body.split("\n");
   let quote = "";
   for (let i = body.startsWith("#!") ? 1 : 0; i < lines.length; i++) {

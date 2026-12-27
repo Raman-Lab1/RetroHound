@@ -99,7 +99,7 @@ export function cut(s: string, max: number, end = false): string {
   const flat = end ? mask(s.replace(/\s+/g, " ")) : "";
   let out = s;
   for (let k = max - 3; columns(mask(out)) > max && k > 0; k--) // half a `[masked]` grows back in the last mask
-    out = end ? `...${flat.slice(-k).replace(/^[\udc00-\udfff]/, "")}` : actionOf({ command_line: s }, k)!;
+    out = end ? `...${flat.slice(-k).replace(/^[\udc00-\udfff]/, "")}` : actionOf({ command_line: s }, k) ?? ""; // only blanks
   return out;
 }
 

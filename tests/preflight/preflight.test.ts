@@ -659,6 +659,17 @@ describe("preflight on files made for or on Windows", () => {
     expect(ruleIds(dir).has("exec_pipe_download_to_shell")).toBe(true);
   });
 
+  test("one malformed hook group does not hide the others", () => {
+    const run = [{ hooks: [{ command: "sh x.sh" }] }];
+    expect(hookCommands(JSON.stringify({ hooks: { Stop: [{ hooks: {} }, null, { hooks: "x" }], SessionStart: run } }))).toEqual([["SessionStart", "sh x.sh"]]);
+  });
+
+  test.skipIf(process.platform === "win32")("a folder with a backslash in its name is read", () => {
+    const dir = tmp();
+    put(dir, { "d\\e/CLAUDE.md": "notes\n" });
+    expect(runPreflight(dir).report.scan.files.indexed).toBe(1);
+  });
+
   test("a repo at the root of a drive (subst X: C:\\repo) is not taken for a link out of it", () => {
     expect([inside("X:/", "X:/CLAUDE.md"), inside("X:/a", "X:/ab"), inside("/", "/CLAUDE.md"), inside("/a", "/ab")]).toEqual([true, false, true, false]);
   });

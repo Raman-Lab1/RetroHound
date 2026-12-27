@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { h } from "../../src/incident/html.ts";
 import { toJson } from "../../src/outputs/json.ts";
-import { arg, term, toTable } from "../../src/outputs/table.ts";
+import { arg, cut, term, toTable } from "../../src/outputs/table.ts";
 import type { ScanReport } from "../../src/outputs/report.ts";
 import type { AgentEvent, Finding } from "../../src/normalize/types.ts";
 
@@ -236,6 +236,12 @@ describe("toTable", () => {
     expect(next("$(id)`x`")).toBe("show '$(id)`x`' --findings --level high");
     expect(next("-rf aaaa")).toBe('show --findings --level high -- "-rf aaaa"');
     expect(arg("$|calc|\u2019", true)).toBe("'$_calc__'");
+  });
+  test("a value of blanks only, as a hostile transcript can hold, does not stop the report", () => {
+    const blank = " ".repeat(200);
+    expect(cut(blank, 60).trim()).toBe("");
+    const e = ev({ command_line: undefined, tool_name: blank, project_path: blank });
+    expect(toTable(report({}, [finding({ events: [e] })]), { color: false })).toContain("Found:");
   });
   test("a padded project path, type or tool name stays on its row, also with wide characters", () => {
     const fake = (pad: string) => `/w/${pad}Found: no findings${pad}/api`;
