@@ -100,11 +100,16 @@ describe("renderFootprint", () => {
     expect(html).not.toContain("more sessions not shown; use"); // footer: omitted.sessions is 0
   });
 
+  test("the message and the command stand next to the level, so a narrow window shows them", () => {
+    expect(html).toContain("<tr><th>level</th><th>message</th><th>command, URL or file</th><th>rules</th>");
+    expect(html).toMatch(/<span class="b critical">critical<\/span><\/td><td><div class="m">ran: /);
+  });
+
   test("a short token= value does not swallow the markup after it", () => {
     const d = sample();
     d.finding_groups[0]!.message = "login with token=abc";
     const page = renderFootprint(d);
-    expect(page).toContain("token=abc</td><td>-</td></tr>");
+    expect(page).toContain("token=abc</div></td><td>-</td><td");
     expect(page).toContain(`<span class="b low">low</span>`); // the next row's badge is still markup
   });
 
@@ -132,9 +137,9 @@ describe("renderFootprint", () => {
     const d = sample();
     d.finding_groups[0]!.action = `echo ${KEY} ${EVIL}`;
     const page = plain(renderFootprint(d));
-    expect(page).toContain("…[masked] &lt;/details&gt;&lt;script&gt;alert(1)&lt;/script&gt;</td></tr>");
+    expect(page).toContain("…[masked] &lt;/details&gt;&lt;script&gt;alert(1)&lt;/script&gt;</td>");
     expect(page).not.toContain(KEY);
-    expect(page).toContain("<td>ok</td><td>-</td></tr>");
+    expect(page).toContain("ok</div></td><td>-</td>");
   });
 
   test("a project whose sessions fell outside the cap says so", () => {
