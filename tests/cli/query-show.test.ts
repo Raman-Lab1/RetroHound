@@ -119,6 +119,12 @@ describe("query", () => {
 });
 
 describe("show", () => {
+  test("a level has the colour the scan table gives it: only critical is bold", async () => {
+    io.isTTY = true;
+    await run("show", "abcd1111", "--db", db, "--rules", join(dir, "rules"));
+    expect(out).toContain("      \x1b[31mHIGH\x1b[39m  ");
+  });
+
   test("an 8-char-style prefix shows the timeline with the finding at its primary event", async () => {
     expect(await run("show", "abcd1", "--db", db, "--rules", join(dir, "rules"))).toBe(0);
     expect(out).toContain("Session abcd1111");
