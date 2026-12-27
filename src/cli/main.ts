@@ -20,6 +20,7 @@ import { registerIncident } from "./incident.ts";
 import { registerVerify } from "./verify.ts";
 import { registerMcp } from "./mcp.ts";
 import { registerPreflight } from "./preflight.ts";
+import { progress } from "./progress.ts";
 import { registerQuery } from "./query.ts";
 import { registerShow } from "./show.ts";
 import { registerWrapped } from "./wrapped.ts";
@@ -62,7 +63,9 @@ async function scanCommand(f: ScanFlags, io: IO): Promise<number> {
     since: f.since ? parseSince(f.since) : undefined, ignore: f.ignore, maskEntropy: f.maskEntropy, onlyNew: f.new,
   };
   let rejected = 0;
-  const report = await runScan({ ...opts, onRejected: (r) => (rejected = r.length) });
+  let rulesChecked = 0;
+  const bar = progress(io);
+  const report = await runScan({ ...opts, onRejected: (r, k) => ((rejected = r.length), (rulesChecked = k)), onProgress: bar.step }).finally(bar.clear);
   if (rejected) io.err(`${rejected} rules rejected, see \`retrohound rules list\`\n`);
   const warning = format === "table" ? undefined : unreadWarning(report.scan); // the table shows it itself
   if (warning) io.err(`${warning}\n`);
@@ -82,7 +85,7 @@ async function scanCommand(f: ScanFlags, io: IO): Promise<number> {
     // the retention summary reads Claude Code's own settings, so it needs sessions of that agent
     const claudeSessions = agent === "claude_code" ? report.scan.sessions : report.scan.agents?.claude_code?.sessions;
     let reportUrl: string | undefined;
-    const summary = claudeSessions ? summaryLines(root, f.db) : [];
+    const summary = claudeSessions ? summaryLines(root, f.db, f.index) : [];
     if (f.index && f.report !== false) {
       const dbPath = f.db ?? defaultDbPath();
       try {
@@ -96,7 +99,8 @@ async function scanCommand(f: ScanFlags, io: IO): Promise<number> {
     }
     const filter = [f.since && `--since ${f.since}`, f.project && `--project ${f.project}`].filter(Boolean).join(" ");
     const db = f.index && f.db && resolve(f.db) !== resolve(defaultDbPath()) ? f.db : undefined; // `show` needs the same index
-    io.out(toTable(report, { color: useColor(io), agent, db, level, onlyNew: f.new, filter, notes: summary, reportUrl, noIndex: !f.index }));
+    io.out(toTable(report, { color: useColor(io), agent, db, rules: f.rules, extraRules: f.extraRules, ignore: f.ignore, level, onlyNew: f.new, filter, notes: summary, reportUrl, noIndex: !f.index, rulesChecked,
+      width: io.isTTY ? process.stdout.columns : undefined }));
   }
   const shown = format === "attack-layer" ? { ...report, findings: inLayer(report) } : report;
   if (f.index && (await io.delivered?.()) !== false) markReported(shown, f.db); // last: only what the reader got counts as seen

@@ -1,7 +1,7 @@
 // A scan must not look clean because something went wrong: a transcript that cannot be read again, two scans at once, a
 // format that leaves findings out, an index another process holds. Hand-written transcripts, defanged data only.
 import { afterAll, beforeEach, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { writeAll } from "../src/cli/io.ts";
@@ -9,6 +9,7 @@ import { main } from "../src/cli/main.ts";
 import { COLLECTORS } from "../src/collectors/index.ts";
 import { normalizeSlashes } from "../src/normalize/paths.ts";
 import type { ScanReport } from "../src/outputs/report.ts";
+import { toTable } from "../src/outputs/table.ts";
 import { runScan, type ScanOptions } from "../src/scan.ts";
 import { verifyChain } from "../src/store/chain.ts";
 import { openReadOnly, openStore } from "../src/store/index.ts";
@@ -306,4 +307,58 @@ withModes("a transcript folder that cannot be opened counts as unread, for every
     }
     expect((await scan({ agent })).scan.files.failed).toBe(0);
   }
+});
+
+withModes("an index that cannot be written: the error says so and what to do, and names no other cause", async () => {
+  put(file, [cmd("a", "hitcmd one", 1)]);
+  await scan();
+  const ro = join(dir, "ro");
+  mkdirSync(ro);
+  copyFileSync(opts.dbPath!, join(ro, "index.db"));
+  await closed(ro, 0o500, async () => {
+    for (const db of ["index.db", "new.db", "sub/new.db"]) {
+      let err = "";
+      const code = await main(["scan", "--root", join(dir, "claude_code"), "--rules", opts.rulesDir!, "--db", join(ro, db)], { out: () => {}, err: (s) => (err += s), isTTY: false, env: {} });
+      expect([code, err]).toEqual([3, expect.stringMatching(/^retrohound: cannot write the index .*read-only\. Pass a file you can write to with --db .*--no-index\)\n$/)]);
+    }
+  });
+});
+
+test("a transcript of which no line is understood counts as unread, is said and is read again; an empty or uneventful one does not", async () => {
+  const codexFile = join(dir, "codex", "sessions", "2026", "11", "07", `rollout-2026-11-07T10-00-00-${CX}.jsonl`);
+  const antigravityFile = join(dir, "antigravity", "brain", "c1", ".system_generated", "logs", "transcript_full.jsonl");
+  const quiet = { claude_code: { type: "call-started", toolUseId: "t1" }, codex: { type: "session_meta", payload: { id: CX } }, antigravity: { type: "SYSTEM_MESSAGE" } };
+  for (const [agent, path] of Object.entries({ claude_code: file, codex: codexFile, antigravity: antigravityFile })) {
+    const failed = async (noIndex: boolean) => (await scan({ agent, noIndex })).scan;
+    put(path, [{ type: "brand-new" }, { type: "other", text: "x" }]);
+    writeFileSync(path, "not json\n", { flag: "a" });
+    for (const noIndex of [true, false, false]) { // the second indexed scan reads it again
+      const s = await failed(noIndex);
+      expect([agent, parsed.includes(normalizeSlashes(path)), s.files]).toEqual([agent, true, { indexed: 0, skipped: 0, gone: 0, failed: 1, first_error: expect.stringContaining("none of its lines (3) is in a format") }]);
+      expect({ ...s.lines!.unknown_types, malformed: s.lines!.malformed } as object).toEqual({ "brand-new": 1, other: 1, malformed: 1 }); // the names help to report it
+    }
+    for (const lines of [[quiet[agent as keyof typeof quiet]], [quiet[agent as keyof typeof quiet], { type: "brand-new" }]]) {
+      put(path, lines);
+      for (const noIndex of [true, false]) expect([agent, (await failed(noIndex)).files.failed]).toEqual([agent, 0]);
+    }
+    writeFileSync(path, "\n");
+    for (const noIndex of [true, false]) expect([agent, (await failed(noIndex)).files.failed]).toEqual([agent, 0]);
+  }
+});
+
+test("when no transcript could be read, the table says so and not that there are none", async () => {
+  put(file, [{ type: "brand-new" }]);
+  const out = toTable(await scan({ noIndex: true }), { color: false });
+  expect(out).toContain("could not be read");
+  expect(out).not.toContain("sessions found at");
+});
+
+test("a transcript that turns into an unknown format keeps its findings, and --fail-on exits 3 for it", async () => {
+  put(file, [cmd("a", "lowcmd one", 1)]);
+  expect(commands(await scan())).toEqual(["lowcmd one"]);
+  put(file, [{ type: "brand-new" }]);
+  const bad = await scan();
+  expect([commands(bad), bad.scan.files.failed]).toEqual([["lowcmd one"], 1]);
+  const code = await main(["scan", "--root", join(dir, "claude_code"), "--rules", opts.rulesDir!, "--db", opts.dbPath!, "--format", "json", "--fail-on", "high"], { out: () => {}, err: () => {}, isTTY: false, env: {} });
+  expect(code).toBe(3);
 });

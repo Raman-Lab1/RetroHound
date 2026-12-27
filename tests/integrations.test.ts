@@ -1,7 +1,7 @@
 // SIEM, DFIR and packaging integrations (docs/integrations.md): the files parse, Wazuh covers every level, and every
 // pinned version matches package.json.
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
 import { LEVELS } from "../src/normalize/types.ts";
@@ -93,9 +93,9 @@ describe("github action", () => {
   });
 });
 
-describe("homebrew and velociraptor", () => {
-  // Both pin the latest *published* tarball: its hash only exists after npm publish, so the release commit keeps the
-  // previous pin and the post-publish commit moves both to the new version with its real hash.
+describe("homebrew, velociraptor and the Claude Code plugin", () => {
+  // All pin the latest *published* tarball: its hash only exists after npm publish, so the release commit keeps the
+  // previous pin and the post-publish commit moves them to the new version with its real hash.
   const pin = (text: string) => /retrohound\/-\/retrohound-(\d+\.\d+\.\d+)\.tgz/.exec(text)?.[1];
   const num = (v: string) => v.split(".").reduce((n, p) => n * 1000 + Number(p), 0);
   test("formula and artifact pin the same released version, not newer than package.json", () => {
@@ -104,6 +104,31 @@ describe("homebrew and velociraptor", () => {
     expect(brew).toBeDefined();
     expect(velo).toBe(brew);
     expect(num(brew!)).toBeLessThanOrEqual(num(version));
+  });
+  const json = (p: string) => JSON.parse(read(p));
+  test("the plugin's manifest, dependency and lockfile pin that version too, from npm and with a hash", () => {
+    const at = "integrations/claude-plugin";
+    const released = pin(read("integrations/homebrew/retrohound.rb"))!;
+    expect(json(`${at}/.claude-plugin/plugin.json`).version).toBe(released); // installed copies update only when this changes
+    expect(json(`${at}/package.json`).dependencies).toEqual({ retrohound: released });
+    const { packages } = json(`${at}/package-lock.json`);
+    expect(Object.keys(packages)).toEqual(["", "node_modules/retrohound"]);
+    expect(packages[""].dependencies).toEqual({ retrohound: released }); // Claude Code skips the install when the two differ
+    const locked = packages["node_modules/retrohound"];
+    expect([locked.version, locked.resolved]).toEqual([released, `https://registry.npmjs.org/retrohound/-/retrohound-${released}.tgz`]);
+    expect(locked.integrity).toMatch(/^sha512-[A-Za-z0-9+/]{86}==$/);
+  });
+  test("the marketplace lists the plugin; its skills run only when typed, use the pinned copy, and there is no hook or MCP server", () => {
+    const [plugin, ...more] = json(".claude-plugin/marketplace.json").plugins;
+    expect([plugin.name, plugin.source, more]).toEqual([json("integrations/claude-plugin/.claude-plugin/plugin.json").name, "./integrations/claude-plugin", []]);
+    const files = (readdirSync(join(root, plugin.source), { recursive: true, withFileTypes: true })).filter((e) => e.isFile() && !e.parentPath.includes("node_modules")).map((e) => e.name);
+    expect(files.sort()).toEqual(["README.md", "SKILL.md", "SKILL.md", "package-lock.json", "package.json", "plugin.json"]);
+    for (const s of ["scan", "explain"]) {
+      const text = read(`integrations/claude-plugin/skills/${s}/SKILL.md`);
+      expect(parse(text.split("---")[1]!)).toMatchObject({ name: s, "disable-model-invocation": true });
+      expect(text).toContain('node "${CLAUDE_PLUGIN_ROOT}/node_modules/retrohound/dist/cli.mjs" ');
+      expect(text).not.toMatch(/npx|allowed-tools/);
+    }
   });
 });
 

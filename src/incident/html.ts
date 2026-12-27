@@ -5,10 +5,11 @@
 import { mask } from "../normalize/mask.ts";
 import { LEVELS, type Level } from "../normalize/types.ts";
 import { actionOf, type Result } from "../outputs/group.ts";
+import { visible } from "../outputs/table.ts";
 import type { Pack } from "./pack.ts";
 
 const ESC: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
-export const h = (s: unknown) => mask(String(s ?? "")).replace(/[&<>"']/g, (c) => ESC[c]!);
+export const h = (s: unknown) => visible(mask(String(s ?? ""))).replace(/[&<>"']/g, (c) => ESC[c]!);
 export const count = (n: number, one: string) => `${h(n)} ${one}${n === 1 ? "" : "s"}`;
 // The only links any report carries. A compile-time constant: nothing from a transcript is ever interpolated into it.
 export const CREDIT = '<p><a href="https://github.com/Raman-Lab1/RetroHound" rel="noopener noreferrer">RetroHound</a> by <a href="https://github.com/Raman-kr1" rel="noopener noreferrer">Raman Kumar</a></p>';

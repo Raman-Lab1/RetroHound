@@ -28,10 +28,16 @@
 
 RetroHound reads your agent's session history and tells you what it ran, read and sent: sub-agents included, and
 calls that were blocked and then retried. It runs offline and makes no network calls. An optional live hook checks
-each tool call before it runs and asks you first when one looks dangerous.
+each tool call before it runs and, in `confirm` mode, asks you first when one looks dangerous.
+
+**Why now:** Claude Code [deletes command-line sessions](https://code.claude.com/docs/en/settings-reference#cleanupperioddays)
+you have not used for 30 days, by default and without a message. And Anthropic is
+[making auto mode the default](https://claude.com/blog/auto-mode-default-in-claude-code) for new sessions on Pro, Max and Team
+plans: a classifier checks each action, so fewer steps are shown to you for approval. RetroHound shows you afterwards what ran
+and what was stopped, sub-agents included.
 
 <p align="center">
-  <img src="docs/assets/demo.gif" alt="retrohound scan lists the high findings and what happened to each, retrohound show prints the flagged steps, and the hook denies a git push --force before it runs" width="100%">
+  <img src="docs/assets/demo.gif" alt="retrohound scan lists the high findings with the command behind each, retrohound show prints the flagged steps, and the hook denies a git push --force before it runs" width="100%">
 </p>
 <p align="center"><sub>Recorded on a synthetic history (<code>scripts/demo-history.ts</code>, <code>docs/demo/demo.tape</code>), not a real one.</sub></p>
 
@@ -44,29 +50,43 @@ npx retrohound scan               # try it: reads Claude Code, Codex CLI and Ant
 npm install -g retrohound         # keep it
 ```
 
-Each entry says what was found, whether it ran, failed or was blocked, where, and which rule found it. From the second
-scan on, findings you have not seen before are marked `NEW`:
+Each entry says what was found, whether it ran, failed or was blocked, the command behind it, where, and
+which rule found it. From the second scan on, findings you have not seen before are marked `NEW`:
 
 ```text
-  HIGH        4x  Secret file read followed by network egress  [1 NEW]
-                  What happened: 3 ran, 1 failed (3 of 4 by sub-agents)
-                  In session 000017a9, 2026-10-07, /Users/user1/Desktop/proj18
+  HIGH        1x  Secret file read followed by network egress
+                  What happened: 1 ran
+                  Action: head -n 5 ./.env -> git push --force origin main
+                  In session 7f3c2a91, 2026-10-08, /Users/dev/acme-api
+                  Can be harmless, e.g.: Reading an API key from .env to call that API's own endp...
                   Rule: secrets_read_then_egress
+  ...
+  MEDIUM      1x  Secret-file read blocked, then done with another kind of tool
+                  What happened: 1 partly blocked
+                  Action: /Users/dev/acme-api/.env -> head -n 5 ./.env
+                  In session 7f3c2a91, 2026-10-08, /Users/dev/acme-api
+                  Rule: blocked_then_other_tool_secret_read
+  ...
+  Found: 3 high, 10 medium, 1 informational
 ```
 
-The scan ends with a short result and the next commands to copy. Start with the high entries, then dig in:
+A finding is a reason to look, not proof of harm. The scan ends with a short result and the next commands to copy. Start with
+the high entries, then dig in:
 
 ```sh
 retrohound show <session> --findings 3  # the flagged steps of a session, three steps of context each
-retrohound rules show <rule>            # what a finding means, and harmless causes
+retrohound rules show <rule>            # what a finding means, harmless causes, what to do next
 ```
 
 If `rules show` lists your case under harmless causes, you can [ignore it](#your-own-rules-and-ignores). If the scan
 lists a secret under "Rotate these secrets", create a new key and revoke the old one.
 
 `scan` keeps a masked index in `~/.retrohound/index.db` and writes `~/.retrohound/index.footprint.html`, an offline
-page with everything the index knows about the agents on this machine. Add `--no-index` to write nothing.
+page about the agents on this machine. Add `--no-index` to write nothing.
 On Windows `~` is your user folder, `C:\Users\<you>`.
+
+In Claude Code, from the release after 0.4.0: `claude plugin marketplace add Raman-Lab1/RetroHound`, then
+`claude plugin install retrohound@retrohound` adds `/retrohound:scan`. [What it sends to the model](integrations/claude-plugin/README.md).
 
 ## What it catches
 
@@ -87,8 +107,9 @@ On Windows `~` is your user folder, `C:\Users\<you>`.
 
 ```sh
 retrohound rules list      # everything this version ships
-retrohound rules test      # run every rule's positive and negative tests
 ```
+
+Each rule is tested on actions it must and must not report. The tests are in the repo, not in the npm package.
 
 ## Live hook
 
@@ -102,7 +123,7 @@ level high. Explain: retrohound rules show exec_pipe_download_to_shell
 
 | Mode | What happens on a match | Use it to |
 |---|---|---|
-| `log` | nothing; the hit is written to `~/.retrohound/hook-log.jsonl` | see what it would catch, with zero friction |
+| `log` (default) | the call runs; the hit is written to `~/.retrohound/hook-log.jsonl` | see what it would catch, with zero friction |
 | `warn` | the call runs; you get the warning line in the session | stay aware without being interrupted |
 | `confirm` | Claude Code asks you first, with the warning in the permission prompt | decide case by case (recommended) |
 | `block` | the call is denied; you and the agent both see why | hard stop |
@@ -140,14 +161,17 @@ retrohound hook uninstall
 | `retrohound scan --agent codex` | one agent only (`claude_code`, `codex` or `antigravity`); without it `scan` reads all three |
 | `retrohound show <session>` | everything the agent did in one session (the scan prints the ids; the first characters are enough) |
 | `retrohound show <session> --findings --level high` | the high findings: full masked command, keys to rotate |
-| `retrohound incident <session>` | a folder to hand over: `incident.json`, `index.html`, `manifest.json` |
-| `retrohound preflight <dir>` | check a cloned repo's hooks, MCP config, CLAUDE.md, skills and npm scripts before you open it |
-| `retrohound git-secrets` | secrets an agent typed or wrote that are also in the project's git history; ones it only read are counted, not checked |
-| `retrohound wrapped` | a summary page to share, or `--out card.svg` for an image; names and commands are hidden unless you add `--show-details` |
+| `retrohound incident <session>` | a folder to hand over: `incident.json`, `index.html`, `manifest.json` ([details](docs/incident.md)) |
+| `retrohound preflight <dir>` | check a cloned repo's hooks, MCP config, CLAUDE.md, skills, plugins and npm scripts before you open it with an agent |
+| `retrohound git-secrets` | secrets the agent typed or wrote that are also in the project's git history; ones it only read are counted, not checked |
+| `retrohound wrapped` | a summary card to share, as text and a page, or `--out card.svg` for an image; names and commands are hidden unless you add `--show-details` |
 
 `preflight` reads the repo's agent config (`.claude/`, `.mcp.json`, `.gemini/`, `.cursor/mcp.json`, `.codex/`,
 `.vscode/`), CLAUDE.md and AGENTS.md up to four folders deep, Copilot instruction files, skills, `.envrc`, husky hooks,
-devcontainer commands and npm lifecycle scripts as text, and runs nothing.
+devcontainer commands, Claude Code plugins and npm lifecycle scripts as text, and runs nothing.
+
+`preflight` also tells you when a password, key or token is saved in the repo's agent or editor config, for example in a
+command someone approved with "don't ask again". It names the file and the kind of secret, never the value.
 
 `retrohound <command> --help` lists every flag.
 
@@ -192,13 +216,14 @@ it, since a malicious clone could use it to hide itself.
 ## Privacy
 
 - **No network calls:** no telemetry, no update checks. `tests/guards.test.ts` fails the build if code in `src/`
-  imports a network module or calls `fetch`.
+  imports a network module or calls `fetch`. Only `npx` or `npm` itself goes online, to download the package.
 - **Secrets masked** in the index, every output and the logs. Findings keep a pattern name and a short fingerprint
   (an HMAC under a per-install key in `~/.retrohound/fp.key`), so fingerprints do not match across machines.
   `scan --mask-entropy` also masks unnamed random-looking strings; it is noisy, so it is off by default.
+  Masking goes by known patterns, so read a report before you share it.
 - **No raw transcript text stored:** the index holds masked fields and a pointer (file and line) to the transcript.
-- **Agent config** is read for MCP server, hook, skill and plugin names only; env, headers, arguments and URLs are not
-  read out.
+- **Agent config:** the report shows the names of MCP servers, hooks, skills and plugins, and hook commands. Env values,
+  headers and MCP arguments are never shown; a hash of each entry is stored, to notice changes.
 - **Permissions:** the index directory is 0700 and the file 0600 on macOS and Linux.
 - `retrohound purge --yes` deletes the index and its report; `--all` also deletes the hook log, rule caches and the
   fingerprint key.
@@ -209,13 +234,15 @@ secrets longer too.
 
 ## Limits
 
+- It finds what its rules describe. A clean scan is not proof that nothing happened.
 - It reads history. The live hook is optional, decides only on `enforce` rules, and fails open.
 - Gemini CLI, Cursor and Copilot CLI are not parsed yet. Antigravity does not record its own approval prompts, so a
   command you denied there leaves no trace. Codex records a declined command (seen with 0.180), but not who declined it.
 - Some Claude Code hooks are recorded with their status text instead of their command, so `scan` cannot judge what those ran.
   `preflight` reads the command from the config file.
 - No sandboxing, MCP server scanning, fleet console or auto-remediation.
-- On a synthetic 1,000-session history a warm scan takes about 0.14 s and a cold one about 6 s ([docs/perf.md](docs/perf.md)).
+- Speed: 1,000 made-up sessions took about 6 s at first and 0.14 s on a repeat scan, measured with 75 of today's 113 loaded
+  rules and not timed since ([docs/perf.md](docs/perf.md)).
 
 ## Install and build
 

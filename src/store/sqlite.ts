@@ -4,7 +4,9 @@
 // undefined as params (Node throws where Bun would not; SqlValue keeps them out, so map optional fields to null).
 // Rows from Node have a null prototype: read fields, don't compare whole rows.
 import { spawnSync } from "node:child_process";
+import { accessSync, constants, existsSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
+import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export type SqlValue = string | number | bigint | Uint8Array | null;
@@ -33,49 +35,73 @@ type Engine = {
   exec(sql: string): unknown;
   close(): void;
 };
-type EngineClass = new (path: string, options?: object) => Engine;
+type EngineClass = new (path: string, options?: object | number) => Engine;
 
 const require = createRequire(import.meta.url);
 
-// What Bun throws when a WAL copy has no -wal/-shm to open beside it.
+// SQLITE_OPEN_READONLY | SQLITE_OPEN_URI. With `{ readonly: true }` it depends on how SQLite was built whether Bun takes a URI:
+// it does on macOS, and did not on Linux.
+const BUN_READ_ONLY = 0x01 | 0x40;
+
+// What SQLite says when a WAL index has no -wal/-shm beside it and they cannot be created.
 const NO_SHM = /unable to open|readonly|disk I\/O|shm/i;
 
-function connect(path: string, readonly: boolean, wait: boolean): Engine {
-  const patient = (db: Engine): Engine => {
-    if (wait) db.exec("PRAGMA busy_timeout = 30000"); // both engines default to 0: "database is locked" at once
-    return db;
-  };
-  if (process.versions.bun) {
-    // On macOS Bun uses the system SQLite, which keeps -wal/-shm after close; a read-only open needs them there.
-    const { Database } = require("bun:sqlite") as { Database: EngineClass };
-    if (!readonly) return patient(new Database(path));
-    try {
-      const db = patient(new Database(path, { readonly: true }));
-      // The open is lazy: the failure shows on the first read. Finalize the probe, or Bun's close() leaves a zombie
-      // connection and the writer's close can no longer remove -wal/-shm.
-      const probe = db.prepare("SELECT 1 FROM sqlite_master LIMIT 1");
-      probe.get();
-      probe.finalize?.();
-      return db;
-    } catch (e) {
-      if (!NO_SHM.test(String((e as Error)?.message))) throw e; // SQLITE_BUSY or locked: a live WAL, an immutable open would read it stale
-      // A WAL index copied without its -wal/-shm cannot be opened read-only (the shm cannot be created). It has no
-      // writer, so an immutable open reads it as it is; a live index that fails here (missing file, not a database) fails the same way.
+function engine(): EngineClass {
+  if (process.versions.bun) return (require("bun:sqlite") as { Database: EngineClass }).Database;
+  const m = require("node:sqlite") as { Database?: EngineClass; DatabaseSync: EngineClass };
+  return m.Database ?? m.DatabaseSync; // DEP0210 rename
+}
+
+const patient = (db: Engine, wait: boolean): Engine => {
+  if (wait) db.exec("PRAGMA busy_timeout = 30000"); // both engines default to 0: "database is locked" at once
+  return db;
+};
+
+/** Opens `path` read-only. `name` is what a second open must use: the path, or a URI that reads it as immutable. */
+function connectReadOnly(path: string, wait: boolean): { db: Engine; name: string } {
+  const Sqlite = engine();
+  const readOnly = process.versions.bun ? BUN_READ_ONLY : { readOnly: true };
+  let db: Engine | undefined;
+  try {
+    db = patient(new Sqlite(path, readOnly), wait);
+    // The open is lazy: the failure shows on the first read. Finalize the probe, or Bun's close() leaves a zombie
+    // connection and the writer's close can no longer remove -wal/-shm.
+    const probe = db.prepare("SELECT 1 FROM sqlite_master LIMIT 1");
+    probe.get();
+    probe.finalize?.();
+    return { db, name: path };
+  } catch (e) {
+    db?.close();
+    if (!NO_SHM.test(String((e as Error)?.message))) throw e; // SQLITE_BUSY or locked: a live WAL, an immutable open would read it stale
+    // A WAL index in a read-only folder has no writer, so an immutable open reads it as it is. That open ignores -wal:
+    // when changes wait in one, it would show the index as it was before them.
+    const changes = statSync(`${path}-wal`, { throwIfNoEntry: false })?.size;
+    if (!changes) {
       try {
-        return new Database(`${pathToFileURL(path).href}?immutable=1`, { readonly: true });
+        const name = `${pathToFileURL(path).href}?immutable=1`;
+        return { db: new Sqlite(name, readOnly), name };
       } catch {
-        throw e;
+        // a missing file, or Node before 22.15, which takes no URI
       }
     }
+    if (!existsSync(path) || writable(dirname(path))) throw e;
+    throw new Error(`cannot read ${path} in a read-only folder. Copy it${changes ? ` and ${path}-wal, which holds its latest changes,` : ""} to a folder you can write to, and pass the copy with --db`);
   }
-  const m = require("node:sqlite") as { Database?: EngineClass; DatabaseSync: EngineClass };
-  return patient(new (m.Database ?? m.DatabaseSync)(path, { readOnly: readonly })); // DEP0210 rename
+}
+
+function writable(dir: string): boolean {
+  try {
+    accessSync(dir, constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Opens `path`, creating it unless `readonly`. Writes through a readonly handle throw, and so does a missing file.
  * `wait`: up to 30 s for another process's lock. For our own index only: another program's database may stay locked. */
 export function open(path: string, { readonly = false, wait = false }: { readonly?: boolean; wait?: boolean } = {}): Db {
-  const db = connect(path, readonly, wait);
+  const db = readonly ? connectReadOnly(path, wait).db : patient(new (engine())(path), wait);
   const prepared: ReturnType<Engine["prepare"]>[] = [];
   return {
     prepare(sql) {
@@ -101,9 +127,7 @@ export function open(path: string, { readonly = false, wait = false }: { readonl
 const CHILD = `const [p, sql, max] = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
 const cell = (v) => (typeof v === "bigint" ? Number(v) : v instanceof Uint8Array ? "<blob>" : v);
 try {
-  const bun = (p) => { const d = new (require("bun:sqlite").Database)(p, { readonly: true }); d.prepare("SELECT 1 FROM sqlite_master LIMIT 1").get(); return d; };
-  // a WAL copy without -wal/-shm does not open read-only on Bun: retry immutable (same fallback as connect())
-  const db = process.versions.bun ? (() => { try { return bun(p); } catch (e) { if (!/unable to open|readonly|disk I\\/O|shm/i.test(String(e && e.message))) throw e; try { return bun(require("node:url").pathToFileURL(p).href + "?immutable=1"); } catch { throw e; } } })() : new (require("node:sqlite").DatabaseSync)(p, { readOnly: true });
+  const db = process.versions.bun ? new (require("bun:sqlite").Database)(p, ${BUN_READ_ONLY}) : new (require("node:sqlite").DatabaseSync)(p, { readOnly: true });
   const rows = [];
   for (const r of db.prepare(sql).iterate()) {
     rows.push(Object.fromEntries(Object.entries(r).map(([k, v]) => [k, cell(v)])));
@@ -121,7 +145,9 @@ try {
  * Throws the SQLite error message.
  */
 export function queryInChild(path: string, sql: string, maxRows: number, ms: number): Row[] | null {
-  const r = spawnSync(process.execPath, ["-e", CHILD], { input: JSON.stringify([path, sql, maxRows]), timeout: ms, killSignal: "SIGKILL", encoding: "utf8", maxBuffer: 64 << 20 });
+  const { db, name } = connectReadOnly(path, false); // here, so that the child needs no copy of the fallback
+  db.close();
+  const r = spawnSync(process.execPath, ["-e", CHILD], { input: JSON.stringify([name, sql, maxRows]), timeout: ms, killSignal: "SIGKILL", encoding: "utf8", maxBuffer: 64 << 20 });
   if ((r.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT") return null;
   let out: { rows?: Row[]; error?: string };
   try {

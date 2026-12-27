@@ -89,6 +89,9 @@ describe("renderFootprint", () => {
     expect(html).toContain(`<li class="warn">Claude Code deletes transcripts after 30 days`);
     expect(html).toContain(`<div class="t hot"><b>1</b>critical findings</div>`);
     expect(html).toContain("<code>retrohound show 0123abcd</code>");
+    const d = sample();
+    d.agents[0]!.projects[0]!.list[0]!.session_id = ";id;#aaaa";
+    expect(renderFootprint(d)).toContain("<code>retrohound show &quot;;id;#aaa&quot;</code>");
     expect(html).toContain("domains contacted in the same sessions");
     const at = ["Overview", "Findings", "What must I rotate?", "Can I trust this data?"].map((t) => html.indexOf(`<h2>${t}</h2>`));
     expect(at).toEqual([...at].sort((a, b) => a - b)); // what to act on comes first
@@ -100,11 +103,18 @@ describe("renderFootprint", () => {
     expect(html).not.toContain("more sessions not shown; use"); // footer: omitted.sessions is 0
   });
 
+  test("says that an ignore file does not apply here", () => expect(html).toContain("ignore file leaves out of <code>scan</code> are listed and counted here too"));
+
+  test("the message and the command stand next to the level, so a narrow window shows them", () => {
+    expect(html).toContain("<tr><th>level</th><th>message</th><th>command, URL or file</th><th>rules</th>");
+    expect(html).toMatch(/<span class="b critical">critical<\/span><\/td><td><div class="m">ran: /);
+  });
+
   test("a short token= value does not swallow the markup after it", () => {
     const d = sample();
     d.finding_groups[0]!.message = "login with token=abc";
     const page = renderFootprint(d);
-    expect(page).toContain("token=abc</td><td>-</td></tr>");
+    expect(page).toContain("token=abc</div></td><td>-</td><td");
     expect(page).toContain(`<span class="b low">low</span>`); // the next row's badge is still markup
   });
 
@@ -132,9 +142,9 @@ describe("renderFootprint", () => {
     const d = sample();
     d.finding_groups[0]!.action = `echo ${KEY} ${EVIL}`;
     const page = plain(renderFootprint(d));
-    expect(page).toContain("…[masked] &lt;/details&gt;&lt;script&gt;alert(1)&lt;/script&gt;</td></tr>");
+    expect(page).toContain("…[masked] &lt;/details&gt;&lt;script&gt;alert(1)&lt;/script&gt;</td>");
     expect(page).not.toContain(KEY);
-    expect(page).toContain("<td>ok</td><td>-</td></tr>");
+    expect(page).toContain("ok</div></td><td>-</td>");
   });
 
   test("a project whose sessions fell outside the cap says so", () => {

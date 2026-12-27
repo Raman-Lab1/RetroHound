@@ -17,7 +17,7 @@ test("hosts, remotes and domains are hashed; loopback stays", () => {
   expect(out).toContain("localhost:3000/a");
   expect(out).toContain(":8443/x");
   expect(fix("https://github.com/acme-co/secret-repo")).toBe(fix("https://github.com/acme-co/secret-repo"));
-  expect(fix.host("evil.corp-client.test")).not.toContain("corp-client");
+  expect(fix("https://evil.corp-client.test")).toMatch(/^https:\/\/anon-\w+\.invalid$/);
 });
 
 test("bare scp/rsync hosts and ssh -J/-l/-o values are hashed", () => {

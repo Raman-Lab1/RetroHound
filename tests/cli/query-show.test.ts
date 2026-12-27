@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import type { IO } from "../../src/cli/io.ts";
 import { main } from "../../src/cli/main.ts";
 import { COLLECTORS } from "../../src/collectors/index.ts";
+import { arg } from "../../src/outputs/table.ts";
 
 const base = mkdtempSync(join(tmpdir(), "rh-qs-"));
 afterAll(() => rmSync(base, { recursive: true, force: true }));
@@ -119,6 +120,12 @@ describe("query", () => {
 });
 
 describe("show", () => {
+  test("a level has the colour the scan table gives it: only critical is bold", async () => {
+    io.isTTY = true;
+    await run("show", "abcd1111", "--db", db, "--rules", join(dir, "rules"));
+    expect(out).toContain("      \x1b[31mHIGH\x1b[39m  ");
+  });
+
   test("an 8-char-style prefix shows the timeline with the finding at its primary event", async () => {
     expect(await run("show", "abcd1", "--db", db, "--rules", join(dir, "rules"))).toBe(0);
     expect(out).toContain("Session abcd1111");
@@ -177,7 +184,7 @@ describe("show", () => {
       expect(out).toContain("8 events, 3 findings");
       expect(kept()).toEqual(["n1", "--", "n3", "--", "n7"]);
       expect(out).toMatch(/Bash  \[interrupted or no recorded result\]\n {6}HIGH  Hit command \(hit\)\n {6}hitcmd n1\n/);
-      expect(out).toContain("retrohound rules show hit\n");
+      expect(out).toContain(`retrohound rules show hit --rules ${arg(join(dir, "rules"))}\n`);
     });
 
     test("context windows that overlap merge into one block", async () => {
@@ -316,11 +323,10 @@ describe("show", () => {
 
 describe("scan summary (Claude Code)", () => {
   test("--root <config>/projects reads settings.json and history.jsonl from the config dir; --no-index uses --db", async () => {
-    writeFileSync(join(dir, "claude", "settings.json"), JSON.stringify({ cleanupPeriodDays: 90 }));
+    writeFileSync(join(dir, "claude", "settings.json"), JSON.stringify({ cleanupPeriodDays: 5 }));
     writeFileSync(join(dir, "claude", "history.jsonl"), ["abcd1111", "gone0000"].map((sessionId) => JSON.stringify({ sessionId })).join("\n"));
     expect(await run("scan", "--root", join(dir, "claude", "projects"), "--db", db, "--rules", join(dir, "rules"), "--no-index")).toBe(0);
-    expect(out).toContain("History window: 90 days");
-    expect(out).not.toContain("3650");
+    expect(out).toContain("not used for 5 days. Going by file dates, 2 may go within 7 days.");
     expect(out).toContain("1 session in history.jsonl has no transcript");
   });
 

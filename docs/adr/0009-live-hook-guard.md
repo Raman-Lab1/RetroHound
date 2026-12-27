@@ -33,7 +33,7 @@ careful: attackers abuse exactly this file.
   timestamped backup with the file's mode (0600 for a new file); re-check the file before writing; write a temp file,
   fsync, rename; verify that nothing outside its own entry changed, else restore. `uninstall` removes only its entry.
 - **Install path safety:** the hook runs on every tool call, so its runtime and entry file must not be writable by
-  others (README, "Hook install safety"). `hook status` re-checks the installed paths every time.
+  others (`docs/integrations.md`, "Live hook"). `hook status` re-checks the installed paths every time.
 - The hook maps its payload with the same tool-call function as the collector (0005), and keeps a parsed-rule cache
   next to its log so a call does not re-parse YAML.
 
@@ -58,7 +58,7 @@ installer and path checks. Set up from the vendors' documentation, tested on tem
 - Amendment 2026-12-23, command length. An agent drops a hook that passes its 5 s timeout and runs the call, so padding a
   command until the rules were too slow got it past the guard. A `command_line` over 64 KB is now a hit of a built-in rule,
   `retrohound_hook_oversize`: denied, asked about or logged by mode, and not silenced by an ignore entry. File bodies
-  (Write, a heredoc into a file) are not counted; 1 MB of them is checked in about 0.2 s.
+  (Write, a heredoc into a file that the same command does not run) are not counted; 1 MB of them is checked in about 0.2 s.
   `tests/hooks/slow-commands.test.ts` times the shipped rules on padded commands just under the limit (about 1 s at worst).
 - Amendment 2026-12-02: the user sees every hit. The reason reads `RetroHound warning: <title>. Rule <name> (<ATT&CK
   id>), level <level>. Explain: retrohound rules show <name>`. For Claude Code the same text is also sent as

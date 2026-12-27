@@ -21,9 +21,9 @@ with dependencies inlined. Standalone `bun build --compile` binaries are 89–11
 - One npm package. `bin` points at `dist/cli.mjs`, built by `scripts/build.mjs` (`bun build`, Node target, minified,
   entry `src/cli/entry.ts`). Third-party code (`yaml`, `picocolors`, `commander`) is inlined, so the package has no
   runtime dependencies.
-- `files` ships the bundle, its third-party licence notices (`dist/THIRD_PARTY_LICENSES`), `NOTICE`, the rules and
-  their tests; npm adds the README and `LICENSE`. No install scripts. `engines.node` per 0001. The lockfile is
-  committed.
+- `files` ships the bundle, its third-party licence notices (`dist/THIRD_PARTY_LICENSES`), `NOTICE` and the rules;
+  npm adds the README and `LICENSE`. No install scripts. `engines.node` per 0001. The lockfile is committed.
+  Changed 2026-12-27: versions up to 0.4.0 also shipped the rules' tests, whose sample commands antivirus tools flag.
 - Publishing happens only from `.github/workflows/release.yml` on a `v*` tag, with npm trusted publishing (OIDC,
   automatic provenance). The workflow type-checks, runs the tests and checks that the tag matches `package.json`
   first. It stages the version (`npm stage publish`); a maintainer approves it with 2FA before it is public.

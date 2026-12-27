@@ -1,0 +1,12 @@
+{
+  "name": "retrohound",
+  "description": "RetroHound: check what your AI coding agent did, on your own machine.",
+  "owner": { "name": "Raman Kumar" },
+  "plugins": [
+    {
+      "name": "retrohound",
+      "source": "./integrations/claude-plugin",
+      "description": "Scan your agent's past sessions for risky actions with Sigma rules, and have the findings explained."
+    }
+  ]
+}

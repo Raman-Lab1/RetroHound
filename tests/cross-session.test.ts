@@ -63,6 +63,21 @@ test("a read in one session and a send in another of the same project fire once,
   expect(f).toMatchObject([{ rule_id: "2b7d1c64-5e0a-4f4e-9a53-3c1f8d6a7e90", session_id: "s1" }]);
 });
 
+test("--since and --project keep a joined finding when any of its sessions is in scope, and drop it when none is", async () => {
+  claude("s1", [[1, READ]]);
+  claude("s2", [[3, SEND]]);
+  expect(await both({ since: at(2) })).toEqual([[READ, SEND]]); // filed under s1, which ended before that
+  expect(await both({ since: at(4) })).toEqual([]);
+  expect(await both({ project: "w/app" })).toEqual([[READ, SEND]]);
+  expect(await both({ project: "elsewhere" })).toEqual([]);
+
+  claude("s2", [[3, "ls"]]);
+  codex([[3, SEND]]);
+  const { scan, findings } = await runScan({ ...opts, agent: "all", since: at(2) });
+  expect(cross(findings)).toHaveLength(1);
+  expect([scan.agents?.claude_code?.findings, scan.agents?.codex?.findings]).toEqual([0, 1]); // counted where its session in scope is
+});
+
 test("a parent Claude Code session and the Codex session it starts are joined", async () => {
   claude("s1", [[3, SEND]]);
   codex([[1, READ]]);

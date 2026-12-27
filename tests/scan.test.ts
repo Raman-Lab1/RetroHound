@@ -255,9 +255,9 @@ describe("runScan", () => {
 
   test("onRejected receives the rules the loader refused", async () => {
     writeFileSync(join(dir, "rules", "bad.yml"), "title: [unclosed\n");
-    let rejected = -1;
-    await runScan({ ...opts, onRejected: (r) => (rejected = r.length) });
-    expect(rejected).toBe(1);
+    let got: number[] = [];
+    await runScan({ ...opts, onRejected: (r, checked) => (got = [r.length, checked]) });
+    expect(got).toEqual([1, 1]); // and how many rules can report
   });
 
   test("unknown line types and malformed lines are counted, not fatal; a warm run re-reads nothing", async () => {
