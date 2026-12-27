@@ -10,14 +10,16 @@ export const PLAIN_KINDS: Record<string, string> = {
   sshpass_password: "an SSH password in a command",
   redis_password: "a Redis password in a command",
   mysql_password: "a MySQL password in a command",
+  docker_password: "a registry password in a command",
   password_flag: "a password or key in a command option",
   assignment: "a password or key in a setting",
   password_variable: "a password or key in a setting",
+  password_quoted: "a password or key in a setting",
   url_credential: "a password in a URL",
 };
-const SETTING = new Set(["assignment", "password_variable"]);
+const SETTING = new Set(["assignment", "password_variable", "password_quoted"]);
 // These look back along the command, so they are read in one command at a time, not across the entries of a JSON file.
-const COMMAND = new Set(["cli_user", "mysql_password", "redis_password"]);
+const COMMAND = new Set(["cli_user", "mysql_password", "redis_password", "docker_password"]);
 
 const PLACEHOLDER = /x{6}|0{6}|your(?:[-_]|api|key|token)|example|placeholder|redacted|(?:change|replace)[-_]?me/i;
 const SECRET_NAME = /(?:passw(?:or)?d|passphrase|_pwd|(?:^|[-_])pass|secret|token|api[-_]?key|secret[-_]?access[-_]?key|account[-_]?key)(?:[-_]?\d{1,3}|[-_](?:prod|production|staging|dev|test))?$/i;
@@ -78,6 +80,6 @@ export function savedSecretKinds(rel: string, text: string, plain: boolean): str
     ...weakMatches(text).filter((m) => !COMMAND.has(m.name)), // the file as written: `["--token","x"]`, `"password":"x"`, comments
     ...weakMatches(commands).filter((m) => m.name !== "cli_user"), // and as read: a quoted password in a command
     ...weakMatches(curl).filter((m) => m.name === "cli_user"),
-  ].filter((m) => isSavedSecret(m, script)).map((m) => (m.name === "password_variable" ? "assignment" : m.name));
+  ].filter((m) => isSavedSecret(m, script)).map((m) => (SETTING.has(m.name) ? "assignment" : m.name));
   return [...kinds, ...Object.keys(PLAIN_KINDS).filter((k) => found.includes(k))];
 }

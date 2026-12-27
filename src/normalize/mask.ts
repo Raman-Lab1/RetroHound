@@ -14,6 +14,12 @@ const PREFIX = String.raw`AKIA|ASIA|gh[pousr]_|github_pat_|glpat-|xox[abprs]-|[s
 // or a masked value, also one that still shows what kind it was (`AKIA…[masked]`).
 const value = (stop = "") => String.raw`(?![$<{(…"'\x60-]|(?:${PREFIX})…)(?:(?<=["'])(?:[^"'\\\n]|\\(?!["'])){3,200}[^\s"'\\]*|(?:[^\s"'\\${stop}]|\\(?!["'])){3,})`;
 
+// The rest of a command before an option, for a lookbehind: no separator, also not a line break written `\n` in JSON.
+const SAME_COMMAND = String.raw`(?:[^\n\\|;&]|\\(?!n)){0,200}`;
+// After an opening quote (group 2): all of the value up to the closing one, spaces and the other kind of quote included. Not a
+// variable, a placeholder, a masked value or the name of a type.
+const QUOTED = String.raw`(?![$<{(…]|(?:string|str|text|password|null|none|true|false)\\?["'])(?:(?!\2)(?:\\.|[^\\\n])){3,300}(?=\2)`;
+
 // Group 1 stays visible, the rest of the match is masked. `strong` = also detected and fingerprinted; the others are
 // too noisy to alert on. Transcripts hold attacker-influenced text, so no pattern may go quadratic: the bounds and
 // anchors below are what keep them linear (tests/mask.test.ts times each one).
@@ -51,7 +57,9 @@ const PATTERNS: { name: string; strong: boolean; re: RegExp }[] = [
   // Right after sshpass: a later `-p` is the port of ssh. The lookbehind comes after the option, so it runs only there. Both
   // before mysql, whose value may run on over an `&` and take the word `sshpass` with it.
   { name: "sshpass_password", strong: false, re: new RegExp(String.raw`(\bsshpass(?:\s+-[vV]){0,2}(?:\s+|\\?["']\s*,\s*\\?["'])-p(?:${GAP}|["']?))${value()}`, "g") },
-  { name: "redis_password", strong: false, re: new RegExp(String.raw`([\s"']-a(?<=\bredis-cli\b[^\n|;&]{0,200})${GAP})${value()}`, "g") },
+  { name: "redis_password", strong: false, re: new RegExp(String.raw`([\s"']-a(?<=\bredis-cli\b${SAME_COMMAND})${GAP})${value()}`, "g") },
+  // `-p x` and `-px` of a login only: that of `docker run` is a port.
+  { name: "docker_password", strong: false, re: new RegExp(String.raw`([\s"']-p(?<=\b(?:docker|podman)[\s"',\\]{1,8}login\b${SAME_COMMAND})(?:=|${GAP}|["']?))${value()}`, "g") },
   { name: "mysql_password", strong: false, re: /(?<=\b(?:mysql|mysqldump|mysqladmin|mariadb)\b[^\n|;&]{0,200})(\s-p["']?)(?![$<{(…"'])(?:(?<=-p["'])[^"'\n]{1,200}|[^\s"']+)/g },
   // `--password x`, `--api-key=x`, `--github-token x`; not `--token-file x`, `--no-password x` or docker's `--secret id=x`.
   {
@@ -59,6 +67,9 @@ const PATTERNS: { name: string; strong: boolean; re: RegExp }[] = [
     strong: false,
     re: new RegExp(String.raw`(--(?!no-)(?:[a-z0-9]{1,30}[-_]){0,4}(?:pass(?:word|wd|phrase)?|(?:auth|access|api|bearer)?token|(?:client|api|app)?secret|(?:api|access|secret|auth)[-_]?key)(?:=(?:\\?["'])?|${GAP}))(?!(?:id|type)=)${value()}`, "gi"),
   },
+  // `"db_password":"two words"`, and `DB_PASSWORD: "two words"` in upper case: before `assignment`, which stops at a space.
+  { name: "password_quoted", strong: false, re: new RegExp(String.raw`((?:pass(?:word|wd|phrase)|[_-]pass|[_-]pwd)\\?["']\s{0,8}:\s{0,8}(\\?["']))${QUOTED}`, "gi") },
+  { name: "password_quoted", strong: false, re: new RegExp(String.raw`((?:PASSWORD|PASSWD|PASSPHRASE|_PASS|_PWD)\s{0,8}[=:]\s{0,8}(\\?["']))${QUOTED}`, "g") },
   // Masks KEY=<value ≥ 8 chars>, also JSON-escaped (`\"password\":\"x\"`), skipping $VAR, <placeholder>, ${VAR},
   // $(cmd) and an already masked value. PASS covers PASSWORD, PASSWD and DB_PASS; `_PWD` is MYSQL_PWD, not $PWD.
   {
@@ -72,7 +83,7 @@ const PATTERNS: { name: string; strong: boolean; re: RegExp }[] = [
     strong: false,
     re: new RegExp(String.raw`((?:PASSWORD|PASSWD|PASSPHRASE|_PASS|MYSQL_PWD|REDISCLI_AUTH)=(?:\\?["'])?)(?!(?:true|false|null|none)\b)${value("&;,)}")}`, "g"),
   },
-  { name: "url_credential", strong: false, re: /(\b\w+:\/\/[^\s:/@]+:)[^\s@/]{3,}(?=@)/g },
+  { name: "url_credential", strong: false, re: /(\b\w+:\/\/[^\s:/@]*:)[^\s@/]{3,}(?=@)/g }, // the user may be empty: `redis://:x@host`
 ];
 const STRONG = PATTERNS.filter((p) => p.strong);
 const WEAK = PATTERNS.filter((p) => !p.strong);
@@ -94,11 +105,13 @@ function highEntropy(t: string): boolean {
 
 // Percent-encoding and JSON escapes hide a secret from the table: in `token%3Dghp_...` and `\nghp_...` a word character comes
 // right before the token, and `password%3Dx` has no `=`. So the table also reads the text with those undone, level by level.
-const ESCAPE = /%([\da-f]{2})|\\(?:u([\da-f]{4})|([nrtbf]))/gi;
-const CONTROL: Record<string, string> = { n: "\n", r: "\r", t: "\t", b: "\b", f: "\f" };
+// JSON inside JSON doubles the backslashes, so a run of them counts as one (`(?<!\\)` keeps a long run linear).
+const ESCAPE = /%([\da-f]{2})|(?<!\\)\\+(?:u([\da-f]{4})|([nrtbf/"]))/gi;
+const CONTROL: Record<string, string> = { n: "\n", r: "\r", t: "\t", b: "\b", f: "\f", "/": "/", '"': '"' };
 const FORM = /(?:BEGIN|bearer|authorization(?::|%3A))\+/i; // a form writes a space as `+`
-// JSON escapes are in every multi-line tool input, so there only one right before a token is worth another reading.
-const ENCODED = new RegExp(String.raw`%[\da-f]{2}|\\(?:u[\da-f]{4}|[nrtbf])(?=${PREFIX}|bearer|authorization)`, "i");
+// `\n` is in every multi-line tool input, so there only one right before a token is worth another reading. Some JSON writers
+// also escape `/`, `=`, `:` or `&`, and JSON inside JSON writes a quote as `\\\"`.
+const ENCODED = new RegExp(String.raw`%[\da-f]{2}|\\(?:/|\\"|u00[2-7][\da-f]|(?:u[\da-f]{4}|[nrtbf])(?=${PREFIX}|bearer|authorization))`, "i");
 const MAX_LEVELS = 4;
 
 /** One level of `%XX`, `\n` and `\uXXXX` undone, one character for each. */
@@ -148,9 +161,14 @@ function maskEncoded(s: string): string {
   return out + s.slice(last);
 }
 
+/** Repeated until nothing changes: `…[masked]` can make a name before it look like one with a longer value (`KEY%3AKEY=x`). */
 function named(s: string): string {
-  s = maskEncoded(s); // first: the table alone would mask `Bearer abc%2Fdef` only up to the `%`
-  for (const { re } of PATTERNS) s = s.replace(re, `$1${MARK}`);
+  for (let i = 0; i < 4; i++) {
+    const was = s;
+    s = maskEncoded(s); // first: the table alone would mask `Bearer abc%2Fdef` only up to the `%`
+    for (const { re } of PATTERNS) s = s.replace(re, `$1${MARK}`);
+    if (s === was) break;
+  }
   return s;
 }
 
@@ -188,8 +206,11 @@ export function secretKinds(s: string): string[] {
   return maskEntropy && [...named(s).matchAll(ENTROPY)].some(([t]) => highEntropy(t)) ? [...kinds, "high_entropy"] : kinds;
 }
 
+const HELD = /%[\da-f]{2}|\\(?:\/|u[\da-f]{4})/i;
+const CUT = /^(?:%[\da-f]{2}|\\+(?:\/|u[\da-f]{4}))/i;
+
 // A token is the same secret with or without `Bearer `, and a key block the same in raw or JSON-escaped text.
-const tokenOf = (match: string) => match.replace(/^[^\n]*?bearer\s+|\\[nr]|\s/gi, "");
+const tokenOf = (match: string) => match.replace(/^[^\n]*?bearer\s+|\\{1,8}[nr]|\s/gi, "");
 
 // The per-install fingerprint key (ADR 0007): 32 random bytes, made on the first secret seen. Created whole (written to a
 // temp file, then hard-linked into place) so a crash or a racing hook never leaves a short key; opened without
@@ -253,8 +274,9 @@ export function secretFingerprints(s: string): string[] {
   for (const { name, re } of STRONG) for (const [i, text] of texts.entries()) {
     for (const m of text.matchAll(re)) {
       const [match] = m;
-      // Still encoded, or cut short at a `%XX`: the next reading has the whole token, and one secret is one fingerprint.
-      if (i < texts.length - 1 && /%[\da-f]{2}/i.test(match + text.slice(m.index + match.length, m.index + match.length + 3))) continue;
+      // Still encoded, or cut short at a `%XX`, `\/` or `\u002f`: the next reading has the whole token, and one secret is one fingerprint.
+      const end = m.index + match.length;
+      if (i < texts.length - 1 && (HELD.test(match) || CUT.test(text.slice(end, end + 16)))) continue;
       const k = key();
       if (!k) return [];
       const fp = createHmac("sha256", k).update(tokenOf(match)).digest("hex").slice(0, 16);

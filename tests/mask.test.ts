@@ -69,6 +69,16 @@ const MASK_ONLY: [plain: string, masked: string][] = [
   ["sshpass -v -p'PLACEHOLDER pass' ssh host", "sshpass -v -p'…[masked]' ssh host"],
   ['["sshpass","-p","PLACEHOLDERpw","ssh","-p","2222"]', '["sshpass","-p","…[masked]","ssh","-p","2222"]'],
   ["redis-cli -h host -p 6379 -a PLACEHOLDERpw ping", "redis-cli -h host -p 6379 -a …[masked] ping"],
+  ["docker login -p PLACEHOLDERpw host && docker run -p 8080:80 img", "docker login -p …[masked] host && docker run -p 8080:80 img"],
+  ["podman login --username u -p 'PLACEHOLDER pass' host", "podman login --username u -p '…[masked]' host"],
+  ["docker login -u u -pPLACEHOLDERpw", "docker login -u u -p…[masked]"],
+  ['["docker","login","-u","u","-p","PLACEHOLDERpw"]', '["docker","login","-u","u","-p","…[masked]"]'],
+  ['{"DB_PASSWORD":"my old dog","x":"y"}', '{"DB_PASSWORD":"…[masked]","x":"y"}'],
+  ['{"password": "it\'s PLACEHOLDER \\"x\\" y", "a": 1}', '{"password": "…[masked]", "a": 1}'],
+  ['"{\\"userPassword\\":\\"my old dog\\",\\"x\\":1}"', '"{\\"userPassword\\":\\"…[masked]\\",\\"x\\":1}"'],
+  ["DB_PASSWORD='PLACEHOLDER old dog' run", "DB_PASSWORD='…[masked]' run"],
+  ['DB_PASSWORD: "it\'s an old dog"', 'DB_PASSWORD: "…[masked]"'],
+  ["redis://:PLACEHOLDERpw@cache.example.invalid:6379/0", "redis://:…[masked]@cache.example.invalid:6379/0"],
   ["PGPASSWORD=pw1 psql", "PGPASSWORD=…[masked] psql"],
   ["MYSQL_PWD='p w' mysql", "MYSQL_PWD='…[masked]' mysql"],
   ["docker run -e DB_PASS=pw1 img", "docker run -e DB_PASS=…[masked] img"],
@@ -125,6 +135,10 @@ const NEGATIVE = [
   "sshpass -f pw.txt ssh -p 2222 host",
   'redis-cli -a "$PW" ping',
   "grep -a word f; redis-cli ping",
+  "docker run -p 8080:80 img", "docker login host; docker run -p 8080:80 img",
+  "docker login host\\ndocker run -p 8080:80 img", // a line break in JSON text
+  "docker login -u u -p $PW host", "docker login --password-stdin host", "podman compose -p project up",
+  '{"password":"string"}', '{"password":"${DB_PASSWORD}","password_hint":"my old dog"}', 'label(password: "my old dog")', "http://host:8080/a@b",
   "PGPASSWORD=$PW psql",
   "PGPASSWORD= psql",
   "SKIP_PASSWORD=true PASS=12",
@@ -162,6 +176,10 @@ describe("mask(mask(x)) === mask(x)", () => {
     "Bearer " + "AK" + "IA" + UP,
     "Authorization: Bearer " + JWT,
     "mysql -p$PW -pPLACEHOLDERpw -pPLACEHOLDER2",
+    "KEY\\u003dKEY=%20x", // the masked value makes the first name's value long enough
+    "token%3AKEY://%20%25'",
+    'mysql "password":"-pPLACEHOLDERpw it\'s"',
+    "postgres:\\/\\/app:PLACEHOLDERpw@db.example.invalid",
   ];
   test.each(fragments)("%s", (x) => expect(mask(mask(x))).toBe(mask(x)));
   test("every pair of fragments, with each joiner", () => {
@@ -186,6 +204,9 @@ describe("encoded secrets", () => {
     ["percent four times", (s) => enc(enc(enc(enc(s))))],
     ["form, + for a space", (s) => enc(s).replaceAll("%20", "+")],
     ["JSON string", (s) => JSON.stringify(s).slice(1, -1)],
+    ["JSON with / escaped", (s) => JSON.stringify(s).slice(1, -1).replaceAll("/", "\\/")],
+    ["JSON with /, =, : and & as \\u", (s) => JSON.stringify(s).slice(1, -1).replace(/[/=:&]/g, (c) => `\\u00${c.charCodeAt(0).toString(16)}`)],
+    ["JSON in JSON with / escaped", (s) => JSON.stringify(JSON.stringify(s).slice(1, -1).replaceAll("/", "\\/")).slice(1, -1).replaceAll("/", "\\/")],
     ["JSON string in a URL", (s) => enc(JSON.stringify(s))],
   ];
   // Each token behind `=`, a line break and a letter outside ASCII: encoded, all three end in a word character.
@@ -214,8 +235,14 @@ describe("encoded secrets", () => {
     expect(mask(`https%3A%2F%2Fexample.invalid%2F%3Ftoken%3D${PW}%26page%3D2 100%`)).toBe("https%3A%2F%2Fexample.invalid%2F%3Ftoken%3D…[masked]%26page%3D2 100%");
     expect(mask(`next=%253Ftoken%253D${"gh" + "p_" + BODY}%2526b`)).toBe("next=%253Ftoken%253D…[masked]%2526b");
   });
-  test("a bearer token with an encoded character is masked to its end", () =>
-    expect(mask(`Bearer ${BODY}%2F${BODY}`)).toBe("Bearer …[masked]"));
+  test.each(["%2F", "\\/", "\\u002f", "\\\\\\/"])("a bearer token with a / written %s is masked to its end, and is one fingerprint", (slash) => {
+    expect(mask(`Bearer ${BODY}${slash}${BODY}`)).toBe("Bearer …[masked]");
+    expect(secretFingerprints(`Bearer ${BODY}${slash}${BODY}`)).toEqual(secretFingerprints(`Bearer ${BODY}/${BODY}`));
+  });
+  test("a key block with / escaped is one fingerprint", () => {
+    const block = PEM("RSA PRIVATE") + "\nab/" + BODY + "\n" + PEM_END("RSA PRIVATE");
+    expect(secretFingerprints(JSON.stringify(block).replaceAll("/", "\\/"))).toEqual(secretFingerprints(block));
+  });
   test.each(["https%3A%2F%2Fexample.invalid%2Fa%3Ab%40c", "printf '%20s' x", "100%", "%zz", "%", "a%3Db%26c", "token%3D%24TOKEN", "API_KEY%3D%3Cyour-key%3E", "C:\\temp\\new", "risk%3Dtask-1794033019734-yc9awe"])(
     "leaves %s", (s) => expect(mask(s)).toBe(s));
 });
@@ -391,8 +418,12 @@ describe("hostile input stays fast", () => {
     ["long option names", "--a-a-a-a-token ".repeat(big / 16)],
     ["sshpass run", "sshpass -v ".repeat(big / 11)],
     ["-a run", " -a ".repeat(big / 4)],
+    ["docker login run", "docker login -p ".repeat(big / 16)], ["-p after docker login", "docker login " + " -p".repeat(big / 3)],
+    ["open quoted passwords", '"password":"'.repeat(big / 12)], ["open quoted variables", 'PASSWORD="a '.repeat(big / 12)],
     ["redis-cli run", "redis-cli -a ".repeat(big / 13)],
     ["password variable run", "PASSWORD=".repeat(big / 9)],
+    ["escaped slashes", "\\/".repeat(big / 2)],
+    ["backslashes", "\\".repeat(big)],
     ["percent run", "%25".repeat(big / 3)],
     ["encoded assignments", "key%253D".repeat(big / 8)],
     ["encoded url starts", "a%3A%2F%2F".repeat(big / 10)],

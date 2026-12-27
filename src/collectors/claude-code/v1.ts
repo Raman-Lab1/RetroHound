@@ -2,7 +2,7 @@
 // Events carry raw values because rules need them (0006); masking for storage happens later, outside this file.
 import { createHash, type Hash } from "node:crypto";
 import { closeSync, openSync, readFileSync, readSync, statSync } from "node:fs";
-import { filesWritten, scriptsRun } from "../../engine/derived.ts";
+import { filesWritten, scriptCode, scriptsRun } from "../../engine/scripts.ts";
 import { secretFingerprints, secretKinds } from "../../normalize/mask.ts";
 import { collapse, normalizeSlashes } from "../../normalize/paths.ts";
 import type { ParsedFile, RawEvent } from "../../normalize/types.ts";
@@ -80,7 +80,7 @@ function isData(before: string, after: string): boolean {
 
 /**
  * Heredoc bodies that are stored as data move to content; a body anything may execute stays in the command line. A script
- * written and then run in the same call is both: the rules on commands and the rules on content each see it.
+ * written and then run in the same call is both: the rules on content see all of it, the rules on commands its code.
  */
 function splitHeredocs(cmd: string): [string, string | undefined] {
   if (cmd.split("<<").length > MAX_HEREDOCS) return [cmd, undefined];
@@ -107,10 +107,13 @@ function splitHeredocs(cmd: string): [string, string | undefined] {
   }
   line += cmd.slice(last);
   if (bodies.length) {
-    const runs = scriptsRun(line); // only cd, git and the like may come before a stored body, so what runs the file comes after
+    const outer = line, runs = scriptsRun(line); // only cd, git and the like may come before a stored body, so what runs the file comes after
     for (const { at, whole, header } of stored.reverse()) { // from the end, so the earlier places stay right
       const command = line.slice(line.lastIndexOf("\n", at) + 1, at) + header;
-      if (filesWritten(command).some(runs)) line = line.slice(0, at) + whole + line.slice(at + header.length);
+      if (!filesWritten(command).some(runs)) continue;
+      const from = whole.indexOf("\n") + 1, to = whole.lastIndexOf("\n");
+      const kept = to < from ? whole : whole.slice(0, from) + scriptCode(whole.slice(from, to), outer) + whole.slice(to);
+      line = line.slice(0, at) + kept + line.slice(at + header.length);
     }
   }
   return [line, bodies.length ? bodies.join("\n") : undefined];

@@ -9,8 +9,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **Secrets could be stored and shown in plain text (0.4.0 and earlier).** They could be in the index, the scan output, the report
   page and incident packs, also with `--anonymize`. All of these are masked now:
   - a key or token straight after a percent-encoded character, as in `token%3D<key>` in a URL. It was not reported either, and is now;
-  - a password or key given as an option (`--token`, `--api-key`, `--secret` and similar, `sshpass -p`, `redis-cli -a`), or in a variable
-    such as `PGPASSWORD=` with a value under 8 characters. `scan` still does not report these as findings.
+  - a password or key given as an option (`--token`, `--api-key`, `--secret` and similar, `sshpass -p`, `redis-cli -a`,
+    `docker login -p`), in a variable such as `PGPASSWORD=` with a value under 8 characters, in quotes with spaces in it, or in a URL
+    without a user name (`redis://:<password>@host`). `scan` still does not report these as findings;
+  - a secret next to an escaped `/`, `=`, `:` or `&` in JSON, as in `postgres:\/\/`.
 
   What to do:
   - Upgrade and run `retrohound scan`. It reads your sessions again, cleans their rows in the index and lists the keys to rotate. Replace
@@ -21,7 +23,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
     the only record of those sessions.
 - A token at the start of a line in a multi-line command was masked but not reported as a finding. It is now.
 - A shell script that a command wrote and then ran (`cat > x.sh <<EOF … EOF` and `bash x.sh`) was read as file content only, so
-  the command rules and the live hook did not see what it ran.
+  the command rules and the live hook did not see what it ran. They do now, also for `cat x.sh | bash` and a copy that is run. Comments
+  in the script are ignored; text it prints with `echo` is not, so a message that names a forbidden command can match.
 - Characters that hide or reorder text are spelled out (`\u202E`) in the terminal and on the HTML pages, so a command cannot look
   like another one.
 - A repo could hang `preflight` or use up memory: `package.json` or `pnpm-workspace.yaml` as a link to a pipe or a device, a deeply
