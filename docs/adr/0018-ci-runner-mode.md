@@ -89,10 +89,10 @@ Shape of the workflow (versions illustrative; pin actions by SHA in real use):
 
 ```yaml
 - uses: actions/checkout@v5
-- uses: Raman-Lab1/RetroHound@v0.4.0          # preflight of the checked-out PR, before the agent sees it
+- uses: Raman-Lab1/RetroHound@v0.4.1          # preflight of the checked-out PR, before the agent sees it
 - uses: some-org/agent-action@v1              # the coding agent
 - if: always()
-  uses: Raman-Lab1/RetroHound@v0.4.0
+  uses: Raman-Lab1/RetroHound@v0.4.1
   with:
     command: scan
     args: --agent all --format sarif
