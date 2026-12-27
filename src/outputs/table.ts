@@ -2,7 +2,7 @@
 import pc from "picocolors";
 import { LEVELS, type AgentEvent, type Finding, type Level } from "../normalize/types.ts";
 import { fpKinds, mask } from "../normalize/mask.ts";
-import { groupFindings, outcomesOf, resultOf, type Result } from "./group.ts";
+import { ACTION_READ, actionOf, groupFindings, outcomesOf, resultOf, stepIds, type Result } from "./group.ts";
 import type { ScanReport } from "./report.ts";
 import { self } from "../version.ts";
 
@@ -17,7 +17,7 @@ const n = (x: number) => x.toLocaleString("en-US");
 /** `2 findings`, `1 finding`. */
 export const plural = (k: number, word: string) => `${n(k)} ${word}${k === 1 ? "" : "s"}`;
 export const LABEL: Record<Level, string> = { informational: "INFO", low: "LOW", medium: "MEDIUM", high: "HIGH", critical: "CRITICAL" };
-const paint = (c: Colors, l: Level, s: string) =>
+export const paint = (c: Colors, l: Level, s: string) =>
   ({ informational: c.dim, low: c.blue, medium: c.yellow, high: c.red, critical: (x: string) => c.bold(c.red(x)) })[l](s);
 
 /** A result as the scan table and `show` say it: "unknown" also covers a step that was interrupted. */
@@ -55,33 +55,74 @@ function blockedLines(b: ScanReport["scan"]["blocked_breakdown"]): string[] {
   ];
 }
 
+const newest = <T extends { ts: string }>(xs: T[]) => xs.reduce((a, b) => (b.ts > a.ts ? b : a));
 /** One session: its id, date and project. Several: how many, and the latest one to open first. */
-function whereOf(es: Pick<AgentEvent, "session_id" | "ts" | "project_path">[]): string {
-  const last = es.reduce((a, b) => (b.ts > a.ts ? b : a));
+function whereOf(es: Pick<AgentEvent, "session_id" | "ts" | "project_path">[], last = newest(es)): string {
   const sessions = new Set(es.map((e) => e.session_id)).size;
   const at = `${short(last.session_id)}, ${term(last.ts.slice(0, 10))}, ${term(last.project_path ?? "unknown project")}`;
-  return sessions > 1 ? `In ${n(sessions)} sessions, latest ${at}` : `In session ${at}`;
+  return sessions > 1 ? `In ${n(sessions)} sessions, latest ${es.some((e) => e.ts > last.ts) ? "new " : ""}${at}` : `In session ${at}`;
 }
 
-/** One block per rule: what it is, what happened, where, and the rule name `rules show` takes. */
-function findingLines(report: ScanReport, c: Colors): string[] {
-  const rules = new Map(report.rules.map((r) => [r.id, r]));
+/** One entry per rule and level, highest first, then those with new findings. `top`: the finding the entry names, its newest
+ * new one if any. `Next:` opens the first entry's. */
+function entriesOf(report: ScanReport): { fs: Finding[]; isNew: number; top: Finding }[] {
   const fresh = new Set(report.scan.new?.finding_ids);
   const rows = new Map<string, Finding[]>(); // one level per row, so the rows add up to the footer
   for (const f of report.findings) {
     const key = `${f.level} ${f.rule_id}`;
     rows.get(key)?.push(f) ?? rows.set(key, [f]);
   }
-  return [...rows.values()].sort((a, b) => rank(b[0]!.level) - rank(a[0]!.level)).flatMap((fs) => {
-    const { level, rule_id } = fs[0]!;
+  return [...rows.values()].map((fs) => {
+    const added = fs.filter((f) => fresh.has(f.id));
+    return { fs, isNew: added.length, top: newest(added.length ? added : fs) };
+  }).sort((a, b) => rank(b.top.level) - rank(a.top.level) || Number(b.isNew > 0) - Number(a.isNew > 0));
+}
+
+const INDENT = " ".repeat(18);
+// ponytail: counts characters, so a line of double-width ones (CJK, emoji) can still wrap
+function cut(s: string, max: number): string {
+  let out = s;
+  for (let k = max - 3; mask(out).length > max && k > 0; k--) out = actionOf({ command_line: s }, k)!; // half a `[masked]` grows back in the last mask
+  return out;
+}
+
+/** The steps behind a finding on one line, masked, with control characters as \\xNN: the first and the last, which completed
+ * it. Both stay visible: a long first step cannot push the last one off the line. */
+function actionLine(f: Finding, of: number, width: number): string[] {
+  const steps = stepIds(f.events).map((id) => f.events.find((e) => e.id === id)!)
+    .map((e) => term(actionOf(e, ACTION_READ) ?? e.tool_name ?? e.category.replaceAll("_", " ")));
+  if (!steps.length) return [];
+  const label = `${INDENT}Action${of > 1 ? ` (1 of ${n(of)})` : ""}: `;
+  const arrow = steps.length > 2 ? " -> ... -> " : " -> ";
+  const room = Math.max(20, width - label.length);
+  if (steps.length === 1) return [label + cut(steps[0]!, room)];
+  const both = room - arrow.length;
+  const last = cut(steps.at(-1)!, Math.max(Math.floor(both / 2), both - steps[0]!.length));
+  return [label + cut(steps[0]!, both - last.length) + arrow + last];
+}
+
+/** The first harmless cause of a serious rule, without its asides. Worded as a condition: it is the reader who knows. */
+function harmlessLine(cause: string | undefined, width: number): string[] {
+  const s = term((cause ?? "").replace(/\s*\([^)]*\)/g, "").split(/[;.] /)[0]!.replace(/\s+/g, " ").trim());
+  const label = `${INDENT}Harmless if: `;
+  return s ? [label + cut(s, Math.max(20, width - label.length))] : [];
+}
+
+/** One block per rule: what it is, what happened, the action, where, and the rule name `rules show` takes. */
+function findingLines(report: ScanReport, c: Colors, width: number): string[] {
+  const rules = new Map(report.rules.map((r) => [r.id, r]));
+  const at = (f: Finding) => ({ ...f.events[0], session_id: f.session_id, ts: f.ts });
+  return entriesOf(report).flatMap(({ fs, isNew, top }) => {
+    const { level, rule_id } = top;
     const rule = rules.get(rule_id);
-    const isNew = fs.filter((f) => fresh.has(f.id)).length;
     const subs = fs.filter((f) => f.events[0]?.agent_id).length;
     return [
       `  ${paint(c, level, LABEL[level].padEnd(8))} ${`${fs.length}x`.padStart(5)}  ${term((rule?.title ?? rule_id).replace(/\s+/g, " ").trim())}${isNew ? c.bold(`  [${n(isNew)} NEW]`) : ""}`,
-      `                  What happened: ${whatHappened(fs)}${subs ? ` (${n(subs)} of ${n(fs.length)} by sub-agents)` : ""}`,
-      `                  ${whereOf(fs.map((f) => ({ ...f.events[0], session_id: f.session_id, ts: f.ts })))}`,
-      `                  Rule: ${term(rule?.name ?? rule_id)}`,
+      `${INDENT}What happened: ${whatHappened(fs)}${subs ? ` (${n(subs)} of ${n(fs.length)} by sub-agents)` : ""}`,
+      ...actionLine(top, fs.length, width),
+      `${INDENT}${whereOf(fs.map(at), at(top))}`,
+      ...(isSerious(top) ? harmlessLine(rule?.falsepositives?.[0], width) : []),
+      `${INDENT}Rule: ${term(rule?.name ?? rule_id)}`,
     ];
   });
 }
@@ -109,7 +150,7 @@ export const arg = (p: string) =>
 
 /** Counts by level, what happened to the serious ones, and what is new. Says so when an option left
  * findings out, so an empty result does not read as clean. */
-function verdictLines({ scan, findings }: ScanReport, c: Colors, { level, onlyNew, filter }: TableOptions): string[] {
+function verdictLines({ scan, findings }: ScanReport, c: Colors, { level, onlyNew, filter, rulesChecked }: TableOptions): string[] {
   const counts = LEVELS.slice().reverse()
     .map((l) => [l, findings.filter((f) => f.level === l).length] as const).filter(([, k]) => k)
     .map(([l, k]) => paint(c, l, `${n(k)} ${l}`));
@@ -124,6 +165,8 @@ function verdictLines({ scan, findings }: ScanReport, c: Colors, { level, onlyNe
   return [
     `  Found: ${counts.join(", ") || (newOnly ? "no new findings" : "no findings")}${at && `${at} (--level hides the rest)`}${chosen}`,
     ...(findings.length ? [`  ${serious.length ? `High or critical: ${whatHappened(serious)}` : newOnly ? "No new high or critical" : "Nothing high or critical"}`] : []),
+    ...(rulesChecked && !findings.length && !at && !newOnly && !scan.suppressed
+      ? [`  ${plural(rulesChecked, "rule")} checked over ${plural(scan.sessions, "session")}. None matched, which is not proof that all is well`] : []),
     ...(since ? [fresh.length ? c.bold(`  New ${since}: ${n(fresh.length)}${freshSerious ? `, ${n(freshSerious)} of them high or critical` : ""}`) : `  Nothing new${at}${chosen} ${since}`] : []),
     ...(actions < findings.length ? [`  ${n(findings.length)} findings on ${plural(actions, "action")}: one action can match several rules`] : []),
   ];
@@ -131,9 +174,10 @@ function verdictLines({ scan, findings }: ScanReport, c: Colors, { level, onlyNe
 
 /** The finding to open first (highest level, then new ones) as commands to copy, and the report page. */
 function nextLines(report: ScanReport, opts: TableOptions): string[] {
-  const fresh = new Set(report.scan.new?.finding_ids);
-  const top = report.findings.slice().sort((a, b) => rank(b.level) - rank(a.level) || Number(fresh.has(b.id)) - Number(fresh.has(a.id)))[0];
+  const top = entriesOf(report)[0]?.top;
   const db = opts.db ? ` --db ${arg(term(opts.db))}` : "";
+  // the hook command is for Claude Code: no use to someone who has no sessions of it
+  const claude = report.scan.agents ? report.scan.agents.claude_code?.sessions : (opts.agent ?? "claude_code") === "claude_code";
   const level = !top || rank(top.level) < rank("medium") ? "" : ` --level ${isSerious(top) ? "high" : "medium"}`;
   const steps = [
     ...(top ? [
@@ -142,14 +186,17 @@ function nextLines(report: ScanReport, opts: TableOptions): string[] {
       `    What the finding means:     ${self()} rules show ${arg(term(report.rules.find((r) => r.id === top.rule_id)?.name ?? top.rule_id))}`,
     ] : []),
     ...(opts.reportUrl ? [`    Full report, ${opts.filter ? "all sessions" : "in a browser"}:  ${opts.reportUrl}`] : []),
+    ...(!top ? [`    Check a repo you cloned:    ${self()} preflight <folder>`]
+      : opts.noIndex ? [] : [`    A year in review to share:  ${self()} wrapped${db}`]),
+    ...(claude ? [`    Ask me before risky steps:  ${self()} hook install --mode confirm --dry-run`] : []),
   ];
-  return steps.length ? ["", "  Next:", ...steps] : [];
+  return ["", "  Next:", ...steps];
 }
 
 /** `agent`: the --agent value; `db`: the --db path when it is not the default, so the hint's command finds the same index;
  * `level`: the --level value; `onlyNew`: --new was given; `filter`: the options that chose sessions; `notes`: lines printed above the result;
- * `noIndex`: nothing was stored, so `show` has nothing to read. */
-type TableOptions = { color: boolean; agent?: string; db?: string; level?: Level; onlyNew?: boolean; filter?: string; notes?: string[]; reportUrl?: string; noIndex?: boolean };
+ * `noIndex`: nothing was stored, so `show` has nothing to read; `width`: the terminal's; `rulesChecked`: how many rules can report. */
+type TableOptions = { color: boolean; agent?: string; db?: string; level?: Level; onlyNew?: boolean; filter?: string; notes?: string[]; reportUrl?: string; noIndex?: boolean; width?: number; rulesChecked?: number };
 
 /** A scan that could not read some files must not look clean. Undefined when all were read. */
 export function unreadWarning(scan: ScanReport["scan"]): string | undefined {
@@ -189,7 +236,7 @@ export function toTable(report: ScanReport, opts: TableOptions): string {
     ...(archived ? [`  ${plural(archived, "session")} kept by RetroHound after the agent deleted the transcript`] : []),
     ...skippedLines(scan.lines),
     ...(scan.suppressed ? [`  ${plural(scan.suppressed, "finding")} suppressed by your ignore file`] : []),
-    ...(report.findings.length ? ["", ...findingLines(report, c)] : []),
+    ...(report.findings.length ? ["", ...findingLines(report, c, opts.width || 100)] : []),
     ...rotateLines(report),
     "",
     ...(scan.blocked ? [`  ${plural(scan.blocked, "step")} blocked or interrupted`] : []),

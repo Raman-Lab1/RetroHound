@@ -37,7 +37,7 @@ export type ScanOptions = {
   noIndex?: boolean; // parse and evaluate everything, write nothing
   onlyNew?: boolean; // report only findings no earlier report of this index held; everything on its first scan or with noIndex
   maskEntropy?: boolean; // also mask and flag unnamed high-entropy strings (mask.ts); off by default, noisy
-  onRejected?: (rejected: Rejection[]) => void; // called once with the rules the loader refused, so callers need not load them again
+  onRejected?: (rejected: Rejection[], checked: number) => void; // called once with the rules the loader refused and how many can report, so callers need not load them again
 };
 
 type Sess = { id: string; agent: string; project_path?: string; last_ts: string; events: number; archived: boolean };
@@ -314,7 +314,7 @@ export async function runScan(opts: ScanOptions = {}): Promise<ScanReport> {
   const collectors = all ? Object.values(COLLECTORS) : [one!];
   const roots = collectors.map((c) => opts.root ?? c.defaultRoot());
   const { rules, hash, rejected } = loadRuleSet(opts.rulesDir ?? DEFAULT_RULES_DIR, opts.extraRules);
-  opts.onRejected?.(rejected);
+  opts.onRejected?.(rejected, rules.filter((r) => !r.silenced).length);
   const ignore = loadIgnore(rules, { file: opts.ignore }); // before any work: a bad file is a usage error
   const unread: string[] = []; // folders: each counts as one transcript that could not be read, however many it holds
   const jobs = collectors.map((c, i) => ({ c, root: roots[i]!, paths: c.discover(roots[i]!, (e) => unread.push(mask(String(e)))) }));

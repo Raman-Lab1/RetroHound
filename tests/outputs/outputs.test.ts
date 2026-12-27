@@ -55,7 +55,7 @@ describe("toTable", () => {
     expect(out).toContain("Checked 1,284 sessions, 1,000 events in 3.0s (25% of events from sub-agents)");
     expect(out).toContain("1 session kept by RetroHound after the agent deleted the transcript");
     expect(out).toContain("3 steps blocked or interrupted");
-    expect(out).toMatch(/HIGH +1x  T\n +What happened: 1 interrupted or no recorded result\n +In session aaaaaaaa, 2026-09-14, \/work\/acme\/api\n +Rule: secret_read_then_egress\n/);
+    expect(out).toMatch(/HIGH +1x  T\n +What happened: 1 interrupted or no recorded result\n +Action: process creation\n +In session aaaaaaaa, 2026-09-14, \/work\/acme\/api\n +Rule: secret_read_then_egress\n/);
     expect(out).toContain(`${FP}  github_token  In session aaaaaaaa, 2026-09-14, /work/acme/api\n`);
     expect(out).toContain("Found: 1 high\n  High or critical: 1 interrupted or no recorded result\n");
     expect(out).toContain("retrohound show aaaaaaaa --findings --level high\n");
@@ -93,7 +93,7 @@ describe("toTable", () => {
   test("collapses one rule across sessions and attributes sub-agents", () => {
     const fs = [1, 2, 3, 4].map((i) => finding({ id: `f${i}`, session_id: `s${i}`, events: [ev({ agent_id: i === 1 ? "agentxyz99" : undefined })] }));
     const out = toTable(report({}, fs), { color: false });
-    expect(out).toContain("(1 of 4 by sub-agents)\n                  In 4 sessions, latest s1, 2026-09-14, ");
+    expect(out).toContain("(1 of 4 by sub-agents)\n                  Action (1 of 4): process creation\n                  In 4 sessions, latest s1, 2026-09-14, ");
     expect(out.match(/Rule: secret_read_then_egress/g)).toHaveLength(1);
   });
   test("each row and the footer say what happened; one level per row", () => {
@@ -181,6 +181,62 @@ describe("toTable", () => {
     expect(toTable(report({ scan: { ...report().scan, lines } }), { color: false })).toContain("skipped lines: 2 malformed · 4 of unknown type (future-type 3, other 1)");
     const zero = { malformed: 0, unknown_types: {} };
     expect(toTable(report({ scan: { ...report().scan, lines: zero } }), { color: false })).not.toContain("skipped lines");
+  });
+  const actionLines = (fs: Finding[], width = 80) => toTable(report({}, fs), { color: false, width }).split("\n").filter((l) => l.includes("Action"));
+  test("Action: the first and the last step in time order, on one line that fits, the last one always visible", () => {
+    const step = (i: number, command_line: string) => ev({ id: `e${i}`, seq: i, ts: `2026-09-14T10:00:0${i}Z`, command_line });
+    const read = step(1, "cat .env"), push = step(3, "git push origin main");
+    expect(actionLines([finding({ events: [push, read] })])).toEqual([`${" ".repeat(18)}Action: cat .env -> git push origin main`]);
+    expect(actionLines([finding({ events: [read, step(2, "ls"), push] })])[0]).toEndWith("Action: cat .env -> ... -> git push origin main");
+    expect(actionLines([finding(), finding({ id: "f2" })])[0]).toContain("Action (1 of 2): ");
+    for (const width of [60, 80, 120]) {
+      const [line] = actionLines([finding({ events: [step(1, "x".repeat(3000)), push] })], width);
+      expect(line!.length).toBeLessThanOrEqual(width);
+      expect(line).toMatch(/x\.\.\. -> git pu/);
+    }
+  });
+  test("Action: control characters and newlines cannot reach the terminal, and a secret is masked before the cut", () => {
+    const nasty = `echo a\nb\r\x1b[2J\x1b]0;t\x07\u009b31m ${TOKEN} ${"y".repeat(90)}`;
+    for (const width of [60, 74, 80, 200]) {
+      const lines = actionLines([finding({ events: [ev({ command_line: nasty }), ev({ id: "e2", seq: 2, command_line: nasty })] })], width);
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toContain(width < 200 ? "Action: echo a b " : "Action: echo a b \\x1b[2J\\x1b]0;t\\x07\\x9b31m ghp_…[masked]");
+      expect(lines[0]).not.toMatch(/[\x00-\x1f\x7f-\x9f]|A1b2C3/);
+      expect(lines[0]!.length).toBeLessThanOrEqual(width);
+    }
+  });
+  test("a harmless cause shows under high and critical only, as a condition, without its asides", () => {
+    const rule = { ...report().rules[0]!, falsepositives: ["Reading a key (seen often) for its own API; still worth a look", "Other"] };
+    const out = (level: Finding["level"]) => toTable(report({ rules: [rule] }, [finding({ level })]), { color: false });
+    expect(out("high")).toContain("  Harmless if: Reading a key for its own API\n");
+    expect(out("critical")).toContain("Harmless if: ");
+    expect(out("medium")).not.toContain("Harmless if");
+    expect(toTable(report(), { color: false })).not.toContain("Harmless if"); // the rule lists none
+  });
+  test("Next: opens the session the first entry names: its newest finding, or its newest new one", () => {
+    const at = (id: string, day: number, sid: string) => finding({ id, session_id: sid, ts: `2026-09-${day}T10:00:00Z` });
+    const fs = [at("f1", 10, "aaaaaaaa-1"), at("f2", 14, "bbbbbbbb-2"), at("f3", 12, "cccccccc-3")];
+    const out = toTable(report({}, fs), { color: false });
+    expect(out).toContain("In 3 sessions, latest bbbbbbbb, 2026-09-14");
+    expect(out).toContain("retrohound show bbbbbbbb ");
+    const fresh = toTable(report({ scan: { ...report().scan, new: { since: "2026-11-06T09:30:00.000Z", finding_ids: ["f3"] } } }, fs), { color: false });
+    expect(fresh).toContain("In 3 sessions, latest new cccccccc, 2026-09-12");
+    expect(fresh).toContain("retrohound show cccccccc ");
+  });
+  test("a clean scan says what was checked and what to do next; a hidden or partial result does not claim it", () => {
+    const table = (o: object, fs: Finding[] = []) => toTable(report({}, fs), { color: false, rulesChecked: 92, ...o });
+    const clean = table({});
+    expect(clean).toContain("Found: no findings\n  92 rules checked over 1,284 sessions. None matched, which is not proof that all is well\n");
+    expect(clean).toContain("retrohound preflight <folder>\n");
+    expect(clean).toContain("retrohound hook install --mode confirm --dry-run\n");
+    expect(clean).not.toContain("retrohound wrapped");
+    expect(table({ level: "high" })).not.toContain("rules checked");
+    expect(toTable(report({ scan: { ...report().scan, suppressed: 1 } }, []), { color: false, rulesChecked: 92 })).not.toContain("None matched"); // one did
+    const found = table({ db: "/tmp/x.db" }, [finding()]);
+    expect(found).not.toContain("rules checked");
+    expect(found).toMatch(/retrohound wrapped --db \/tmp\/x\.db\n.*retrohound hook install --mode confirm --dry-run\n$/);
+    expect(table({ noIndex: true }, [finding()])).not.toContain("retrohound wrapped"); // it reads the index
+    expect(table({ agent: "codex" }, [finding()])).not.toContain("hook install"); // Codex has no confirm mode
   });
   test("no ANSI when color is false, ANSI when true", () => {
     expect(toTable(report(), { color: false })).not.toContain("\x1b[");
