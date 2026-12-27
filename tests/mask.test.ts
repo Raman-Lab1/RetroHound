@@ -38,6 +38,7 @@ const STRONG: [kind: string, token: string, masked: string][] = [
   ["bearer_token", "Authorization: bearer " + BODY, "Authorization: bearer …[masked]"],
   ["bearer_token", "authorization: BEARER " + BODY, "authorization: BEARER …[masked]"],
   ["bearer_token", '"AUTHORIZATION": "bearer ' + BODY, '"AUTHORIZATION": "bearer …[masked]'],
+  ["bearer_token", "Authorization%3A%20Bearer%20" + BODY, "Authorization%3A%20Bearer%20…[masked]"],
 ];
 
 const MASK_ONLY: [plain: string, masked: string][] = [
@@ -56,7 +57,6 @@ const MASK_ONLY: [plain: string, masked: string][] = [
   ["psql --password PLACEHOLDERpw", "psql --password …[masked]"],
   ["Authorization: Basic YWRtaW46UExBQ0VIT0xERVI=", "Authorization: Basic …[masked]"],
   ["authorization: token " + BODY, "authorization: token …[masked]"],
-  ["Authorization%3A%20Bearer%20" + BODY, "Authorization%3A%20Bearer%20…[masked]"],
   ["export DB_PASS=PLACEHOLDERpw", "export DB_PASS=…[masked]"],
   ["MYSQL_PWD=PLACEHOLDERpw mysql", "MYSQL_PWD=…[masked] mysql"],
   ['curl -d "{\\"password\\":\\"PLACEHOLDERpw\\"}"', 'curl -d "{\\"password\\":\\"…[masked]\\"}"'],
@@ -142,6 +142,50 @@ describe("mask(mask(x)) === mask(x)", () => {
       }
     }
   });
+});
+
+describe("encoded secrets", () => {
+  const PW = "PLACEHOLDERpw";
+  const enc = encodeURIComponent;
+  const ENCODINGS: [name: string, encode: (s: string) => string][] = [
+    ["percent", enc],
+    ["percent, lower-case hex", (s) => enc(s).replace(/%../g, (x) => x.toLowerCase())],
+    ["percent twice", (s) => enc(enc(s))],
+    ["percent four times", (s) => enc(enc(enc(enc(s))))],
+    ["form, + for a space", (s) => enc(s).replaceAll("%20", "+")],
+    ["JSON string", (s) => JSON.stringify(s).slice(1, -1)],
+    ["JSON string in a URL", (s) => enc(JSON.stringify(s))],
+  ];
+  // Each token behind `=`, a line break and a letter outside ASCII: encoded, all three end in a word character.
+  // Not the block without an end, which runs to the end of the text, nor the tokens that are encoded already.
+  const strong = STRONG.filter(([kind, token]) => !token.includes("\\n") && !token.includes("%") && (kind !== "private_key" || token.includes("END")));
+  const cases = ENCODINGS.flatMap(([name, encode]) => strong.flatMap(([kind, token]) =>
+    ["https://example.invalid/?next=", "a\n", "é"].map((before) => [name, kind, encode(before + token), token] as const)));
+  test.each(cases)("%s: %s is masked, detected and one fingerprint: %#", (_name, kind, text, token) => {
+    const masked = mask(text);
+    expect(masked).not.toContain(BODY.slice(0, 20));
+    expect(masked).not.toContain(UP);
+    expect(mask(masked)).toBe(masked);
+    expect(secretKinds(text)).toContain(kind);
+    expect(secretKinds(masked)).toEqual([]);
+    expect(secretFingerprints(text)).toEqual(secretFingerprints(token));
+  });
+  test.each(ENCODINGS)("%s: a value known only by its name or place is masked, and is no kind", (_name, encode) => {
+    for (const plain of [`?password=${PW}&x=1`, `{"password":"${PW}"}`, `https://user:${PW}@example.invalid/x`, `Authorization: Basic ${PW}`]) {
+      const text = encode(plain), masked = mask(text);
+      expect(masked).not.toContain(PW);
+      expect(mask(masked)).toBe(masked);
+      expect(secretKinds(text)).toEqual([]);
+    }
+  });
+  test("only the value goes: the text around it stays as it was written", () => {
+    expect(mask(`https%3A%2F%2Fexample.invalid%2F%3Ftoken%3D${PW}%26page%3D2 100%`)).toBe("https%3A%2F%2Fexample.invalid%2F%3Ftoken%3D…[masked]%26page%3D2 100%");
+    expect(mask(`next=%253Ftoken%253D${"gh" + "p_" + BODY}%2526b`)).toBe("next=%253Ftoken%253D…[masked]%2526b");
+  });
+  test("a bearer token with an encoded character is masked to its end", () =>
+    expect(mask(`Bearer ${BODY}%2F${BODY}`)).toBe("Bearer …[masked]"));
+  test.each(["https%3A%2F%2Fexample.invalid%2Fa%3Ab%40c", "printf '%20s' x", "100%", "%zz", "%", "a%3Db%26c", "token%3D%24TOKEN", "API_KEY%3D%3Cyour-key%3E", "C:\\temp\\new", "risk%3Dtask-1794033019734-yc9awe"])(
+    "leaves %s", (s) => expect(mask(s)).toBe(s));
 });
 
 describe("secretKinds", () => {
@@ -281,6 +325,14 @@ describe("hostile input stays fast", () => {
     ["--password spaces", "--password" + " ".repeat(big)],
     ["url-encoded authorization run", "Authorization%3A%20".repeat(big / 19)],
     ["authorization colon spaces", "authorization:" + " ".repeat(big) + "x"],
+    ["percent run", "%25".repeat(big / 3)],
+    ["encoded assignments", "key%253D".repeat(big / 8)],
+    ["encoded url starts", "a%3A%2F%2F".repeat(big / 10)],
+    ["encoded key block starts", "-----BEGIN%20".repeat(big / 13)],
+    ["form key block starts", "-----BEGIN+%20".repeat(big / 14)],
+    ["encoded -u run", "%20-u%20a".repeat(big / 9)],
+    ["escaped token starts", "\\nsk-".repeat(big / 5)],
+    ["encoded spaces after a keyword", "authorization%3A" + "%20".repeat(big / 3)],
   ])("%s", (_name, s) => {
     const start = performance.now();
     mask(s);
