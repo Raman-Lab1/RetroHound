@@ -5,6 +5,7 @@
 import { CREDIT, Html, RESULT_NOTE, TABLE_CSS, count, h, resultHtml, table as sharedTable } from "../incident/html.ts";
 import { LEVELS, type Level } from "../normalize/types.ts";
 import { resultOf } from "../outputs/group.ts";
+import { command } from "../outputs/table.ts";
 import type { FindingGroupRow, Footprint, Seen, SessionNode } from "./types.ts";
 
 const raw = (s: string) => new Html(s);
@@ -67,7 +68,7 @@ function activity(a: Footprint["activity"]): string {
 
 const session = (s: SessionNode) => `<details><summary>${id8(s.session_id)} ${h(s.first_ts)} to ${h(s.last_ts)} · `
   + `${counts(s.events, s.blocked, s.findings, s.worst)} ${s.archived ? badge("archived") : ""} · ${count(s.sub_agents.length, "sub-agent")}</summary>`
-  + `<p class="mu">details: <code>retrohound show ${h(s.session_id.slice(0, 8))}</code></p>`
+  + `<p class="mu">details: <code>retrohound ${h(command("show", s.session_id.slice(0, 8)))}</code></p>`
   + (s.sub_agents.length ? `<ul>${s.sub_agents.map((x) => `<li>sub-agent ${id8(x.agent_id)} · ${h(x.events)} events · ${blk(x.blocked)}</li>`).join("")}</ul>` : "")
   + "</details>";
 
