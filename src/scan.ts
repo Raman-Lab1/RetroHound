@@ -37,9 +37,12 @@ export type ScanOptions = {
   noIndex?: boolean; // parse and evaluate everything, write nothing
   onlyNew?: boolean; // report only findings no earlier report of this index held; everything on its first scan or with noIndex
   maskEntropy?: boolean; // also mask and flag unnamed high-entropy strings (mask.ts); off by default, noisy
+  onProgress?: (what: string, done: number, total: number) => void; // called before each transcript read and session checked
   onRejected?: (rejected: Rejection[]) => void; // called once with the rules the loader refused, so callers need not load them again
 };
 
+/** Hands out `items` and reports each one to onProgress. */
+type Each = <T>(what: string, items: T[]) => Iterable<T>;
 type Sess = { id: string; agent: string; project_path?: string; last_ts: string; events: number; archived: boolean };
 type Job = { c: Collector; root: string; paths: string[] };
 /** What one job evaluates: its rule-run check and record are per scope (0006), or another agent's scan would mark it current. */
@@ -103,7 +106,7 @@ function toFinding(m: Match<RawEvent>): Finding {
 type Sessions = Map<string, Map<string, RawEvent>>;
 
 /** Parses every file of the given groups into sessions, copies deduped by id. */
-async function collect(groups: string[][], parse: (p: string) => Promise<RawEvent[] | null>): Promise<Sessions> {
+async function collect(groups: Iterable<string[]>, parse: (p: string) => Promise<RawEvent[] | null>): Promise<Sessions> {
   const bySession: Sessions = new Map();
   for (const paths of groups) {
     for (const path of paths) {
@@ -160,7 +163,7 @@ function summarize(events: RawEvent[]): Sess {
   };
 }
 
-async function scanMemory(jobs: Job[], rules: Rule[]): Promise<View> {
+async function scanMemory(jobs: Job[], rules: Rule[], each: Each): Promise<View> {
   const files: Files = { indexed: 0, skipped: 0, gone: 0, failed: 0 };
   const lines = noLines();
   const all = new Map<string, RawEvent[]>();
@@ -168,11 +171,11 @@ async function scanMemory(jobs: Job[], rules: Rule[]): Promise<View> {
     const parse = safeParse(c, undefined, lines, (e) => {
       if (!isMissing(e)) fail(files, mask(String(e))); // else the agent deleted it just now
     });
-    for (const [id, events] of await collect([...groupPaths(c, paths).values()], parse)) all.set(id, [...events.values()]);
+    for (const [id, events] of await collect(each(`Reading ${c.agent} sessions`, [...groupPaths(c, paths).values()]), parse)) all.set(id, [...events.values()]);
   }
   // Every agent is parsed before any evaluates: first-seen compares across all of them.
   const findings = withFirstSeen(rules, () => firstSeenOf([...all.values()].flat()), () => {
-    const done = [...all.values()].map((events) => evaluateSession(rules, events));
+    const done = Array.from(each("Checking sessions", [...all.values()]), (events) => evaluateSession(rules, events));
     return [...done.flatMap((d) => d.matches), ...evaluateSteps(rules, done.flatMap((d) => d.steps))].map(toFinding);
   });
   const stats = (ids: string[]) => {
@@ -195,7 +198,7 @@ function indexedBlocked(dbPath?: string): BlockedRow[] {
   }
 }
 
-async function scanIndexed(jobs: Job[], store: Store, rules: Rule[], hash: string, dbPath?: string): Promise<View> {
+async function scanIndexed(jobs: Job[], store: Store, rules: Rule[], hash: string, each: Each, dbPath?: string): Promise<View> {
   const started = new Date().toISOString();
   const lines = noLines(); // only files the indexer parses this run; re-reads for evaluation are not counted twice
   const files: Files = { indexed: 0, skipped: 0, gone: 0, failed: 0 };
@@ -208,7 +211,7 @@ async function scanIndexed(jobs: Job[], store: Store, rules: Rule[], hash: strin
     marks.push(...stopped);
     const full = stopped.length > 0 || store.lastRuleRun(scope)?.rule_set_hash !== hash; // the run is recorded at the end
     const mark = () => void marks.push(store.markUnchecked(scope));
-    const { index, sessions, unread } = await indexAgent(job.c, store, job.paths, full, lines, mark);
+    const { index, sessions, unread } = await indexAgent(job.c, store, job.paths, full, lines, mark, each);
     dirty.push({ c: job.c, mark, sessions, unread, full });
     files.indexed += index.indexed;
     files.skipped += index.skipped;
@@ -218,7 +221,7 @@ async function scanIndexed(jobs: Job[], store: Store, rules: Rule[], hash: strin
   if (dirty.some((d) => d.full)) store.repairSessions();
   // Every agent is indexed before any evaluates, so the first-seen query sees all of this scan's events (ADR 0016).
   const projects = withFirstSeen(rules, () => store.firstSeen(coldStartCutoff(store.listSessions().map((s) => s.first_ts))), () =>
-    dirty.flatMap(({ c, mark, sessions, unread, full }) => evaluateAgent(c, store, rules, sessions, unread, full, mark)));
+    dirty.flatMap(({ c, mark, sessions, unread, full }) => evaluateAgent(c, store, rules, sessions, unread, full, mark, each)));
   joinSessions(store, rules, [...new Set(projects)]);
   const events = store.listSessions().reduce((n, s) => n + s.event_count, 0);
   store.recordRuleRun({ rule_set_hash: hash, started_at: started, finished_at: new Date().toISOString(), events, findings: store.listFindings().length,
@@ -241,7 +244,7 @@ async function scanIndexed(jobs: Job[], store: Store, rules: Rule[], hash: strin
 }
 
 /** Indexes one agent's files and parses the sessions to re-evaluate: those with a touched file, or all on `full`. */
-async function indexAgent(c: Collector, store: Store, paths: string[], full: boolean, lines: Lines, mark: () => void) {
+async function indexAgent(c: Collector, store: Store, paths: string[], full: boolean, lines: Lines, mark: () => void, each: Each) {
   const touched = new Set<string>();
   const cache = new Map<string, RawEvent[]>();
   const parse = async (path: string) => {
@@ -253,14 +256,14 @@ async function indexAgent(c: Collector, store: Store, paths: string[], full: boo
     return parsed;
   };
   // the stored text depends on --mask-entropy, so turning it on or off re-parses every file
-  const index = await indexFiles(store, paths, parse, c.parserVersion + (maskEntropy ? "+entropy" : ""), mark);
+  const index = await indexFiles(store, each(`Reading ${c.agent} transcripts`, paths), parse, c.parserVersion + (maskEntropy ? "+entropy" : ""), mark);
   // A touched file dirties every group holding events of its sessions, so a session split over groups is re-read
   // whole: replaceFindings would otherwise swap its findings for those of a partial parse (0008).
   const held = new Set(full || !touched.size ? [] : store.sessionFiles([...touched]));
   const dirty = [...groupPaths(c, paths).values()].filter((g) => full || g.some((p) => touched.has(p) || held.has(mask(p))));
   const unread = new Set<string>();
   const counted = new Set(index.failed.map((f) => f.path));
-  const sessions = await collect(dirty, safeParse(c, cache, undefined, (e, path) => {
+  const sessions = await collect(each(`Reading ${c.agent} sessions`, dirty), safeParse(c, cache, undefined, (e, path) => {
     store.markUnread(path).forEach((id) => unread.add(id));
     if (counted.has(mask(path)) || isMissing(e)) return; // the indexer counted it, or it was deleted just now
     index.failed.push({ path: mask(path), error: mask(String(e)) });
@@ -287,12 +290,12 @@ function joinSessions(store: Store, rules: Rule[], projects: string[]): void {
 /** Evaluates each session alone and stores the result. Returns the projects whose sessions must be joined again.
  * `unread` are the sessions with a file that could not be read just now. `mark` notes that the scope is not settled, with
  * the findings: another scan may have cleared this one's marks, and newer findings than these may be the ones replaced. */
-function evaluateAgent(c: Collector, store: Store, rules: Rule[], sessions: Sessions, unread: string[], full: boolean, mark: () => void): string[] {
+function evaluateAgent(c: Collector, store: Store, rules: Rule[], sessions: Sessions, unread: string[], full: boolean, mark: () => void, each: Each): string[] {
   for (const id of unread) if (!sessions.has(id)) sessions.set(id, new Map()); // none of its files could be read
   // A file gone, unread or cut shorter leaves a partial view of the session, so add the stored rows the raw parse lacks,
   // or replaceFindings would drop the findings they were the evidence for (0008).
   const rows = new Map([...sessions].map(([id, events]) => [id, store.sessionEvents(id).filter((e) => !events.has(e.id))]));
-  const done = [...sessions].map(([id, events]) => evaluateSession(rules, [...events.values(), ...(rows.get(id) as RawEvent[])]));
+  const done = Array.from(each(`Checking ${c.agent} sessions`, [...sessions]), ([id, events]) => evaluateSession(rules, [...events.values(), ...(rows.get(id) as RawEvent[])]));
   // Stored rows are masked and may no longer match, so a finding on such an event stays: that was its evidence.
   const old = new Set([...rows.values()].flatMap((es) => es.map((e) => e.id)));
   const kept = !old.size ? [] : [...rows].flatMap(([id, es]) =>
@@ -332,19 +335,26 @@ export async function runScan(opts: ScanOptions = {}): Promise<ScanReport> {
     for (const e of unread) fail(view.files, e);
     return buildReport(opts, view, rules, root, started_at, ignore, agents, earlier);
   };
+  const each: Each = function* (what, items) {
+    let n = 0;
+    for (const x of items) {
+      opts.onProgress?.(what, n++, items.length);
+      yield x;
+    }
+  };
   const root = roots.join(", ");
   const agents = all ? collectors.map((c) => c.agent as string) : undefined;
   if (opts.noIndex) {
     setKeepKey(false);
     try {
-      return report(await scanMemory(jobs, rules));
+      return report(await scanMemory(jobs, rules, each));
     } finally {
       setKeepKey(true);
     }
   }
   const store = openStore(opts.dbPath);
   try {
-    const view = await scanIndexed(jobs, store, rules, hash, opts.dbPath);
+    const view = await scanIndexed(jobs, store, rules, hash, each, opts.dbPath);
     return report(view, store.lastReport()); // view.stats needs the store open
   } finally {
     store.close(); // Windows keeps the file locked otherwise

@@ -20,6 +20,7 @@ import { registerIncident } from "./incident.ts";
 import { registerVerify } from "./verify.ts";
 import { registerMcp } from "./mcp.ts";
 import { registerPreflight } from "./preflight.ts";
+import { progress } from "./progress.ts";
 import { registerQuery } from "./query.ts";
 import { registerShow } from "./show.ts";
 import { registerWrapped } from "./wrapped.ts";
@@ -62,7 +63,8 @@ async function scanCommand(f: ScanFlags, io: IO): Promise<number> {
     since: f.since ? parseSince(f.since) : undefined, ignore: f.ignore, maskEntropy: f.maskEntropy, onlyNew: f.new,
   };
   let rejected = 0;
-  const report = await runScan({ ...opts, onRejected: (r) => (rejected = r.length) });
+  const bar = progress(io);
+  const report = await runScan({ ...opts, onRejected: (r) => (rejected = r.length), onProgress: bar.step }).finally(bar.clear);
   if (rejected) io.err(`${rejected} rules rejected, see \`retrohound rules list\`\n`);
   const warning = format === "table" ? undefined : unreadWarning(report.scan); // the table shows it itself
   if (warning) io.err(`${warning}\n`);

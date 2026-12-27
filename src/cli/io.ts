@@ -1,7 +1,7 @@
 import type { Command } from "commander";
 import { fstatSync, writeSync } from "node:fs";
 // Shared CLI plumbing: the injectable IO and the one error type that maps to exit code 2 (bad input).
-export type IO = { out: (s: string) => void; err: (s: string) => void; isTTY: boolean; env: Record<string, string | undefined>;
+export type IO = { out: (s: string) => void; err: (s: string) => void; isTTY: boolean; errTTY?: boolean; env: Record<string, string | undefined>;
   /** Waits for stdout to drain; false when the reader went away before taking everything. Absent: always delivered. */
   delivered?: () => Promise<boolean> };
 
@@ -54,6 +54,7 @@ export function processIO(): IO {
     },
     err: (s) => void process.stderr.write(s),
     isTTY: Boolean(process.stdout.isTTY),
+    errTTY: Boolean(process.stderr.isTTY),
     env: process.env,
     // The 'error' event can come a tick after the write's callback. An empty write cannot stand in for the last one: Bun
     // calls its callback before the earlier writes are done.
