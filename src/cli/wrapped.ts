@@ -1,5 +1,5 @@
 // `retrohound wrapped`: the shareable card, built from the index only (no transcript re-read).
-import { createHash, createHmac, randomBytes } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { existsSync, lstatSync, writeFileSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import { homedir, userInfo } from "node:os";
@@ -10,12 +10,12 @@ import { mask } from "../normalize/mask.ts";
 import { outcomesOf } from "../outputs/group.ts";
 import { renderWrapped, renderWrappedSvg, wrappedText, type WrappedData } from "../outputs/wrapped.ts";
 import { DEFAULT_RULES_DIR } from "../scan.ts";
-import { defaultDbPath, openStore } from "../store/index.ts";
+import { defaultDbPath, openStore, touches } from "../store/index.ts";
 import { applyIgnore, loadIgnore } from "../suppress.ts";
 import { self } from "../version.ts";
 import { dbFlag, requireIndex } from "./db.ts";
 import { parseSince, UsageError, type IO, type Registrar } from "./io.ts";
-import { EXTRA_HELP, loadRuleDir, loadSources, repeat, ruleSources } from "./rules.ts";
+import { EXTRA_HELP, loadRuleDir, loadSources, repeat, ruleSetHash, ruleSources } from "./rules.ts";
 
 type Flags = { since: string; anonymize?: boolean; showDetails?: boolean; out: string; db: string; rules: string; extraRules?: string[]; ignore?: string };
 
@@ -110,7 +110,7 @@ export function collect(f: Pick<Flags, "db" | "rules" | "extraRules" | "ignore">
     if (!sessions.length) return undefined;
     const ids = new Set(sessions.map((s) => s.session_id));
     const events = sessions.flatMap((s) => store.sessionEvents(s.session_id));
-    const { kept: findings, suppressed } = applyIgnore(store.listFindings().filter((x) => ids.has(x.session_id)), ignore);
+    const { kept: findings, suppressed } = applyIgnore(store.listFindings().filter((x) => touches(x, ids)), ignore);
     // Only a shipped rule's title may be shown: a custom one, or one left from an earlier scan's rules, can name a company.
     const shipped = new Map(loadRuleDir(DEFAULT_RULES_DIR).rules.map((r) => [mask(r.id), r.title.replace(/\s+/g, " ").trim()]));
     const fired = new Map<string, Finding[]>();
@@ -121,15 +121,14 @@ export function collect(f: Pick<Flags, "db" | "rules" | "extraRules" | "ignore">
     const ran = outcomesOf(events.filter((e) => e.category === "process_creation" && !e.tool_name?.startsWith("hook:")));
     const times = events.map((e) => Date.parse(e.ts)).filter((t) => !Number.isNaN(t));
     const day = (pick: (a: number, b: number) => number) => (times.length ? new Date(times.reduce((a, b) => pick(a, b))).toISOString().slice(0, 10) : undefined);
-    // As scan hashes its rules (scan.ts, loadRuleSet). Another rule set than the last scan's: how many it checked is not known.
-    const hash = createHash("sha256").update(sources.map((s) => `${s.name}\0${s.text}\0`).join("")).digest("hex");
+    // Another rule set than the last scan's: how many it checked is not known.
     return {
       sessions: sessions.length, first: day(Math.min), last: day(Math.max),
       high, lower: findings.length - high, suppressed,
       top: worst && { title: shipped.get(worst[0]) ?? "a custom rule", level: worst[1][0]!.level, count: worst[1].length },
       finished: (ran.success ?? 0) + (ran.error ?? 0),
       stopped: outcomesOf(events.filter((e) => e.tool_name !== "guardian_review")).blocked ?? 0,
-      rules: store.lastRuleRun()?.rule_set_hash === hash ? rules.filter((r) => !r.silenced).length : undefined,
+      rules: store.lastRuleRun()?.rule_set_hash === ruleSetHash(sources) ? rules.filter((r) => !r.silenced).length : undefined,
       ...(details ? { details: detailsOf(sessions, events, findings) } : {}),
     };
   } finally {

@@ -1,4 +1,5 @@
 // `retrohound rules list|show` and the rule-directory loader the CLI shares (ADR 0003). Read-only.
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { parseAllDocuments } from "yaml";
@@ -37,6 +38,9 @@ export function loadSources(sources: RuleSource[]): LoadResult {
   if (dup) throw new UsageError(`${dup.path}: ${dup.message}`);
   return res;
 }
+
+/** Which rule set this is, as recorded with each scan. */
+export const ruleSetHash = (sources: RuleSource[]) => createHash("sha256").update(sources.map((s) => `${s.name}\0${s.text}\0`).join("")).digest("hex");
 
 export const loadRuleDir = (dir: string, extras: string[] = []): LoadResult => loadSources(ruleSources(dir, extras));
 

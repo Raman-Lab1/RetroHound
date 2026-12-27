@@ -1,7 +1,6 @@
 // The scan pipeline (ADR 0006, 0008): discover -> parse -> index -> evaluate -> findings. It evaluates per
 // session, never per file: a session is its main transcript plus its sub-agent files (and set-aside copies), and
 // event_count correlations must see all of them at once (ADR 0004). Zero network, nothing raw is persisted.
-import { createHash } from "node:crypto";
 import { basename, dirname, resolve } from "node:path";
 import { COLLECTORS, type Collector } from "./collectors/index.ts";
 import { crossSession, evaluateSession, evaluateSteps, type Match, type Step } from "./engine/evaluate.ts";
@@ -9,7 +8,7 @@ import { coldStartCutoff, FIRST_SEEN_FIELDS, firstSeenOf, setFirstSeen, type Fir
 import { snapshotConfig } from "./footprint/snapshot.ts";
 import { isMissing } from "./normalize/paths.ts";
 import { type Rejection, type Rule } from "./engine/load.ts";
-import { loadSources, requireRules, ruleSources } from "./cli/rules.ts";
+import { loadSources, requireRules, ruleSetHash, ruleSources } from "./cli/rules.ts";
 import { mask, maskEntropy, setKeepKey, setMaskEntropy } from "./normalize/mask.ts";
 import { toStored } from "./normalize/stored.ts";
 import { LEVELS, type Finding, type Level, type ParsedFile, type RawEvent } from "./normalize/types.ts";
@@ -86,8 +85,7 @@ function groupPaths(c: Collector, paths: string[]): Map<string, string[]> {
 
 function loadRuleSet(dir: string, extras: string[] = []): { rules: Rule[]; hash: string; rejected: Rejection[] } {
   const sources = ruleSources(dir, extras);
-  const hash = createHash("sha256").update(sources.map((s) => `${s.name}\0${s.text}\0`).join("")).digest("hex");
-  return { ...requireRules(dir, loadSources(sources)), hash };
+  return { ...requireRules(dir, loadSources(sources)), hash: ruleSetHash(sources) };
 }
 
 function toFinding(m: Match<RawEvent>): Finding {

@@ -166,6 +166,7 @@ function emptyState({ scan }: ScanReport, opts: TableOptions): string {
   const found = scan.files.indexed + scan.files.skipped;
   if (found) return head + mask([`Found ${plural(found, "transcript file")} at ${term(scan.root)}, but no session in them that RetroHound understands.`,
     ...skippedLines(scan.lines), "A newer version may read them: npm install -g retrohound@latest", ""].join("\n"));
+  if (warning) return head + mask([...skippedLines(scan.lines), ""].join("\n")); // transcripts are there, none could be read
   const names = scan.agents ? Object.keys(scan.agents) : [agent];
   const elsewhere = names.includes("claude_code") ? `If Claude Code keeps them in another folder: ${self()} scan --root <the .claude folder>\n` : "";
   const all = scan.agents ? "" : `All agents, in their usual folders: ${self()} scan\n`;

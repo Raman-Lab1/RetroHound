@@ -9,6 +9,7 @@ import { main } from "../src/cli/main.ts";
 import { COLLECTORS } from "../src/collectors/index.ts";
 import { normalizeSlashes } from "../src/normalize/paths.ts";
 import type { ScanReport } from "../src/outputs/report.ts";
+import { toTable } from "../src/outputs/table.ts";
 import { runScan, type ScanOptions } from "../src/scan.ts";
 import { verifyChain } from "../src/store/chain.ts";
 import { openReadOnly, openStore } from "../src/store/index.ts";
@@ -343,6 +344,13 @@ test("a transcript of which no line is understood counts as unread, is said and 
     writeFileSync(path, "\n");
     for (const noIndex of [true, false]) expect([agent, (await failed(noIndex)).files.failed]).toEqual([agent, 0]);
   }
+});
+
+test("when no transcript could be read, the table says so and not that there are none", async () => {
+  put(file, [{ type: "brand-new" }]);
+  const out = toTable(await scan({ noIndex: true }), { color: false });
+  expect(out).toContain("could not be read");
+  expect(out).not.toContain("sessions found at");
 });
 
 test("a transcript that turns into an unknown format keeps its findings, and --fail-on exits 3 for it", async () => {
