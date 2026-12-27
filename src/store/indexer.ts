@@ -28,7 +28,7 @@ async function sha256(path: string): Promise<string> {
  * `mark` notes that files are recorded but not yet checked against the rules. It runs before the first write, and again
  * in the transaction that records the files: a scan that starts in between clears only the first of the two.
  */
-export async function indexFiles(store: Store, paths: string[], parse: Parse, parserVersion: string, mark = () => {}): Promise<IndexResult> {
+export async function indexFiles(store: Store, paths: Iterable<string>, parse: Parse, parserVersion: string, mark = () => {}): Promise<IndexResult> {
   const result: IndexResult = { indexed: 0, skipped: 0, gone: 0, events: 0, failed: [] };
   const seen = new Set<string>();
   const unchanged: string[] = [];

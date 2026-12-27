@@ -106,6 +106,9 @@ export function findingId(ruleId: string, eventIds: string[]): string {
   return createHash("sha256").update(ruleId + [...eventIds].sort().join("")).digest("hex");
 }
 
+/** Whether a finding has a step in one of `sessions`. One that joins sessions is filed under a single one of them. */
+export const touches = (f: Finding, sessions: Set<string>) => sessions.has(f.session_id) || f.events.some((e) => sessions.has(e.session_id));
+
 const SHOWN = ["ts", "category", "tool_name", "command_line", "target_path", "url", "mcp_server", "mcp_tool"] as const;
 /** What "already reported" means: this finding id with this content. Codex and Antigravity event ids come from line
  * numbers and step indexes, so a rewritten transcript can put another action behind the same id. The outcome is left
@@ -170,11 +173,11 @@ function useWal(db: Db): void {
 
 export type Store = ReturnType<typeof openStore>;
 
-/** Opens the index, creating and migrating it as needed. Always `close()`, or Windows keeps the file locked. */
-export function openStore(path: string = defaultDbPath()) {
-  createPrivate(path);
-  const db = open(path, { wait: true });
+function openWritable(path: string): Db {
+  let db: Db | undefined;
   try {
+    createPrivate(path);
+    db = open(path, { wait: true });
     const problem = schemaProblem(db); // before the chmod and the WAL switch below change the file
     if (problem) throw new Error(`${problem}; left unchanged`);
     restrict(path);
@@ -183,10 +186,17 @@ export function openStore(path: string = defaultDbPath()) {
     useWal(db);
     db.exec("PRAGMA synchronous = NORMAL");
     migrate(db);
+    return db;
   } catch (err) {
-    db.close();
-    throw err;
+    db?.close();
+    if (!/EACCES|EPERM|EROFS|readonly database|unable to open/.test(String(err))) throw err;
+    throw new Error(`cannot write the index ${path}: it or its folder is read-only. Pass a file you can write to with --db (scan also runs without an index: --no-index)`);
   }
+}
+
+/** Opens the index, creating and migrating it as needed. Always `close()`, or Windows keeps the file locked. */
+export function openStore(path: string = defaultDbPath()) {
+  const db = openWritable(path);
 
   // Every write to files_indexed, events and findings returns its rows to `chain` (ADR 0015).
   const chain = chainWriter(db);
