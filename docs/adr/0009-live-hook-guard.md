@@ -33,7 +33,7 @@ careful: attackers abuse exactly this file.
   timestamped backup with the file's mode (0600 for a new file); re-check the file before writing; write a temp file,
   fsync, rename; verify that nothing outside its own entry changed, else restore. `uninstall` removes only its entry.
 - **Install path safety:** the hook runs on every tool call, so its runtime and entry file must not be writable by
-  others (README, "Hook install safety"). `hook status` re-checks the installed paths every time.
+  others (`docs/integrations.md`, "Live hook"). `hook status` re-checks the installed paths every time.
 - The hook maps its payload with the same tool-call function as the collector (0005), and keeps a parsed-rule cache
   next to its log so a call does not re-parse YAML.
 
