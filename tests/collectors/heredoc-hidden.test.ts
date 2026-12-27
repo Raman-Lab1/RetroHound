@@ -141,7 +141,7 @@ test.each(["sed 's/^# //' x.sh | sh", "cat x.sh | tail -c +3 | sh", "tail -c +3 
 test.each(['tail -c +9 "$0" | sh', "cut -c3- x.sh | sh", 'cut -c3- "${BASH_SOURCE[0]}" | sh'])(
   "a comment stays when the script reads itself: %s", (body) => expect(shown(`# ${PUSH}\n${body}`)).toContain(PUSH));
 test.each([
-  ["the shell edits the text of a bare tag", lines("cat > x.sh <<EOF", "V=\\\\", `# ${PUSH}`, "EOF", "bash x.sh")],
+  ["the shell edits the text of a bare tag", lines("cat > x.sh <<EOF", "$Q", `# ${PUSH}`, "EOF", "bash x.sh")], // Q="V='" from an earlier call
   ["the text is added to a file", lines("cat > x.sh <<'A'", "V='", "A", "cat >> x.sh <<'B'", `# ${PUSH}`, "'", "B", "bash x.sh")],
   ["tee adds the text to a file", lines("tee -a x.sh <<'B'", `# ${PUSH}`, "B", "bash x.sh")],
   ["zsh has another comment sign", lines("cat > x.sh <<'B'", "histchars='!^%'", `# ${PUSH}`, "B", "zsh x.sh")],
