@@ -1,6 +1,6 @@
 // CLI in-process over temp dirs and hand-written defanged transcripts (example.invalid, placeholder values).
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { main } from "../../src/cli/main.ts";
@@ -65,11 +65,33 @@ beforeEach(() => {
 });
 
 describe("scan", () => {
-  test("table output, exit 0, ADR 0008 summary with the retention warning", async () => {
+  test("table output, exit 0; a new session is not close to deletion, so nothing is said about it", async () => {
     expect(await run("scan", ...common())).toBe(0);
     expect(out).toContain("hit");
-    expect(out).toContain("History window: 30 days");
+    expect(out).not.toContain("cleanupPeriodDays");
+  });
+
+  test("counts the sessions whose files reach the retention age within 7 days", async () => {
+    const proj = join(dir, "claude", "projects", "-home-x-acme");
+    const aged = (path: string, days: number) => {
+      put(path, [line("x", 1)]);
+      utimesSync(path, new Date(), new Date(Date.now() - days * 86_400_000));
+    };
+    aged(join(proj, "aaaa1111.jsonl"), 24);
+    aged(join(proj, "bbbb2222.jsonl"), 40); // over the age, not swept yet
+    aged(join(proj, "cccc3333.jsonl"), 22);
+    aged(join(proj, "abcdef123456", "subagents", "agent-1.jsonl"), 29); // no session of its own
+    aged(join(proj, "dddd4444.orphaned-1.jsonl"), 29); // a set-aside copy
+    await run("scan", ...common());
+    expect(out).toContain("not used for 30 days. Going by file dates, 2 may go within 7 days.\n  RetroHound keeps a masked record");
     expect(out).toContain("cleanupPeriodDays\": 3650");
+    out = "";
+    await run("scan", ...common(), "--no-index");
+    expect(out).toContain("2 may go within 7 days.\n  Scan without --no-index to keep a masked record.");
+    out = "";
+    writeFileSync(join(dir, "claude", "settings.json"), '{"cleanupPeriodDays":3650}');
+    await run("scan", ...common());
+    expect(out).not.toContain("may go");
   });
 
   test("--fail-on exits 1 at or below the finding's level, 0 above it", async () => {
@@ -136,7 +158,6 @@ describe("scan", () => {
     expect(out).toMatch(/claude_code +1 session /);
     expect(out).toMatch(/codex +1 session /);
     expect(out).not.toMatch(/antigravity +\d/);
-    expect(out).toContain("History window: 30 days");
   });
 
   test("--root and --agent claude_code read only Claude Code", async () => {
@@ -147,14 +168,6 @@ describe("scan", () => {
       const r = JSON.parse(out);
       expect([r.scan.sessions, r.scan.agents, r.findings.map((f: { session_id: string }) => f.session_id)]).toEqual([1, undefined, ["abcdef123456"]]);
     }
-  });
-
-  test("the retention note needs Claude Code sessions", async () => {
-    rmSync(join(dir, "claude"), { recursive: true });
-    putCodex();
-    expect(await run("scan", ...own())).toBe(0);
-    expect(out).toContain("Checked 1 session,");
-    expect(out).not.toContain("History window");
   });
 
   test("--fail-on exits 3 when a transcript could not be read, unless a finding gives 1", async () => {

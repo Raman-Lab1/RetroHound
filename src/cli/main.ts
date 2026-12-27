@@ -83,7 +83,7 @@ async function scanCommand(f: ScanFlags, io: IO): Promise<number> {
     // the retention summary reads Claude Code's own settings, so it needs sessions of that agent
     const claudeSessions = agent === "claude_code" ? report.scan.sessions : report.scan.agents?.claude_code?.sessions;
     let reportUrl: string | undefined;
-    const summary = claudeSessions ? summaryLines(root, f.db) : [];
+    const summary = claudeSessions ? summaryLines(root, f.db, f.index) : [];
     if (f.index && f.report !== false) {
       const dbPath = f.db ?? defaultDbPath();
       try {
