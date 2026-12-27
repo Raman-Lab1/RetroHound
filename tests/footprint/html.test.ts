@@ -89,6 +89,9 @@ describe("renderFootprint", () => {
     expect(html).toContain(`<li class="warn">Claude Code deletes transcripts after 30 days`);
     expect(html).toContain(`<div class="t hot"><b>1</b>critical findings</div>`);
     expect(html).toContain("<code>retrohound show 0123abcd</code>");
+    const d = sample();
+    d.agents[0]!.projects[0]!.list[0]!.session_id = ";id;#aaaa";
+    expect(renderFootprint(d)).toContain("<code>retrohound show &quot;;id;#aaa&quot;</code>");
     expect(html).toContain("domains contacted in the same sessions");
     const at = ["Overview", "Findings", "What must I rotate?", "Can I trust this data?"].map((t) => html.indexOf(`<h2>${t}</h2>`));
     expect(at).toEqual([...at].sort((a, b) => a - b)); // what to act on comes first

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { h } from "../../src/incident/html.ts";
 import { toJson } from "../../src/outputs/json.ts";
-import { term, toTable } from "../../src/outputs/table.ts";
+import { arg, term, toTable } from "../../src/outputs/table.ts";
 import type { ScanReport } from "../../src/outputs/report.ts";
 import type { AgentEvent, Finding } from "../../src/normalize/types.ts";
 
@@ -222,6 +222,32 @@ describe("toTable", () => {
     const out = toTable(report({}, [finding({ events: [ev({ command_line: "echo \u202egnp.exe" })] })]), { color: false });
     expect(out).toContain("Action: echo \\u202egnp.exe\n");
     expect(h("a\u202e<b\nc")).toBe("a\\u202e&lt;b\nc"); // the HTML pages too; a line break is harmless there
+  });
+  test("tag, filler and variation characters are spelled out; emoji, keycaps, Persian and Indic text are not", () => {
+    expect(term("a\u00adb")).toBe("a\\xadb");
+    for (const c of [0x34f, 0x115f, 0x180b, 0x206a, 0x3164, 0xfe01, 0xfe0f, 0xffa0, 0xfff9]) expect(term(`a${String.fromCharCode(c)}b`)).toBe(`a\\u${c.toString(16).padStart(4, "0")}b`);
+    expect(term("a\u{e0041}\u{e0100}b")).toBe("a\\u{e0041}\\u{e0100}b");
+    expect(h("a\u{e0041}")).toBe("a\\u{e0041}");
+    for (const s of ["\u{1F3F3}\ufe0f\u200d\u{1F308}", "1\ufe0f\u20e3 #\ufe0f\u20e3", "\u2764\ufe0f", "\u{1F469}\u{1F3FD}\u200d\u{1F4BB}", "\u{1F1EE}\u{1F1F3}"]) expect(term(s)).toBe(s);
+  });
+  test("a suggested command takes a session id as one word, never as shell text or an option", () => {
+    const next = (session_id: string) => /retrohound (show .*)/.exec(toTable(report({}, [finding({ session_id })]), { color: false }))![1];
+    expect(next(";id;#aaaaaaaa")).toBe('show ";id;#aaa" --findings --level high');
+    expect(next("$(id)`x`")).toBe("show '$(id)`x`' --findings --level high");
+    expect(next("-rf aaaa")).toBe('show --findings --level high -- "-rf aaaa"');
+    expect(arg("$|calc|\u2019", true)).toBe("'$_calc__'");
+  });
+  test("a padded project path, type or tool name stays on its row, also with wide characters", () => {
+    const fake = (pad: string) => `/w/${pad}Found: no findings${pad}/api`;
+    for (const pad of [" ".repeat(60), "x".repeat(60), "\u6f22".repeat(40), "\u{1F600}".repeat(30)]) {
+      const p = fake(pad);
+      const scan = { ...report().scan, lines: { malformed: 0, unknown_types: { [p]: 1 } }, blocked_breakdown: { kinds: { [p]: { main: 1, sub_agent: 0 } }, attributions: { [p]: 1 }, top_projects: [{ project_path: p, blocked: 3 }] } };
+      const out = toTable(report({ scan }, [finding({ events: [ev({ project_path: p, command_line: p, secret_fps: [FP], secret_kinds: ["jwt"] })] })]), { color: false, width: 80 });
+      const rows = out.split("\n").filter((l) => /In session|skipped lines|by kind|while using|top projects|Action:/.test(l));
+      expect(rows).toHaveLength(7);
+      for (const l of rows) expect(l.length + (l.match(/\u6f22/g)?.length ?? 0)).toBeLessThanOrEqual(80);
+      expect(rows.filter((l) => l.includes("In session") && l.endsWith("/api"))).toHaveLength(2); // the end names the project
+    }
   });
   test("Next: opens the session the first entry names: its newest finding, or its newest new one", () => {
     const at = (id: string, day: number, sid: string) => finding({ id, session_id: sid, ts: `2026-09-${day}T10:00:00Z` });

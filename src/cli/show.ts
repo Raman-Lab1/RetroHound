@@ -2,7 +2,7 @@
 // Works on archived sessions identically: it reads only the index (ADR 0008).
 import pc from "picocolors";
 import { fpKinds, mask } from "../normalize/mask.ts";
-import { arg, LABEL, paint, plural, resultWords, ruleFlags, term } from "../outputs/table.ts";
+import { command, cut, LABEL, paint, plural, resultWords, ruleFlags, term } from "../outputs/table.ts";
 import { outcomesOf, resultOf, stepIds } from "../outputs/group.ts";
 import { LEVELS, type AgentEvent, type Finding, type Level } from "../normalize/types.ts";
 import { DEFAULT_RULES_DIR } from "../scan.ts";
@@ -24,7 +24,8 @@ type Names = Map<string, { name: string; title: string }>;
 /** What happened, in the words of the scan table. */
 const words = (es: AgentEvent[]) => resultWords(resultOf(outcomesOf(es)));
 /** The tool, or the kind of event when no tool ran (a prompt, a settings change). */
-const toolOf = (e: AgentEvent) => term(e.tool_name ?? `(${e.category.replaceAll("_", " ")})`);
+const toolOf = (e: AgentEvent) => cut(term(e.tool_name ?? `(${e.category.replaceAll("_", " ")})`), 60);
+const placeOf = (s: SessionRow) => cut(term(s.project_path ?? "-"), 60, true);
 const whoOf = (e: AgentEvent) => (e.agent_id ? ` [sub-agent ${term(e.agent_id.slice(0, 8))}]` : "");
 
 /** `HIGH  title (rule)`; a finding over several steps also says which one this is and what happened to all of them. */
@@ -54,8 +55,8 @@ function eventBlock(e: AgentEvent, marks: Finding[], names: Names, c: Colors, ti
 function hint(id: string, db: string, rules: string, top: string | undefined, onlyFindings: boolean): string[] {
   if (!top) return [];
   return ["", onlyFindings
-    ? `  What a finding means, and harmless causes: ${self()} rules show ${arg(term(top))}${rules}`
-    : `  Only the flagged steps, in full: ${self()} show ${arg(term(id.slice(0, 8)))}${dbFlag(db)}${rules} --findings`];
+    ? `  What a finding means, and harmless causes: ${self()} ${command("rules show", top, rules)}`
+    : `  Only the flagged steps, in full: ${self()} ${command("show", id.slice(0, 8), `${dbFlag(db)}${rules} --findings`)}`];
 }
 
 /** `--findings [context]`: undefined when absent, 0 when given bare, else a non-negative integer. */
@@ -70,7 +71,7 @@ function showSession(prefix: string, dbPath: string, rulesDir: string, io: IO, e
   requireIndex(dbPath);
   const db = openReadOnly(dbPath); // show never writes, so it also reads an evidence copy on read-only media
   try {
-    const list = (ss: SessionRow[]) => ss.map((s) => mask(term(`  ${s.session_id}  ${s.first_ts.slice(0, 10)}  ${s.project_path ?? "-"}`))).join("\n");
+    const list = (ss: SessionRow[]) => ss.map((s) => mask(`  ${cut(term(s.session_id), 60)}  ${term(s.first_ts.slice(0, 10))}  ${placeOf(s)}`)).join("\n");
     const hits = db.prepare(`${SESSION_SELECT} WHERE substr(s.session_id, 1, length(?)) = ? ORDER BY s.first_ts, s.session_id`)
       .all(prefix, prefix).map(rowToSession);
     if (hits.length === 0) {
@@ -96,7 +97,7 @@ function showSession(prefix: string, dbPath: string, rulesDir: string, io: IO, e
     const time = (e: AgentEvent) => term(e.ts.slice(days ? 5 : 11, 19).replace("T", " "));
     // Findings store the rule id (a uuid); show the name when the rule is still loaded.
     const names = new Map(loadRuleDir(rulesDir, extras).rules.map((r) => [r.id, { name: r.name ?? r.id, title: r.title }]));
-    const head = `  Session ${term(s.session_id)}${s.archived ? `  [archived: transcript deleted by ${AGENT_NAMES[s.agent] ?? "the agent"}, kept by the index]` : ""}\n  ${term(s.project_path ?? "-")}  ${when(s.first_ts)} to ${when(s.last_ts)} UTC  ${plural(s.event_count, "event")}, ${plural(findings.length, "finding")}${level ? ` at ${level} or above (${all.length} in all)` : ""}\n`;
+    const head = `  Session ${cut(term(s.session_id), 60)}${s.archived ? `  [archived: transcript deleted by ${AGENT_NAMES[s.agent] ?? "the agent"}, kept by the index]` : ""}\n  ${placeOf(s)}  ${when(s.first_ts)} to ${when(s.last_ts)} UTC  ${plural(s.event_count, "event")}, ${plural(findings.length, "finding")}${level ? ` at ${level} or above (${all.length} in all)` : ""}\n`;
     // With --findings a flagged event prints as a block; context lines and the plain timeline keep the one-line form.
     let lines = events.map((e) => (context !== undefined && marks(e).length ? eventBlock : eventLine)(e, marks(e), names, c, time(e)));
     if (context !== undefined) {
