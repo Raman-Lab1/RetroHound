@@ -46,8 +46,9 @@ partial event; missing contract fields are filled in (category defaults to `tool
 {"category":"process_creation","tool_name":"Bash","command_line":"git push --force origin main"}
 ```
 
-Run `retrohound rules test` (default `rules/ai_coding_agent`, or `retrohound rules test <dir> --tests <dir>`). It also
-fails on any rejected rule and on any `re` with more than one unescaped `.*` or `.+`.
+In a checkout of this repository, run `bun src/cli/bin.ts rules test`. It also fails on any rejected rule and on any `re` with
+more than one unescaped `.*` or `.+`. The npm package leaves out the shipped rules' tests, so an installed `retrohound rules test`
+checks only your own rules: `retrohound rules test <dir> --tests <dir>`.
 
 ## Licence
 

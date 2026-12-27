@@ -1,7 +1,7 @@
 {
   "name": "retrohound",
   "version": "0.4.0",
-  "description": "Audit what your AI coding agent did: Sigma rules over Claude Code, Codex and Antigravity transcripts, local and offline.",
+  "description": "See what your AI coding agent did: scans the Claude Code, Codex and Antigravity sessions on your computer for risky actions. Runs locally, masks secrets.",
   "type": "module",
   "license": "Apache-2.0",
   "author": "Raman Kumar",
@@ -14,13 +14,17 @@
     "url": "https://github.com/Raman-Lab1/RetroHound/issues"
   },
   "keywords": [
-    "security",
-    "sigma",
-    "detection-engineering",
     "claude-code",
     "codex",
+    "antigravity",
     "ai-agents",
+    "coding-agent",
+    "security",
     "audit",
+    "secrets",
+    "hooks",
+    "sigma",
+    "detection-engineering",
     "cli"
   ],
   "bin": {

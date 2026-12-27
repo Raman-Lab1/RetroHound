@@ -1,8 +1,9 @@
 # Integrations
 
-Ready-made configuration for SIEMs, DFIR, CI, package managers and Claude Code. RetroHound itself stays offline: these files only
-read its output or run it. `tests/integrations.test.ts` checks they parse, that Wazuh covers every level, and that
-the GitHub Action pins `package.json`'s version. Homebrew, Velociraptor and the Claude Code plugin pin the latest published one. None of them is published yet; each section ends with what that takes.
+Ready-made configuration for SIEMs, DFIR, CI, package managers and Claude Code, then details of the [live hook](#live-hook) and
+the [index tools](#index-tools). RetroHound itself stays offline: these files only read its output or run it. `tests/integrations.test.ts` checks they parse, that Wazuh covers every level, and that
+the GitHub Action pins `package.json`'s version. Homebrew, Velociraptor and the Claude Code plugin pin the latest published one. None of the templates is published yet; each
+of their sections ends with what that takes.
 
 ## Feeding a SIEM
 
@@ -173,3 +174,31 @@ To publish: merge to the default branch; `claude plugin marketplace add Raman-La
 a clean machine, and announce it only with a release later than 0.4.0, whose package still holds the rules' test data.
 After each npm release set the new version in `plugin.json` and `package.json`, then run
 `npm install --package-lock-only --ignore-scripts` in the plugin folder.
+
+## Live hook
+
+`retrohound hook install` runs the `enforce` rules on each tool call before it starts. The README lists the modes. On a match
+the message names the rule, its ATT&CK technique and level, and the command that explains it.
+
+- **Other agents:** `--agent codex` and `--agent antigravity` edit those agents' `hooks.json`. Both are tested on temp files
+  only so far. Codex has no "ask", so `confirm` is refused there; `warn` is Claude Code only.
+- **Fail-open:** if the hook errors, the tool call goes ahead. `--fail-closed` (Claude Code only) blocks when the hook cannot
+  start at all.
+- **Refused installs (exit 2):** when `node`, `bun`, the RetroHound entry file or a directory above them can be written by
+  another user, because whoever controls them controls the hook. Homebrew directories owned by an admin group trip this:
+  `chmod go-w` the paths it lists, use a node and RetroHound under your home directory, or pass `--allow-unsafe-path`
+  (`hook status` keeps warning). It also refuses under `npx` without an install.
+- **Child agents:** one started with moved settings (`--setting-sources`, `--settings`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME`)
+  skips a user-scope hook. `exec_nested_agent_cli` stops that in block mode; to cover such children anyway, put the hook entry
+  in the agent's managed settings.
+
+## Index tools
+
+Read-only. The first three read `~/.retrohound/index.db`.
+
+- `retrohound query "<sql>"`: SQL over the tables `events`, `sessions`, `findings`, `files_indexed` and `chain`.
+- `retrohound mcp`: the findings over MCP stdio. `claude mcp add retrohound -- retrohound mcp`; what it returns enters the
+  model's context.
+- `retrohound verify`: checks the hash chain that every write to the index joins, and prints its head. Keep the head somewhere
+  the agent cannot write; `verify --head <hash>` later shows whether the index still contains it ([SECURITY.md](../SECURITY.md)).
+- `retrohound rules convert --target <backend> --pipeline ecs` (or `ocsf`): the rules as SIEM queries, with a local `sigma-cli`.
