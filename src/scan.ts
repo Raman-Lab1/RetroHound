@@ -67,6 +67,14 @@ function tally(acc: Lines, stats: ParsedFile["stats"]): void {
   for (const [type, k] of Object.entries(stats.unknown_types)) acc.unknown_types[type] = (acc.unknown_types[type] ?? 0) + k;
 }
 
+/** A transcript of which no line is understood is one that could not be read: a new format must not look like a clean scan.
+ * Throws after `tally`, so the report still names the line types. "call-started" is a known type that parsers count as
+ * unknown when its call is missing. */
+function requireKnown({ events, stats }: ParsedFile): void {
+  const unknown = Object.entries(stats.unknown_types).reduce((n, [type, k]) => n + (type === "call-started" ? 0 : k), stats.malformed);
+  if (stats.lines && !events.length && unknown >= stats.lines) throw new Error(`none of its lines (${stats.lines}) is in a format this version knows; a newer RetroHound may read it`);
+}
+
 function groupPaths(c: Collector, paths: string[]): Map<string, string[]> {
   const groups = new Map<string, string[]>();
   for (const p of paths) groups.set(c.groupKey(p), [...(groups.get(c.groupKey(p)) ?? []), p]);
@@ -130,9 +138,10 @@ const safeParse = (c: Collector, cache?: Map<string, RawEvent[]>, lines?: Lines,
   try {
     const cached = cache?.get(path);
     if (cached) return cached;
-    const { events, stats } = await c.parseFile(path);
-    if (lines) tally(lines, stats);
-    return events;
+    const parsed = await c.parseFile(path);
+    if (lines) tally(lines, parsed.stats);
+    requireKnown(parsed);
+    return parsed.events;
   } catch (e) {
     onError?.(e, path);
     return null; // the rest of its session still evaluates
@@ -239,6 +248,7 @@ async function indexAgent(c: Collector, store: Store, paths: string[], full: boo
     touched.add(path); // before parsing: a file that fails keeps its session dirty until it parses
     const parsed = await c.parseFile(path);
     tally(lines, parsed.stats);
+    requireKnown(parsed);
     cache.set(path, parsed.events);
     return parsed;
   };
