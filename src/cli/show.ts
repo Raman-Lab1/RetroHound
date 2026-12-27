@@ -2,7 +2,7 @@
 // Works on archived sessions identically: it reads only the index (ADR 0008).
 import pc from "picocolors";
 import { fpKinds, mask } from "../normalize/mask.ts";
-import { arg, LABEL, plural, resultWords, term } from "../outputs/table.ts";
+import { arg, LABEL, paint, plural, resultWords, term } from "../outputs/table.ts";
 import { outcomesOf, resultOf, stepIds } from "../outputs/group.ts";
 import { LEVELS, type AgentEvent, type Finding, type Level } from "../normalize/types.ts";
 import { DEFAULT_RULES_DIR } from "../scan.ts";
@@ -32,7 +32,7 @@ const flags = (e: AgentEvent, marks: Finding[], names: Names, c: Colors) => mark
   const { name, title } = names.get(f.rule_id) ?? { name: f.rule_id, title: f.message };
   const ids = stepIds(f.events);
   const steps = ids.length > 1 ? `, step ${ids.indexOf(e.id) + 1} of ${ids.length}, all steps: ${words(f.events)}` : "";
-  return `      ${c.bold(c.red(LABEL[f.level]))}  ${term(title.replace(/\s+/g, " ").trim())} (${term(name)})${steps}`;
+  return `      ${paint(c, f.level, LABEL[f.level])}  ${term(title.replace(/\s+/g, " ").trim())} (${term(name)})${steps}`;
 });
 
 function eventLine(e: AgentEvent, marks: Finding[], names: Names, c: Colors, time: string): string {

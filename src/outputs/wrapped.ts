@@ -3,7 +3,7 @@
 // swallow tags, and every value is already masked.
 import { CREDIT } from "../incident/html.ts";
 import { mask } from "../normalize/mask.ts";
-import { plural, term } from "./table.ts";
+import { plural, term, visible } from "./table.ts";
 
 export type WrappedData = {
   sessions: number;
@@ -54,7 +54,7 @@ export function wrappedText(d: WrappedData): string {
 }
 
 const ESC: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ESC[c]!);
+const esc = (s: string) => visible(s).replace(/[&<>"']/g, (c) => ESC[c]!);
 const h = (s: string | number) => esc(mask(String(s)));
 const accent = (d: WrappedData) => (d.high ? "#ff7b72" : d.lower ? "#e3b341" : "#56d364");
 

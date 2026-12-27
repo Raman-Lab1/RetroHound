@@ -7,9 +7,9 @@ import { mask } from "./normalize/mask.ts";
 import { toStored } from "./normalize/stored.ts";
 import { LEVELS, type Finding, type Level, type RawEvent } from "./normalize/types.ts";
 import type { ScanReport } from "./outputs/report.ts";
-import { plural, term } from "./outputs/table.ts";
+import { arg, plural, term } from "./outputs/table.ts";
 import { reportRule } from "./scan.ts";
-import { DEFAULT_RULES_DIR, TOOL_VERSION } from "./version.ts";
+import { DEFAULT_RULES_DIR, self, TOOL_VERSION } from "./version.ts";
 import { findingId } from "./store/index.ts";
 import { applyIgnore, loadIgnore } from "./suppress.ts";
 
@@ -81,7 +81,7 @@ const rank = (l: Level) => LEVELS.indexOf(l);
 export function preflightTable({ report, skipped }: PreflightResult): string {
   const { scan } = report;
   const sorted = report.findings.slice().sort((a, b) => rank(b.level) - rank(a.level));
-  const lines = [`  Preflight ${term(scan.root)}: ${scan.files.indexed} agent files, ${scan.events} events`, ""];
+  const lines = [`  Preflight ${term(scan.root)}: ${plural(scan.files.indexed, "agent file")}, ${plural(scan.events, "event")}`, ""];
   const names = new Map(report.rules.map((r) => [mask(r.id), r.name ?? r.id]));
   for (const f of sorted) {
     const e = f.events[0];
@@ -89,7 +89,11 @@ export function preflightTable({ report, skipped }: PreflightResult): string {
   }
   for (const s of skipped) lines.push(`  skipped ${term(s.path)}: ${term(s.reason)}`);
   if (scan.suppressed) lines.push(`  ${plural(scan.suppressed, "finding")} suppressed by your ignore file`);
-  lines.push("  " + "─".repeat(45), `  ${report.findings.length ? `${report.findings.length} finding(s)` : "no findings"}`);
+  const top = sorted[0];
+  lines.push("  " + "─".repeat(45), ...(top ? [
+    `  ${plural(sorted.length, "finding")}: read the files named above before you open this repo with an agent`,
+    `  What the first one means: ${self()} rules show ${arg(term(names.get(top.rule_id) ?? top.rule_id))}`,
+  ] : [scan.files.indexed ? "  no findings" : "  Nothing was checked: no agent files were read in this folder. Is it the root of the repo?"]));
   // Masked line by line, as in show.ts: a value that ends in `--password` or `TOKEN=` must not take the next line's first word for its secret.
   return lines.map(mask).join("\n") + "\n";
 }
