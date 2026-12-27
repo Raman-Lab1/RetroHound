@@ -187,7 +187,7 @@ function nextLines(report: ScanReport, opts: TableOptions): string[] {
     ] : []),
     ...(opts.reportUrl ? [`    Full report, ${opts.filter ? "all sessions" : "in a browser"}:  ${opts.reportUrl}`] : []),
     ...(!top ? [`    Check a repo you cloned:    ${self()} preflight <folder>`]
-      : opts.noIndex ? [] : [`    A year in review to share:  ${self()} wrapped${db}`]),
+      : opts.noIndex ? [] : [`    A summary card to share:    ${self()} wrapped${db}`]),
     ...(claude ? [`    Ask me before risky steps:  ${self()} hook install --mode confirm --dry-run`] : []),
   ];
   return ["", "  Next:", ...steps];
