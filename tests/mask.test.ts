@@ -162,6 +162,9 @@ describe("mask(mask(x)) === mask(x)", () => {
     "Bearer " + "AK" + "IA" + UP,
     "Authorization: Bearer " + JWT,
     "mysql -p$PW -pPLACEHOLDERpw -pPLACEHOLDER2",
+    "KEY\\u003dKEY=%20x", // the masked value makes the first name's value long enough
+    "token%3AKEY://%20%25'",
+    "postgres:\\/\\/app:PLACEHOLDERpw@db.example.invalid",
   ];
   test.each(fragments)("%s", (x) => expect(mask(mask(x))).toBe(mask(x)));
   test("every pair of fragments, with each joiner", () => {
@@ -186,6 +189,9 @@ describe("encoded secrets", () => {
     ["percent four times", (s) => enc(enc(enc(enc(s))))],
     ["form, + for a space", (s) => enc(s).replaceAll("%20", "+")],
     ["JSON string", (s) => JSON.stringify(s).slice(1, -1)],
+    ["JSON with / escaped", (s) => JSON.stringify(s).slice(1, -1).replaceAll("/", "\\/")],
+    ["JSON with /, =, : and & as \\u", (s) => JSON.stringify(s).slice(1, -1).replace(/[/=:&]/g, (c) => `\\u00${c.charCodeAt(0).toString(16)}`)],
+    ["JSON in JSON with / escaped", (s) => JSON.stringify(JSON.stringify(s).slice(1, -1).replaceAll("/", "\\/")).slice(1, -1).replaceAll("/", "\\/")],
     ["JSON string in a URL", (s) => enc(JSON.stringify(s))],
   ];
   // Each token behind `=`, a line break and a letter outside ASCII: encoded, all three end in a word character.
@@ -214,8 +220,14 @@ describe("encoded secrets", () => {
     expect(mask(`https%3A%2F%2Fexample.invalid%2F%3Ftoken%3D${PW}%26page%3D2 100%`)).toBe("https%3A%2F%2Fexample.invalid%2F%3Ftoken%3D…[masked]%26page%3D2 100%");
     expect(mask(`next=%253Ftoken%253D${"gh" + "p_" + BODY}%2526b`)).toBe("next=%253Ftoken%253D…[masked]%2526b");
   });
-  test("a bearer token with an encoded character is masked to its end", () =>
-    expect(mask(`Bearer ${BODY}%2F${BODY}`)).toBe("Bearer …[masked]"));
+  test.each(["%2F", "\\/", "\\u002f", "\\\\\\/"])("a bearer token with a / written %s is masked to its end, and is one fingerprint", (slash) => {
+    expect(mask(`Bearer ${BODY}${slash}${BODY}`)).toBe("Bearer …[masked]");
+    expect(secretFingerprints(`Bearer ${BODY}${slash}${BODY}`)).toEqual(secretFingerprints(`Bearer ${BODY}/${BODY}`));
+  });
+  test("a key block with / escaped is one fingerprint", () => {
+    const block = PEM("RSA PRIVATE") + "\nab/" + BODY + "\n" + PEM_END("RSA PRIVATE");
+    expect(secretFingerprints(JSON.stringify(block).replaceAll("/", "\\/"))).toEqual(secretFingerprints(block));
+  });
   test.each(["https%3A%2F%2Fexample.invalid%2Fa%3Ab%40c", "printf '%20s' x", "100%", "%zz", "%", "a%3Db%26c", "token%3D%24TOKEN", "API_KEY%3D%3Cyour-key%3E", "C:\\temp\\new", "risk%3Dtask-1794033019734-yc9awe"])(
     "leaves %s", (s) => expect(mask(s)).toBe(s));
 });
@@ -393,6 +405,8 @@ describe("hostile input stays fast", () => {
     ["-a run", " -a ".repeat(big / 4)],
     ["redis-cli run", "redis-cli -a ".repeat(big / 13)],
     ["password variable run", "PASSWORD=".repeat(big / 9)],
+    ["escaped slashes", "\\/".repeat(big / 2)],
+    ["backslashes", "\\".repeat(big)],
     ["percent run", "%25".repeat(big / 3)],
     ["encoded assignments", "key%253D".repeat(big / 8)],
     ["encoded url starts", "a%3A%2F%2F".repeat(big / 10)],

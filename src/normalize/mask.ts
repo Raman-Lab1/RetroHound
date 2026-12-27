@@ -94,11 +94,13 @@ function highEntropy(t: string): boolean {
 
 // Percent-encoding and JSON escapes hide a secret from the table: in `token%3Dghp_...` and `\nghp_...` a word character comes
 // right before the token, and `password%3Dx` has no `=`. So the table also reads the text with those undone, level by level.
-const ESCAPE = /%([\da-f]{2})|\\(?:u([\da-f]{4})|([nrtbf]))/gi;
-const CONTROL: Record<string, string> = { n: "\n", r: "\r", t: "\t", b: "\b", f: "\f" };
+// JSON inside JSON doubles the backslashes, so a run of them counts as one (`(?<!\\)` keeps a long run linear).
+const ESCAPE = /%([\da-f]{2})|(?<!\\)\\+(?:u([\da-f]{4})|([nrtbf/"]))/gi;
+const CONTROL: Record<string, string> = { n: "\n", r: "\r", t: "\t", b: "\b", f: "\f", "/": "/", '"': '"' };
 const FORM = /(?:BEGIN|bearer|authorization(?::|%3A))\+/i; // a form writes a space as `+`
-// JSON escapes are in every multi-line tool input, so there only one right before a token is worth another reading.
-const ENCODED = new RegExp(String.raw`%[\da-f]{2}|\\(?:u[\da-f]{4}|[nrtbf])(?=${PREFIX}|bearer|authorization)`, "i");
+// `\n` is in every multi-line tool input, so there only one right before a token is worth another reading. Some JSON writers
+// also escape `/`, `=`, `:` or `&`, and JSON inside JSON writes a quote as `\\\"`.
+const ENCODED = new RegExp(String.raw`%[\da-f]{2}|\\(?:/|\\"|u00[2-7][\da-f]|(?:u[\da-f]{4}|[nrtbf])(?=${PREFIX}|bearer|authorization))`, "i");
 const MAX_LEVELS = 4;
 
 /** One level of `%XX`, `\n` and `\uXXXX` undone, one character for each. */
@@ -148,9 +150,14 @@ function maskEncoded(s: string): string {
   return out + s.slice(last);
 }
 
+/** Repeated until nothing changes: `…[masked]` can make a name before it look like one with a longer value (`KEY%3AKEY=x`). */
 function named(s: string): string {
-  s = maskEncoded(s); // first: the table alone would mask `Bearer abc%2Fdef` only up to the `%`
-  for (const { re } of PATTERNS) s = s.replace(re, `$1${MARK}`);
+  for (let i = 0; i < 4; i++) {
+    const was = s;
+    s = maskEncoded(s); // first: the table alone would mask `Bearer abc%2Fdef` only up to the `%`
+    for (const { re } of PATTERNS) s = s.replace(re, `$1${MARK}`);
+    if (s === was) break;
+  }
   return s;
 }
 
@@ -188,8 +195,11 @@ export function secretKinds(s: string): string[] {
   return maskEntropy && [...named(s).matchAll(ENTROPY)].some(([t]) => highEntropy(t)) ? [...kinds, "high_entropy"] : kinds;
 }
 
+const HELD = /%[\da-f]{2}|\\(?:\/|u[\da-f]{4})/i;
+const CUT = /^(?:%[\da-f]{2}|\\+(?:\/|u[\da-f]{4}))/i;
+
 // A token is the same secret with or without `Bearer `, and a key block the same in raw or JSON-escaped text.
-const tokenOf = (match: string) => match.replace(/^[^\n]*?bearer\s+|\\[nr]|\s/gi, "");
+const tokenOf = (match: string) => match.replace(/^[^\n]*?bearer\s+|\\{1,8}[nr]|\s/gi, "");
 
 // The per-install fingerprint key (ADR 0007): 32 random bytes, made on the first secret seen. Created whole (written to a
 // temp file, then hard-linked into place) so a crash or a racing hook never leaves a short key; opened without
@@ -253,8 +263,9 @@ export function secretFingerprints(s: string): string[] {
   for (const { name, re } of STRONG) for (const [i, text] of texts.entries()) {
     for (const m of text.matchAll(re)) {
       const [match] = m;
-      // Still encoded, or cut short at a `%XX`: the next reading has the whole token, and one secret is one fingerprint.
-      if (i < texts.length - 1 && /%[\da-f]{2}/i.test(match + text.slice(m.index + match.length, m.index + match.length + 3))) continue;
+      // Still encoded, or cut short at a `%XX`, `\/` or `\u002f`: the next reading has the whole token, and one secret is one fingerprint.
+      const end = m.index + match.length;
+      if (i < texts.length - 1 && (HELD.test(match) || CUT.test(text.slice(end, end + 16)))) continue;
       const k = key();
       if (!k) return [];
       const fp = createHmac("sha256", k).update(tokenOf(match)).digest("hex").slice(0, 16);

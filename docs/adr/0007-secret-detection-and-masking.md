@@ -24,7 +24,7 @@ two separate pattern lists would drift apart.
     and `<placeholder>`), and credentials in URLs. Since 2026-12-27 also `--token x`, `--api-key x`, `--secret x` and the
     like, `sshpass -p x`, `redis-cli -a x`, and variables such as `PGPASSWORD=x` with a value under 8 characters.
   - The table also reads the text with percent-encoding (up to four levels, and `+` for a space in a form) and JSON escapes
-    undone, so `token%3D<secret>` is masked in place, detected, and has the fingerprint of the plain secret (2026-12-27).
+    (`\n`, `\/`, `\u003d`, nested too) undone, so `token%3D<secret>` is masked in place, detected, and has the fingerprint of the plain secret (2026-12-27).
   - A match keeps a short type prefix, then `…[masked]`.
 - **API:** `mask(s)` and `secretKinds(s)` (pattern names only, never values); `weakMatches(s)` gives the
   mask-only matches with their raw values, for decisions in memory only. `mask` is idempotent.
