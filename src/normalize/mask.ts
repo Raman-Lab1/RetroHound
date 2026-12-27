@@ -160,19 +160,31 @@ export function mask(s: string): string {
   return maskEntropy ? s.replace(ENTROPY, (t) => (highEntropy(t) ? MARK : t)) : s;
 }
 
-const kindsIn = (s: string, table: typeof PATTERNS): string[] => {
-  const texts = [s, ...Array.from(readings(s), ([text]) => text)];
-  return table.filter(({ re }) => texts.some((t) => t.search(re) >= 0)).map(({ name }) => name);
-};
+const textsOf = (s: string): string[] => [s, ...Array.from(readings(s), ([text]) => text)];
 
-/** Names of the mask-only patterns in `s`, in table order: a password known by its option, name or place. Give it raw text:
- * a masked URL login still looks like one. Never values. */
-export const weakKinds = (s: string): string[] => kindsIn(s, WEAK);
+/** `before`: up to 64 characters of a name right before the match, `API_` for `API_KEY=x` (for an option it is
+ * just the word before). `label`: what stays visible, `KEY=`. */
+export type WeakMatch = { name: string; before: string; label: string; value: string };
+
+/**
+ * Every match of a mask-only pattern in raw `s`, in the readings secretKinds uses; the same match in two readings is one.
+ * `value` IS THE SECRET, UNMASKED: decide on it in memory only. Never store, print or log a result, and keep it out of errors.
+ */
+export function weakMatches(s: string): WeakMatch[] {
+  const found = new Map<string, WeakMatch>();
+  for (const text of textsOf(s)) for (const { name, re } of WEAK) for (const m of text.matchAll(re)) {
+    const label = m[1]!, value = m[0].slice(label.length);
+    const before = /[\w-]*$/.exec(text.slice(Math.max(0, m.index - 64), m.index))![0];
+    found.set(JSON.stringify([name, before, label, value]), { name, before, label, value });
+  }
+  return [...found.values()];
+}
 
 /** Names of the strong patterns in `s`, in table order, then `high_entropy` when opted in and an unnamed token
  * qualifies. Never values. */
 export function secretKinds(s: string): string[] {
-  const kinds = kindsIn(s, STRONG);
+  const texts = textsOf(s);
+  const kinds = STRONG.filter(({ re }) => texts.some((t) => t.search(re) >= 0)).map(({ name }) => name);
   return maskEntropy && [...named(s).matchAll(ENTROPY)].some(([t]) => highEntropy(t)) ? [...kinds, "high_entropy"] : kinds;
 }
 
@@ -237,7 +249,7 @@ export function readKey(path: string): Buffer {
  * not comparable across machines, and a weak value cannot be confirmed by guessing without the key. */
 export function secretFingerprints(s: string): string[] {
   const fps = new Map<string, string>();
-  const texts = [s, ...Array.from(readings(s), ([text]) => text)];
+  const texts = textsOf(s);
   for (const { name, re } of STRONG) for (const [i, text] of texts.entries()) {
     for (const m of text.matchAll(re)) {
       const [match] = m;

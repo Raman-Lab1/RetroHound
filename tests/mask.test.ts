@@ -3,7 +3,7 @@ import { createHmac } from "node:crypto";
 import { mkdtempSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { fpKinds, mask, readKey, scrubHome, secretFingerprints, secretKinds, setMaskEntropy, weakKinds } from "../src/normalize/mask.ts";
+import { fpKinds, mask, readKey, scrubHome, secretFingerprints, secretKinds, setMaskEntropy, weakMatches } from "../src/normalize/mask.ts";
 
 // Defanged placeholders, built by concatenation so no secret-shaped literal lands in the repo.
 const BODY = "A1b2C3d4E5".repeat(4);
@@ -235,12 +235,30 @@ describe("secretKinds", () => {
   test("a bearer JWT is both kinds", () => expect(secretKinds("Bearer " + JWT)).toEqual(["jwt", "bearer_token"]));
 });
 
-describe("weakKinds", () => {
-  test.each(MASK_ONLY)("names what masks %s", (plain) => expect(weakKinds(plain)).not.toEqual([]));
-  test.each(NEGATIVE)("none for %s", (s) => expect(weakKinds(s)).toEqual([]));
-  test("reads encoded text as secretKinds does, and names no strong pattern", () => {
-    expect(weakKinds(encodeURIComponent("x --api-key PLACEHOLDERpw"))).toEqual(["password_flag"]);
-    expect(weakKinds("gh" + "p_" + BODY)).toEqual([]);
+describe("weakMatches", () => {
+  const PW = "PLACEHOLDERpw";
+  test.each(MASK_ONLY)("finds what masks %s", (plain) => expect(weakMatches(plain)).not.toEqual([]));
+  test.each(NEGATIVE)("none for %s", (s) => expect(weakMatches(s)).toEqual([]));
+  test("the whole name is `before` and `label`; an encoded copy is read too, and a strong pattern is not listed", () => {
+    expect(weakMatches(`x; API_KEY="${PW}"`)).toEqual([{ name: "assignment", before: "API_", label: 'KEY="', value: PW }]);
+    expect(weakMatches(`a%3D1%26my-api_key%3D${PW}`)).toEqual([{ name: "assignment", before: "my-api_", label: "key=", value: PW }]);
+    expect(weakMatches(`${"A".repeat(100)}_KEY=${PW}`)[0]!.before).toHaveLength(64);
+    expect(weakMatches("gh" + "p_" + BODY)).toEqual([]);
+  });
+  test("the same match in two readings is one", () => expect(weakMatches(`x --token ${PW} %20`)).toHaveLength(1));
+  // As a JSON parser hands them over: real line breaks and quotes.
+  test.each([
+    [`deploy --api-key ${PW} -v`, "password_flag", "", "--api-key "],
+    [`deploy --token="${PW}"`, "password_flag", "", '--token="'],
+    [`cd x\nsshpass -p '${PW}' ssh -p 22 host`, "sshpass_password", "", "sshpass -p '"],
+    [`redis-cli -h host -a ${PW}`, "redis_password", "host", " -a "],
+  ])("decoded string: %s", (s, name, before, label) => expect(weakMatches(s)).toContainEqual({ name, before, label, value: PW }));
+  test("decoded string: a short password in a variable", () =>
+    expect(weakMatches("cd x\nPGPASSWORD=pw1 psql")).toEqual([{ name: "password_variable", before: "PG", label: "PASSWORD=", value: "pw1" }]));
+  test("an argument list is found in its JSON text only: parsed, the option and its value are two strings", () => {
+    const argv = ["--api-key", PW];
+    expect(weakMatches(JSON.stringify(argv)).map((m) => m.value)).toEqual([PW]);
+    expect(argv.flatMap(weakMatches)).toEqual([]);
   });
 });
 
@@ -388,6 +406,7 @@ describe("hostile input stays fast", () => {
     mask(s);
     secretKinds(s);
     secretFingerprints(s);
+    weakMatches(s);
     expect(performance.now() - start).toBeLessThan(3000);
   });
 });

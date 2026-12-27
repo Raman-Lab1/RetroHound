@@ -26,7 +26,8 @@ two separate pattern lists would drift apart.
   - The table also reads the text with percent-encoding (up to four levels, and `+` for a space in a form) and JSON escapes
     undone, so `token%3D<secret>` is masked in place, detected, and has the fingerprint of the plain secret (2026-12-27).
   - A match keeps a short type prefix, then `…[masked]`.
-- **API:** `mask(s)` and `secretKinds(s)` (pattern names only, never values); `weakKinds(s)` names the mask-only ones. `mask` is idempotent.
+- **API:** `mask(s)` and `secretKinds(s)` (pattern names only, never values); `weakMatches(s)` gives the
+  mask-only matches with their raw values, for decisions in memory only. `mask` is idempotent.
 - **Stored fields** (names and hashes only, safe to keep and re-evaluate):
   - `secret_kinds`, from the raw tool input and written content (0006);
   - `result_secret_kinds`, from the raw tool result;
