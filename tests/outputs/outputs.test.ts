@@ -208,10 +208,12 @@ describe("toTable", () => {
   test("a harmless cause shows under high and critical only, as a condition, without its asides", () => {
     const rule = { ...report().rules[0]!, falsepositives: ["Reading a key (seen often) for its own API; still worth a look", "Other"] };
     const out = (level: Finding["level"]) => toTable(report({ rules: [rule] }, [finding({ level })]), { color: false });
-    expect(out("high")).toContain("  Harmless if: Reading a key for its own API\n");
-    expect(out("critical")).toContain("Harmless if: ");
-    expect(out("medium")).not.toContain("Harmless if");
-    expect(toTable(report(), { color: false })).not.toContain("Harmless if"); // the rule lists none
+    expect(out("high")).toContain("  Can be harmless, e.g.: Reading a key for its own API\n");
+    expect(out("critical")).toContain("Can be harmless");
+    expect(out("medium")).not.toContain("harmless");
+    expect(toTable(report(), { color: false })).not.toContain("harmless"); // the rule lists none
+    rule.falsepositives = ["Some helpers (by path) are filtered by name; others too"];
+    expect(out("high")).not.toContain("harmless"); // what never fires is no explanation
   });
   test("Next: opens the session the first entry names: its newest finding, or its newest new one", () => {
     const at = (id: string, day: number, sid: string) => finding({ id, session_id: sid, ts: `2026-09-${day}T10:00:00Z` });

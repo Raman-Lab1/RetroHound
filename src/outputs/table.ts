@@ -101,11 +101,12 @@ function actionLine(f: Finding, of: number, width: number): string[] {
   return [label + cut(steps[0]!, both - last.length) + arrow + last];
 }
 
-/** The first harmless cause of a serious rule, without its asides. Worded as a condition: it is the reader who knows. */
+/** The first harmless cause of a serious rule, without its asides, as an example only: it may not fit this action. One that
+ * names what the rule already filters out explains nothing here. */
 function harmlessLine(cause: string | undefined, width: number): string[] {
-  const s = term((cause ?? "").replace(/\s*\([^)]*\)/g, "").split(/[;.] /)[0]!.replace(/\s+/g, " ").trim());
-  const label = `${INDENT}Harmless if: `;
-  return s ? [label + cut(s, Math.max(20, width - label.length))] : [];
+  const s = term((cause ?? "").replace(/\s*\([^)]*\)/g, "").split(/[;.] /)[0]!.replace(/\s+/g, " ").trim().replace(/\.$/, ""));
+  const label = `${INDENT}Can be harmless, e.g.: `;
+  return s && !/\bfiltered\b/.test(s) ? [label + cut(s, Math.max(20, width - label.length))] : [];
 }
 
 /** One block per rule: what it is, what happened, the action, where, and the rule name `rules show` takes. */
