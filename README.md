@@ -30,10 +30,11 @@ npx retrohound scan
   Found: 3 high, 10 medium, 1 informational
 ```
 
-**Why now:** Claude Code [deletes command-line sessions after 30 days](https://code.claude.com/docs/en/claude-directory) by
-default. And [auto mode is now the default](https://claude.com/blog/auto-mode-default-in-claude-code) for new sessions on Pro, Max
-and Team plans: an automated check reviews each action instead of asking you, so you see fewer prompts. RetroHound shows
-you afterwards what ran and what was stopped, sub-agents included.
+**Why now:** Claude Code [deletes command-line sessions](https://code.claude.com/docs/en/settings-reference#cleanupperioddays)
+you have not used for 30 days, by default and without a message. And Anthropic is
+[making auto mode the default](https://claude.com/blog/auto-mode-default-in-claude-code) for new sessions on Pro, Max and Team
+plans: a classifier checks each action, so fewer steps are shown to you for approval. RetroHound shows you afterwards what ran
+and what was stopped, sub-agents included.
 
 ![A scan lists the high findings with the command behind each, show prints the flagged steps of the session, and the live hook denies a forced git push](docs/assets/demo.gif)
 
@@ -52,6 +53,9 @@ A finding is a reason to look, not proof of harm. The scan ends with the next co
 | `retrohound incident <session>` | a folder with the full masked record, to hand to a security team ([details](docs/incident.md)) |
 | `retrohound git-secrets` | secrets the agent typed or wrote that are also in the project's git history |
 | `retrohound preflight <dir>` | checks a cloned repo's hooks, MCP config, instruction files, skills, plugins and npm scripts before you open it with an agent; it runs nothing |
+
+`preflight` also tells you when a password, key or token is saved in the repo's agent or editor config, for example in a
+command someone approved with "don't ask again". It names the file and the kind of secret, never the value.
 
 If the scan lists a secret under "Rotate these secrets", create a new one and revoke the old one. From the second scan
 on, findings you have not seen are marked `NEW`. `retrohound <command> --help` lists every flag.

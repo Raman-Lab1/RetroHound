@@ -6,10 +6,15 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Security
-- **Secrets could be stored and shown in plain text (0.4.0 and earlier).** A key or token that came straight after a
-  percent-encoded character, as in `token%3D<key>` in a URL, was not masked and not reported. It could be in the index, the
-  scan output, the report page and incident packs, also with `--anonymize`. It is masked and reported now. What to do:
-  - Upgrade and run `retrohound scan`. It reads your sessions again, cleans their rows in the index and lists what to rotate.
+- **Secrets could be stored and shown in plain text (0.4.0 and earlier).** They could be in the index, the scan output, the report
+  page and incident packs, also with `--anonymize`. All of these are masked now:
+  - a key or token straight after a percent-encoded character, as in `token%3D<key>` in a URL. It was not reported either, and is now;
+  - a password or key given as an option (`--token`, `--api-key`, `--secret` and similar, `sshpass -p`, `redis-cli -a`), or in a variable
+    such as `PGPASSWORD=` with a value under 8 characters. `scan` still does not report these as findings.
+
+  What to do:
+  - Upgrade and run `retrohound scan`. It reads your sessions again, cleans their rows in the index and lists the keys to rotate. Replace
+    passwords of the second kind yourself.
   - Delete reports, exports and incident packs made with an older version, or make them again before you share them.
   - Rows of sessions whose transcript is already deleted cannot be read again. Every output masks them now, but the file
     `~/.retrohound/index.db` keeps the old text. `retrohound purge --yes` removes it, together with the whole index, which may be
@@ -28,18 +33,22 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - The live hook refuses more in `block` mode, and asks more in `confirm`: percent-encoded secrets, tokens at the start of a line, and
   the commands of a script that the same call writes and runs. Such a script over 64 KB is a hit too (`retrohound_hook_oversize`).
 - `wrapped` is a new card: one sentence and up to three facts, also printed as text. It shows rule titles, leaves out names
-  instead of hashing them, and applies your ignore file (`--ignore`, as in `scan`). With no sessions to show it writes nothing and
-  exits 2.
+  instead of hashing them, and applies your ignore file (`--ignore`, as in `scan`). Without `--since` it covers every session in the
+  index, not only the last year. With no sessions to show it writes nothing and exits 2.
 - The npm package no longer holds the rules' test data, whose sample commands antivirus tools can flag. `retrohound rules test` from
   an installed package says so and exits 2; it still tests your own rules (`rules test <dir>` or `--extra-rules`).
 - `scan` mentions Claude Code's deletion of old sessions only when some may go within 7 days, and says how many.
-- The report page shows the message and the command next to the level.
+- The report page shows the message and the command next to the level, and says that it also lists findings your ignore file hides
+  in `scan`.
 - The Homebrew formula and the Velociraptor artifact pin the published 0.4.0 tarball and its SHA-256.
 
 ### Added
 - Each entry of `scan` shows the command, file or URL behind it (`Action:`), and high and critical ones a harmless cause from the rule.
-- A scan without findings says how many rules it checked over how many sessions. `Next` also names `wrapped` and the live hook.
+- A scan without findings says how many rules it checked over how many sessions. `Next` also names `wrapped` and a preview of the live hook.
 - A scan that takes longer than a second shows how far it is, in a terminal only.
+- `preflight` reports passwords, keys and tokens saved in agent and editor config files: one high finding per file, naming the kind
+  and never the value. Well-known local defaults, placeholders and references such as `${TOKEN}` are not reported. Instruction files
+  and `package.json` are checked only for tokens in a known vendor format. `--fail-on high` can now fail on a repo that passed before.
 - `preflight` reads Claude Code plugins in a repo: manifests, skills, commands, agents, hooks and MCP config.
 - A Claude Code plugin with `/retrohound:scan` and `/retrohound:explain`, which run only when you type them. Use it with a release after
   0.4.0. The masked output enters the model's context (`integrations/claude-plugin/README.md`).
@@ -50,6 +59,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
   window as the dates of your sessions.
 - An index in a read-only folder can be read under Node. Under Bun, old rows could be shown without a word when changes were waiting
   in `index.db-wal`; it now says what to do. `scan` names the read-only file and suggests `--db` or `--no-index`.
+- The commands that `scan`, `show` and `preflight` suggest keep the `--rules`, `--extra-rules`, `--ignore` and `--db` you gave, where the
+  suggested command accepts them. Before, `rules show` could not find a rule of your own.
+- `scan` said that a session had no transcript when the file was still there, but not in the index or not readable.
 - `preflight` on a folder without agent files says that nothing was checked, instead of `no findings`.
 
 ## [0.4.0] - 2026-12-27
