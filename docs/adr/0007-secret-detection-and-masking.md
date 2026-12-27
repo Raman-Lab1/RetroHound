@@ -22,6 +22,8 @@ two separate pattern lists would drift apart.
     GitLab `glpat-`, Slack `xox*` tokens and webhook URLs, Stripe keys, `sk-` style API keys, JWTs, `Bearer` tokens;
   - *mask-only* (too noisy to alert on): `*KEY|TOKEN|SECRET|PASSWORD|AUTH*=<value>` assignments (skipping `$VAR`
     and `<placeholder>`), and credentials in URLs.
+  - The table also reads the text with percent-encoding (up to four levels, and `+` for a space in a form) and JSON escapes
+    undone, so `token%3D<secret>` is masked in place, detected, and has the fingerprint of the plain secret (2026-12-27).
   - A match keeps a short type prefix, then `…[masked]`.
 - **API:** `mask(s)` and `secretKinds(s)` (pattern names only, never values). `mask` is idempotent.
 - **Stored fields** (names and hashes only, safe to keep and re-evaluate):

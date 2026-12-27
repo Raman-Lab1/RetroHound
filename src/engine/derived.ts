@@ -83,6 +83,7 @@ function commands(s: string): string[][] {
   let quote = ""; // the quote we are inside
   let code = ""; // the quote around a `-c` code string, read as unquoted
   let shell = false; // the current command has a shell word, so its `-c` takes code
+  let comment = false; // an apostrophe in a comment (`# don't`) opens no quote; the words still count, the safe side
   const endWord = () => {
     if (word) {
       cmd.push(word);
@@ -99,11 +100,14 @@ function commands(s: string): string[][] {
   for (let i = 0; i < s.length; i++) {
     const c = s[i]!;
     const next = s[i + 1];
+    if (c === "\n") comment = false;
+    else if (c === "#" && !quote && /^$|(?:^|[^\\])[\s;&|()]$/.test(s.slice(Math.max(0, i - 2), i))) comment = true;
     if (quote) {
       if (c === quote) quote = "";
       else if (quote === '"' && c === "\\" && next === '"') i++;
       else word += c;
-    } else if (c === code) code = "";
+    } else if (c === code) [code, comment] = ["", false];
+    else if (comment && (c === "'" || c === '"')) continue;
     else if (c === "'" || c === '"') {
       const last = word ? "" : (cmd[cmd.length - 1] ?? "");
       if (!code && (last === "eval" || (shell && /^-[a-z]*c$|^-command$/i.test(last)))) code = c;
@@ -222,6 +226,7 @@ function downloads(k: string, args: string[]): string[] {
   return files;
 }
 
+const OPTION_NAME = /^[-+][a-zA-Z]*[oO]$/; // `bash -euo pipefail x.sh`: the next word names an option
 const PWSH_VALUED = new Set(["-executionpolicy", "-ep", "-ex", "-exec", "-windowstyle", "-w", "-workingdirectory", "-wd"]);
 
 /** The file a runner command executes: the first operand of a shell or interpreter, `pwsh -File P`, `source P`. */
@@ -229,7 +234,8 @@ function runs(k: string, args: string[]): string | undefined {
   if (k === "source") return args[0];
   const code = CODE.get(k); // -c CODE, -e CODE, -m MODULE: no script file
   if (code) {
-    for (const a of args) {
+    for (const [i, a] of args.entries()) {
+      if (k === "shell" && OPTION_NAME.test(args[i - 1] ?? "")) continue;
       // `-` and a shell's `-s`: the script comes from stdin, so later operands are its arguments
       if (code.test(a) || a === "-" || (k === "shell" && /^-[a-zA-Z]*s/.test(a))) return undefined;
       if (!a.startsWith("-") && !a.startsWith("+")) return a;
@@ -262,12 +268,30 @@ function start(words: string[]): number {
     } else if (k === "shell") {
       const code = CODE.get("shell")!;
       let j = i + 1;
-      while (words[j]?.startsWith("-") && !code.test(words[j]!)) j++;
+      while ((words[j]?.startsWith("-") && !code.test(words[j]!)) || OPTION_NAME.test(words[j - 1]!)) j++;
       if (!code.test(words[j] ?? "")) return i;
       i = j + 1;
     } else return i;
   }
   return i;
+}
+
+/** A simple command from its words: where its name is, its operands and options, and its redirects. */
+function split(words: string[]): { name: string; args: string[]; into: string[]; from?: string } | undefined {
+  const i = start(words);
+  if (i >= words.length) return undefined;
+  const args: string[] = [];
+  const into: string[] = [];
+  let from: string | undefined;
+  for (let j = i + 1; j < words.length; j++) {
+    const w = words[j]!;
+    if (w === ">" || w === "<") {
+      const target = words[++j];
+      if (w === ">" && target) into.push(target);
+      else from = target;
+    } else args.push(w);
+  }
+  return { name: words[i]!, args, into, from };
 }
 
 /**
@@ -277,20 +301,9 @@ function start(words: string[]): number {
 export function downloadExecuted(line: string): boolean {
   const fetched = new Set<string>();
   for (const words of commands(line)) {
-    const i = start(words);
-    if (i >= words.length) continue;
-    const args: string[] = [];
-    const into: string[] = [];
-    let from: string | undefined;
-    for (let j = i + 1; j < words.length; j++) {
-      const w = words[j]!;
-      if (w === ">" || w === "<") {
-        const target = words[++j];
-        if (w === ">" && target) into.push(target);
-        else from = target;
-      } else args.push(w);
-    }
-    const name = words[i]!;
+    const cmd = split(words);
+    if (!cmd) continue;
+    const { name, args, into, from } = cmd;
     const k = kind(name);
     const ran = runs(k, args) ?? (CODE.has(k) ? from : undefined); // `sh < i.sh`
     if (fetched.has(norm(name)) || (ran !== undefined && fetched.has(norm(ran)))) return true;
@@ -299,6 +312,33 @@ export function downloadExecuted(line: string): boolean {
     }
   }
   return false;
+}
+
+/** The files `line` writes with `>` or `tee`. */
+export const filesWritten = (line: string): string[] => commands(line).flatMap((words) => {
+  const cmd = split(words);
+  return cmd ? [...cmd.into, ...(base(cmd.name) === "tee" ? cmd.args.filter((a) => !a.startsWith("-")) : [])] : [];
+});
+
+/**
+ * Whether `line` runs a file as a shell script: `bash f`, `sh < f`, `source f` or `./f` (python and the like are not
+ * shells). A bare name on either side matches any folder: `cat > /tmp/x.sh`, then `cd /tmp && ./x.sh`. Linear, as above.
+ */
+export function scriptsRun(line: string): (file: string) => boolean {
+  const run = new Set<string>();
+  for (const words of commands(line)) {
+    const cmd = split(words);
+    if (!cmd) continue;
+    const k = kind(cmd.name);
+    const file = k === "" ? (/[\\/]/.test(cmd.name) ? cmd.name : undefined) // a bare name is looked up in PATH
+      : /^(?:shell|pwsh|source)$/.test(k) ? (runs(k, cmd.args) ?? cmd.from) : undefined;
+    if (file) run.add(norm(file));
+  }
+  const names = new Set([...run].map(base));
+  return (file) => {
+    const f = norm(file);
+    return run.has(f) || run.has(base(f)) || (!f.includes("/") && names.has(f));
+  };
 }
 
 // A quoted heredoc to Python with nothing before it but `cd`, whose lines are blank, comments, `x = literal` or `print` of

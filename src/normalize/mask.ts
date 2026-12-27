@@ -29,7 +29,7 @@ const PATTERNS: { name: string; strong: boolean; re: RegExp }[] = [
   {
     name: "bearer_token",
     strong: true,
-    re: /\b(Bearer\s+|(?:[Aa]uthorization|AUTHORIZATION)["']?\s*[=:]\s*["']?(?:bearer|BEARER)\s+)(?!\$)[A-Za-z0-9._~+/=-]{12,}/g,
+    re: /\b(Bearer\s+|(?:[Aa]uthorization|AUTHORIZATION)(?:\\?["'])?\s*[=:]\s*(?:\\?["'])?(?:bearer|BEARER)\s+)(?!\$)[A-Za-z0-9._~+/=-]{12,}/g,
   },
   // Any other scheme (Basic, token, Digest), also URL-encoded (`Authorization%3A%20Bearer%20...`).
   {
@@ -68,7 +68,64 @@ function highEntropy(t: string): boolean {
   return bits >= 4.5;
 }
 
+// Percent-encoding and JSON escapes hide a secret from the table: in `token%3Dghp_...` and `\nghp_...` a word character comes
+// right before the token, and `password%3Dx` has no `=`. So the table also reads the text with those undone, level by level.
+const ESCAPE = /%([\da-f]{2})|\\(?:u([\da-f]{4})|([nrtbf]))/gi;
+const CONTROL: Record<string, string> = { n: "\n", r: "\r", t: "\t", b: "\b", f: "\f" };
+const FORM = /(?:BEGIN|bearer|authorization(?::|%3A))\+/i; // a form writes a space as `+`
+// JSON escapes are in every multi-line tool input, so there only one right before a token is worth another reading.
+const ENCODED = /%[\da-f]{2}|\\(?:u[\da-f]{4}|[nrtbf])(?=AKIA|ASIA|gh[pousr]_|github_pat_|glpat-|xox|[srp]k[_-]|AIza|npm_|hf_|eyJ|bearer|authorization)/i;
+const MAX_LEVELS = 4;
+
+/** One level of `%XX`, `\n` and `\uXXXX` undone, one character for each. */
+const undo = (s: string) => s.replace(ESCAPE, (_, byte?: string, unit?: string, control?: string) => {
+  if (control) return CONTROL[control.toLowerCase()]!;
+  const code = parseInt((byte ?? unit)!, 16);
+  return byte && code > 127 ? "\ufffd" : String.fromCharCode(code); // a UTF-8 byte is no letter by itself
+});
+
+/** Where each character of `undo(s)` starts in the original; `from` is the same for `s`, absent when it is the original. */
+function places(s: string, from?: Uint32Array): Uint32Array {
+  const at = new Uint32Array(s.length + 1);
+  let i = 0, n = 0;
+  const copy = (to: number) => { for (; i < to; i++) at[n++] = from ? from[i]! : i; };
+  for (const m of s.matchAll(ESCAPE)) {
+    copy(m.index + 1);
+    i = m.index + m[0].length;
+  }
+  copy(s.length);
+  at[n] = from ? from[s.length]! : s.length;
+  return at;
+}
+
+/** `s` with its escapes undone, level by level, and what was undone at each: [text, the text before]. */
+function* readings(s: string): Generator<[text: string, before: string]> {
+  for (let i = 0; i < MAX_LEVELS && (ENCODED.test(s) || (!i && FORM.test(s))); i++) {
+    if (FORM.test(s)) yield [undo(s.replaceAll("+", " ")), s];
+    const text = undo(s);
+    yield [text, s];
+    s = text;
+  }
+}
+
+/** Masks what only a decoded reading shows, in place: the text around it keeps its encoding. */
+function maskEncoded(s: string): string {
+  const cuts: [from: number, to: number][] = [];
+  let level = "", at: Uint32Array | undefined;
+  for (const [text, before] of readings(s)) {
+    if (!at || before !== level) at = places((level = before), at); // the reading with a space for `+` has the same places
+    for (const { re } of PATTERNS) for (const m of text.matchAll(re)) cuts.push([at[m.index + m[1]!.length]!, at[m.index + m[0].length]!]);
+  }
+  let out = "", last = 0;
+  for (const [from, to] of cuts.sort((a, b) => a[0] - b[0])) {
+    if (from > last) out += s.slice(last, from) + MARK;
+    last = Math.max(last, to);
+  }
+  return out + s.slice(last);
+}
+
 function named(s: string): string {
+  s = maskEncoded(s); // first: the table alone would mask `Bearer abc%2Fdef` only up to the `%`
   for (const { re } of PATTERNS) s = s.replace(re, `$1${MARK}`);
   return s;
 }
@@ -82,7 +139,8 @@ export function mask(s: string): string {
 /** Names of the strong patterns in `s`, in table order, then `high_entropy` when opted in and an unnamed token
  * qualifies. Never values. */
 export function secretKinds(s: string): string[] {
-  const kinds = STRONG.filter(({ re }) => s.search(re) >= 0).map(({ name }) => name);
+  const texts = [s, ...Array.from(readings(s), ([text]) => text)];
+  const kinds = STRONG.filter(({ re }) => texts.some((t) => t.search(re) >= 0)).map(({ name }) => name);
   return maskEntropy && [...named(s).matchAll(ENTROPY)].some(([t]) => highEntropy(t)) ? [...kinds, "high_entropy"] : kinds;
 }
 
@@ -147,8 +205,12 @@ export function readKey(path: string): Buffer {
  * not comparable across machines, and a weak value cannot be confirmed by guessing without the key. */
 export function secretFingerprints(s: string): string[] {
   const fps = new Map<string, string>();
-  for (const { name, re } of STRONG) {
-    for (const [match] of s.matchAll(re)) {
+  const texts = [s, ...Array.from(readings(s), ([text]) => text)];
+  for (const { name, re } of STRONG) for (const [i, text] of texts.entries()) {
+    for (const m of text.matchAll(re)) {
+      const [match] = m;
+      // Still encoded, or cut short at a `%XX`: the next reading has the whole token, and one secret is one fingerprint.
+      if (i < texts.length - 1 && /%[\da-f]{2}/i.test(match + text.slice(m.index + match.length, m.index + match.length + 3))) continue;
       const k = key();
       if (!k) return [];
       const fp = createHmac("sha256", k).update(tokenOf(match)).digest("hex").slice(0, 16);
