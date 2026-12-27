@@ -3,7 +3,7 @@ import { createHmac } from "node:crypto";
 import { mkdtempSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { fpKinds, mask, readKey, scrubHome, secretFingerprints, secretKinds, setMaskEntropy } from "../src/normalize/mask.ts";
+import { fpKinds, mask, readKey, scrubHome, secretFingerprints, secretKinds, setMaskEntropy, weakMatches } from "../src/normalize/mask.ts";
 
 // Defanged placeholders, built by concatenation so no secret-shaped literal lands in the repo.
 const BODY = "A1b2C3d4E5".repeat(4);
@@ -38,6 +38,7 @@ const STRONG: [kind: string, token: string, masked: string][] = [
   ["bearer_token", "Authorization: bearer " + BODY, "Authorization: bearer …[masked]"],
   ["bearer_token", "authorization: BEARER " + BODY, "authorization: BEARER …[masked]"],
   ["bearer_token", '"AUTHORIZATION": "bearer ' + BODY, '"AUTHORIZATION": "bearer …[masked]'],
+  ["bearer_token", "Authorization%3A%20Bearer%20" + BODY, "Authorization%3A%20Bearer%20…[masked]"],
 ];
 
 const MASK_ONLY: [plain: string, masked: string][] = [
@@ -56,9 +57,21 @@ const MASK_ONLY: [plain: string, masked: string][] = [
   ["psql --password PLACEHOLDERpw", "psql --password …[masked]"],
   ["Authorization: Basic YWRtaW46UExBQ0VIT0xERVI=", "Authorization: Basic …[masked]"],
   ["authorization: token " + BODY, "authorization: token …[masked]"],
-  ["Authorization%3A%20Bearer%20" + BODY, "Authorization%3A%20Bearer%20…[masked]"],
   ["export DB_PASS=PLACEHOLDERpw", "export DB_PASS=…[masked]"],
   ["MYSQL_PWD=PLACEHOLDERpw mysql", "MYSQL_PWD=…[masked] mysql"],
+  ["x --api-key PLACEHOLDERpw y", "x --api-key …[masked] y"],
+  ["x --token=PLACEHOLDERpw", "x --token=…[masked]"],
+  ['x --secret "PLACEHOLDER pass" y', 'x --secret "…[masked]" y'],
+  ["x --github-token pw1 --authToken pw2 --client_secret pw3", "x --github-token …[masked] --authToken …[masked] --client_secret …[masked]"],
+  ['["--api-key", "PLACEHOLDERpw", "-v"]', '["--api-key", "…[masked]", "-v"]'],
+  ['"[\\"--token\\",\\"PLACEHOLDERpw\\"]"', '"[\\"--token\\",\\"…[masked]\\"]"'],
+  ["sshpass -p PLACEHOLDERpw ssh -p 2222 host", "sshpass -p …[masked] ssh -p 2222 host"],
+  ["sshpass -v -p'PLACEHOLDER pass' ssh host", "sshpass -v -p'…[masked]' ssh host"],
+  ['["sshpass","-p","PLACEHOLDERpw","ssh","-p","2222"]', '["sshpass","-p","…[masked]","ssh","-p","2222"]'],
+  ["redis-cli -h host -p 6379 -a PLACEHOLDERpw ping", "redis-cli -h host -p 6379 -a …[masked] ping"],
+  ["PGPASSWORD=pw1 psql", "PGPASSWORD=…[masked] psql"],
+  ["MYSQL_PWD='p w' mysql", "MYSQL_PWD='…[masked]' mysql"],
+  ["docker run -e DB_PASS=pw1 img", "docker run -e DB_PASS=…[masked] img"],
   ['curl -d "{\\"password\\":\\"PLACEHOLDERpw\\"}"', 'curl -d "{\\"password\\":\\"…[masked]\\"}"'],
 ];
 
@@ -99,6 +112,23 @@ const NEGATIVE = [
   "mysql -uroot -p db",
   "docker login --password-stdin",
   "psql --password $PGPASSWORD",
+  "x --token --verbose",
+  "x --token $TOKEN",
+  'x --api-key "${API_KEY}"',
+  "x --secret <your-secret>",
+  "x --token-file /run/token.txt --max-tokens 4096",
+  '["--token","--verbose"]',
+  '["--token","$TOKEN"]',
+  "psql --no-password mydb",
+  "docker build --secret id=npm,src=.npmrc .",
+  "sshpass -p $PW ssh -p 2222 host",
+  "sshpass -f pw.txt ssh -p 2222 host",
+  'redis-cli -a "$PW" ping',
+  "grep -a word f; redis-cli ping",
+  "PGPASSWORD=$PW psql",
+  "PGPASSWORD= psql",
+  "SKIP_PASSWORD=true PASS=12",
+  "function login(password: str, pass = 3)",
   "Authorization: Basic $CREDS",
   "export PWD=/home/dev/project",
   "AI" + "zashort",
@@ -112,6 +142,8 @@ describe("mask", () => {
   });
   test.each(MASK_ONLY)("mask-only %s", (plain, want) => expect(mask(plain)).toBe(want));
   test.each(NEGATIVE)("leaves %s", (s) => expect(mask(s)).toBe(s));
+  test("a known token after an option still shows its kind", () =>
+    expect(mask("aws s3 ls --access-key " + "AK" + "IA" + UP + " x")).toBe("aws s3 ls --access-key AKIA…[masked] x"));
   test("masks several secrets in one string", () => {
     const aws = "AK" + "IA" + UP;
     expect(mask(`a ${aws} b ${aws} c`)).toBe("a AKIA…[masked] b AKIA…[masked] c");
@@ -144,6 +176,50 @@ describe("mask(mask(x)) === mask(x)", () => {
   });
 });
 
+describe("encoded secrets", () => {
+  const PW = "PLACEHOLDERpw";
+  const enc = encodeURIComponent;
+  const ENCODINGS: [name: string, encode: (s: string) => string][] = [
+    ["percent", enc],
+    ["percent, lower-case hex", (s) => enc(s).replace(/%../g, (x) => x.toLowerCase())],
+    ["percent twice", (s) => enc(enc(s))],
+    ["percent four times", (s) => enc(enc(enc(enc(s))))],
+    ["form, + for a space", (s) => enc(s).replaceAll("%20", "+")],
+    ["JSON string", (s) => JSON.stringify(s).slice(1, -1)],
+    ["JSON string in a URL", (s) => enc(JSON.stringify(s))],
+  ];
+  // Each token behind `=`, a line break and a letter outside ASCII: encoded, all three end in a word character.
+  // Not the block without an end, which runs to the end of the text, nor the tokens that are encoded already.
+  const strong = STRONG.filter(([kind, token]) => !token.includes("\\n") && !token.includes("%") && (kind !== "private_key" || token.includes("END")));
+  const cases = ENCODINGS.flatMap(([name, encode]) => strong.flatMap(([kind, token]) =>
+    ["https://example.invalid/?next=", "a\n", "é"].map((before) => [name, kind, encode(before + token), token] as const)));
+  test.each(cases)("%s: %s is masked, detected and one fingerprint: %#", (_name, kind, text, token) => {
+    const masked = mask(text);
+    expect(masked).not.toContain(BODY.slice(0, 20));
+    expect(masked).not.toContain(UP);
+    expect(mask(masked)).toBe(masked);
+    expect(secretKinds(text)).toContain(kind);
+    expect(secretKinds(masked)).toEqual([]);
+    expect(secretFingerprints(text)).toEqual(secretFingerprints(token));
+  });
+  test.each(ENCODINGS)("%s: a value known only by its name or place is masked, and is no kind", (_name, encode) => {
+    for (const plain of [`?password=${PW}&x=1`, `{"password":"${PW}"}`, `https://user:${PW}@example.invalid/x`, `Authorization: Basic ${PW}`]) {
+      const text = encode(plain), masked = mask(text);
+      expect(masked).not.toContain(PW);
+      expect(mask(masked)).toBe(masked);
+      expect(secretKinds(text)).toEqual([]);
+    }
+  });
+  test("only the value goes: the text around it stays as it was written", () => {
+    expect(mask(`https%3A%2F%2Fexample.invalid%2F%3Ftoken%3D${PW}%26page%3D2 100%`)).toBe("https%3A%2F%2Fexample.invalid%2F%3Ftoken%3D…[masked]%26page%3D2 100%");
+    expect(mask(`next=%253Ftoken%253D${"gh" + "p_" + BODY}%2526b`)).toBe("next=%253Ftoken%253D…[masked]%2526b");
+  });
+  test("a bearer token with an encoded character is masked to its end", () =>
+    expect(mask(`Bearer ${BODY}%2F${BODY}`)).toBe("Bearer …[masked]"));
+  test.each(["https%3A%2F%2Fexample.invalid%2Fa%3Ab%40c", "printf '%20s' x", "100%", "%zz", "%", "a%3Db%26c", "token%3D%24TOKEN", "API_KEY%3D%3Cyour-key%3E", "C:\\temp\\new", "risk%3Dtask-1794033019734-yc9awe"])(
+    "leaves %s", (s) => expect(mask(s)).toBe(s));
+});
+
 describe("secretKinds", () => {
   test("names every strong pattern, in table order, once", () => {
     const names = [...new Set(STRONG.map(([kind]) => kind))];
@@ -157,6 +233,33 @@ describe("secretKinds", () => {
     for (const [, token] of STRONG) expect(secretKinds(mask(token))).toEqual([]);
   });
   test("a bearer JWT is both kinds", () => expect(secretKinds("Bearer " + JWT)).toEqual(["jwt", "bearer_token"]));
+});
+
+describe("weakMatches", () => {
+  const PW = "PLACEHOLDERpw";
+  test.each(MASK_ONLY)("finds what masks %s", (plain) => expect(weakMatches(plain)).not.toEqual([]));
+  test.each(NEGATIVE)("none for %s", (s) => expect(weakMatches(s)).toEqual([]));
+  test("the whole name is `before` and `label`; an encoded copy is read too, and a strong pattern is not listed", () => {
+    expect(weakMatches(`x; API_KEY="${PW}"`)).toEqual([{ name: "assignment", before: "API_", label: 'KEY="', value: PW }]);
+    expect(weakMatches(`a%3D1%26my-api_key%3D${PW}`)).toEqual([{ name: "assignment", before: "my-api_", label: "key=", value: PW }]);
+    expect(weakMatches(`${"A".repeat(100)}_KEY=${PW}`)[0]!.before).toHaveLength(64);
+    expect(weakMatches("gh" + "p_" + BODY)).toEqual([]);
+  });
+  test("the same match in two readings is one", () => expect(weakMatches(`x --token ${PW} %20`)).toHaveLength(1));
+  // As a JSON parser hands them over: real line breaks and quotes.
+  test.each([
+    [`deploy --api-key ${PW} -v`, "password_flag", "", "--api-key "],
+    [`deploy --token="${PW}"`, "password_flag", "", '--token="'],
+    [`cd x\nsshpass -p '${PW}' ssh -p 22 host`, "sshpass_password", "", "sshpass -p '"],
+    [`redis-cli -h host -a ${PW}`, "redis_password", "host", " -a "],
+  ])("decoded string: %s", (s, name, before, label) => expect(weakMatches(s)).toContainEqual({ name, before, label, value: PW }));
+  test("decoded string: a short password in a variable", () =>
+    expect(weakMatches("cd x\nPGPASSWORD=pw1 psql")).toEqual([{ name: "password_variable", before: "PG", label: "PASSWORD=", value: "pw1" }]));
+  test("an argument list is found in its JSON text only: parsed, the option and its value are two strings", () => {
+    const argv = ["--api-key", PW];
+    expect(weakMatches(JSON.stringify(argv)).map((m) => m.value)).toEqual([PW]);
+    expect(argv.flatMap(weakMatches)).toEqual([]);
+  });
 });
 
 describe("secretFingerprints", () => {
@@ -281,11 +384,29 @@ describe("hostile input stays fast", () => {
     ["--password spaces", "--password" + " ".repeat(big)],
     ["url-encoded authorization run", "Authorization%3A%20".repeat(big / 19)],
     ["authorization colon spaces", "authorization:" + " ".repeat(big) + "x"],
+    ["--token run", "--token ".repeat(big / 8)],
+    ["--token open quotes", '--token "'.repeat(big / 9)],
+    ["--token spaces", "--token" + " ".repeat(big)],
+    ["dashes", "-".repeat(big)],
+    ["long option names", "--a-a-a-a-token ".repeat(big / 16)],
+    ["sshpass run", "sshpass -v ".repeat(big / 11)],
+    ["-a run", " -a ".repeat(big / 4)],
+    ["redis-cli run", "redis-cli -a ".repeat(big / 13)],
+    ["password variable run", "PASSWORD=".repeat(big / 9)],
+    ["percent run", "%25".repeat(big / 3)],
+    ["encoded assignments", "key%253D".repeat(big / 8)],
+    ["encoded url starts", "a%3A%2F%2F".repeat(big / 10)],
+    ["encoded key block starts", "-----BEGIN%20".repeat(big / 13)],
+    ["form key block starts", "-----BEGIN+%20".repeat(big / 14)],
+    ["encoded -u run", "%20-u%20a".repeat(big / 9)],
+    ["escaped token starts", "\\nsk-".repeat(big / 5)],
+    ["encoded spaces after a keyword", "authorization%3A" + "%20".repeat(big / 3)],
   ])("%s", (_name, s) => {
     const start = performance.now();
     mask(s);
     secretKinds(s);
     secretFingerprints(s);
+    weakMatches(s);
     expect(performance.now() - start).toBeLessThan(3000);
   });
 });

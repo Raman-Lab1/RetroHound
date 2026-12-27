@@ -8,12 +8,38 @@ name: release
 on:
   push:
     tags: ["v*"]
-permissions:
-  contents: read
-  id-token: write
+permissions: {} # each job names its own
 jobs:
-  publish:
+  # Its own job, so that the one that can publish gets no further permission. It runs no code of the tagged commit.
+  check:
     if: github.repository == 'Raman-Lab1/RetroHound'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: the tagged commit is on main and its CI passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          place=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .status)
+          if [ "$place" != identical ] && [ "$place" != behind ]; then
+            echo "::error::$GITHUB_REF_NAME is commit $GITHUB_SHA, which is not on main ($place). Merge it, then tag the commit on main."
+            exit 1
+          fi
+          # the run of the push to main: a pull request's run tests another commit
+          ci=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&branch=main&event=push" --jq '.workflow_runs[0] | if . == null then "missing" else .conclusion // .status end')
+          if [ "$ci" != success ]; then
+            echo "::error::CI on main for commit $GITHUB_SHA: $ci. Once it has passed, run this workflow again (Re-run all jobs)."
+            exit 1
+          fi
+  publish:
+    needs: check
+    if: github.repository == 'Raman-Lab1/RetroHound'
+    permissions:
+      contents: read
+      id-token: write
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

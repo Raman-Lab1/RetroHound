@@ -108,6 +108,9 @@ describe("download_executed", () => {
     `curl --output-dir=/tmp/ -o i.sh ${U}/i.sh && sh /tmp/i.sh`,
     `(curl -o /tmp/i.sh ${U}/i.sh && /tmp/i.sh)`, // a subshell ( still starts a command
     `T=$(curl -o /tmp/i.sh ${U}/i.sh) ; /tmp/i.sh`,
+    `curl -o i.sh ${U}/i.sh # don't cache\nbash i.sh`, // an apostrophe in a comment opens no quote
+    `curl -o i.sh ${U}/i.sh && bash -euo pipefail i.sh`,
+    `curl -o i.sh ${U}/i.sh && bash -o pipefail -c './i.sh'`,
   ];
   const no = [
     `curl -o out.json ${U}/api && jq . out.json`,

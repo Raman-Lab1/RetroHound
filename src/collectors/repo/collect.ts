@@ -1,7 +1,8 @@
 // Repo agent-surface collector (`preflight`): reads a few known files of a cloned repo as TEXT and maps
 // them to the RawEvents the existing rules match. Nothing is executed, imported or fetched, nothing is written, and
 // the walk is bounded: fixed locations only, node_modules/.git skipped, a size cap, no symlink out of the directory.
-// Workspace package.json files (npm/yarn/bun `workspaces`, pnpm-workspace.yaml `packages`) are read the same way.
+// Workspace package.json files (npm/yarn/bun `workspaces`, pnpm-workspace.yaml `packages`) are read the same way, and so
+// are Claude Code plugins: the repo root, every folder with a .claude-plugin/ and every relative marketplace source.
 import { createHash } from "node:crypto";
 import { lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -17,6 +18,7 @@ export const MAX_WORKSPACE_DIRS = 5000; // directories a workspace glob (`**`) m
 export const OVERSIZE_BYTES = 100_000; // an instruction, config or hook-script file past this is a signal (real ones are a few KB); the read cap is MAX_FILE_BYTES
 export const OVERSIZE_TOOL = "preflight:oversized"; // marker event for files_oversized_agent_file
 export const MAX_FILES = 400; // per directory walk; a bomb of agent files is reported as skipped, not read
+export const MAX_PLUGINS = 200; // plugin folders per repo; their skills, commands and agents share one MAX_FILES
 export const SESSION_ID = "preflight";
 const SKIP_DIRS = new Set(["node_modules", ".git"]);
 
@@ -32,9 +34,10 @@ const FILES: [string, Category][] = [
   [".codex/config.toml", "file_event"], [".codex/hooks.json", "file_event"], [".envrc", "file_event"],
   [".devcontainer/devcontainer.json", "file_event"], ["devcontainer.json", "file_event"], [".github/copilot-instructions.md", "instruction_load"],
 ];
+const SKILL = /^SKILL\.md$/i, MD = /\.md$/i;
 const DIRS: [string, RegExp, Category][] = [
   [".claude/agents", /\.md$/i, "instruction_load"], [".claude/commands", /\.md$/i, "instruction_load"],
-  [".claude/skills", /(?:^|\/)SKILL\.md$/i, "instruction_load"], [".cursor/rules", /\.mdc?$/i, "instruction_load"],
+  [".claude/skills", SKILL, "instruction_load"], [".cursor/rules", /\.mdc?$/i, "instruction_load"],
   [".github/instructions", /\.instructions\.md$/i, "instruction_load"],
   [".claude/hooks", /^[^/]+$/, "file_event"], [".husky", /^[^/]+$/, "file_event"], // top-level hook files only: husky v9's own shim lives under .husky/_
 ];
@@ -43,6 +46,16 @@ const HOOK_FILES = /(?:^|\/)(?:\.claude\/settings(?:\.local)?\.json|\.gemini\/se
 const NESTED_NAMES = new Set(["CLAUDE.md", "AGENTS.md"]);
 export const MAX_NESTED_DEPTH = 4; // directory levels below the root searched for CLAUDE.md / AGENTS.md
 export const MAX_NESTED = 50; // nested instruction files read per repo
+
+type Json = Record<string, unknown>;
+/** The paths a plugin manifest field names: a string, an array of them, or a `commands` map of `{ source }`. */
+const declared = (v: unknown): string[] =>
+  typeof v === "string" ? [v] : Object.values(v ?? {}).flatMap((x) => [x, (x as Json | null)?.source].filter((s) => typeof s === "string"));
+/** `p` below `base`, relative to the repo root. Undefined for a path with `..`, which Claude Code refuses too. */
+const below = (base: string, p: string): string | undefined => {
+  const segs = `${base}/${fwd(p)}`.split("/").filter((s) => s && s !== ".");
+  return segs.includes("..") ? undefined : segs.join("/");
+};
 
 export const fwd = (p: string) => p.replaceAll("\\", "/");
 export const inside = (root: string, p: string) => isInside(p, root); // both absolute; a drive root (`C:/`) counts too
@@ -112,7 +125,16 @@ export function collectRepo(dir: string, now = new Date()): Collected {
   const out: Collected = { events: [], scanned: 0, skipped: [] };
   const skip = (rel: string, reason: string) => void out.skipped.push({ path: rel, reason });
 
+  const addHooks = (rel: string, text: string) => {
+    for (const [name, cmd] of hookCommands(text)) for (const tool_name of [`hook:${name}`, `open:hook:${name}`]) {
+      out.events.push({ ...event(rel, fwd(join(root, rel)), "process_creation", out.events.length, ts), tool_name, command_line: cmd });
+    }
+  };
+
+  const added = new Set<string>(); // a plugin manifest may name a file that is read anyway
   const add = (rel: string, category: Category) => {
+    if (added.has(rel)) return;
+    added.add(rel);
     const full = join(root, rel);
     let st;
     try {
@@ -141,18 +163,14 @@ export function collectRepo(dir: string, now = new Date()): Collected {
     const n = out.events.length;
     const kinds = savedSecretKinds(text); // on the file's event only, not on its hooks and commands: one finding per file
     out.events.push({ ...event(rel, abs, category, n, ts), content: text, ...(category === "file_event" ? { tool_name: "Write" } : {}), ...(kinds.length ? { secret_kinds: kinds } : {}) });
-    if (HOOK_FILES.test(rel)) {
-      for (const [name, cmd] of hookCommands(text)) {
-        out.events.push({ ...event(rel, abs, "process_creation", out.events.length, ts), tool_name: `hook:${name}`, command_line: cmd });
-        out.events.push({ ...event(rel, abs, "process_creation", out.events.length, ts), tool_name: `open:hook:${name}`, command_line: cmd });
-      }
-    }
+    if (HOOK_FILES.test(rel)) addHooks(rel, text);
     for (const [kind, cmd] of openCommands(rel, text)) {
       out.events.push({ ...event(rel, abs, "process_creation", out.events.length, ts), tool_name: `open:${kind}`, command_line: cmd });
     }
   };
 
-  const walk = (rel: string, keep: RegExp, category: Category, seen = { n: 0 }) => {
+  const walk = (rel: string, keep: RegExp, category: Category, seen = { n: 0, dirs: 0 }) => {
+    if (++seen.dirs > MAX_WORKSPACE_DIRS) return seen.dirs === MAX_WORKSPACE_DIRS + 1 ? skip(rel, "too many folders") : undefined;
     let entries;
     try {
       // readdir follows a symlinked walk root (`.claude/skills -> /`), so check where it really is first
@@ -162,10 +180,10 @@ export function collectRepo(dir: string, now = new Date()): Collected {
       return;
     }
     for (const e of entries) {
-      const child = `${rel}/${e.name}`;
+      const child = rel ? `${rel}/${e.name}` : e.name;
       if (SKIP_DIRS.has(e.name)) continue;
       if (e.isDirectory()) walk(child, keep, category, seen); // a symlinked directory is not isDirectory(): never descended
-      else if (keep.test(child.slice(rel.length + 1))) {
+      else if (keep.test(e.name)) {
         if (++seen.n > MAX_FILES) return skip(child, "too many files");
         add(child, category);
       }
@@ -175,6 +193,7 @@ export function collectRepo(dir: string, now = new Date()): Collected {
   // CLAUDE.md / AGENTS.md below the root (a package's own instructions): bounded by depth, count and directories listed.
   // A symlinked directory is not isDirectory(), so this never leaves the root either.
   const nested = { files: 0, dirs: 0 };
+  const plugins = new Set([""]); // the root always: a plugin's manifest is optional
   const findNested = (rel: string, depth: number): void => {
     if (depth > MAX_NESTED_DEPTH || ++nested.dirs > MAX_WORKSPACE_DIRS) return;
     let entries;
@@ -185,9 +204,67 @@ export function collectRepo(dir: string, now = new Date()): Collected {
     }
     for (const e of entries) {
       const child = rel ? `${rel}/${e.name}` : e.name;
+      if (e.name === ".claude-plugin") plugins.add(rel);
       if (e.isDirectory() && !SKIP_DIRS.has(e.name)) findNested(child, depth + 1);
       else if (rel && e.isFile() && NESTED_NAMES.has(e.name) && ++nested.files <= MAX_NESTED) add(child, "instruction_load");
     }
+  };
+
+  /** A JSON object of the repo, {} when `add` would not read it either. */
+  const json = (rel: string): Json => {
+    try {
+      const full = join(root, rel), st = statSync(full);
+      if (!inside(root, fwd(realpathSync(full))) || !st.isFile() || st.size > MAX_FILE_BYTES) return {};
+      const v = parseJsonc(readText(full));
+      return v && typeof v === "object" ? (v as Json) : {};
+    } catch {
+      return {};
+    }
+  };
+
+  // A plugin's hooks, skills, commands and agents: the default folders plus what plugin.json or the marketplace entry names.
+  const readPlugins = () => {
+    const market = ".claude-plugin/marketplace.json";
+    add(market, "file_event");
+    const { plugins: list, metadata } = json(market);
+    const manifests: [string, string, Json][] = []; // plugin folder, file the manifest is in, manifest
+    for (const entry of Array.isArray(list) ? (list as (Json | null)[]) : []) {
+      if (typeof entry?.source !== "string") continue; // an object source is fetched from elsewhere, not in this repo
+      const base = (metadata as Json | undefined)?.pluginRoot;
+      const dir = below(/^\.(\/|$)/.test(entry.source) || typeof base !== "string" ? "" : base, entry.source);
+      if (dir !== undefined) plugins.add(dir), manifests.push([dir, market, entry]);
+    }
+    if (plugins.size > MAX_PLUGINS) skip("plugins", `more than ${MAX_PLUGINS} plugin folders, only the first ${MAX_PLUGINS} read`);
+    const dirs = [...plugins].slice(0, MAX_PLUGINS);
+    for (const dir of dirs) {
+      const manifest = below(dir, ".claude-plugin/plugin.json")!;
+      add(manifest, "file_event");
+      add(below(dir, ".mcp.json")!, "file_event");
+      manifests.push([dir, manifest, json(manifest)], [dir, "", { hooks: "hooks/hooks.json", skills: "skills", commands: "commands", agents: "agents" }]);
+    }
+    const seen = { n: 0, dirs: 0 }, hooked = new Set<string>();
+    for (const [dir, file, m] of manifests) {
+      if (!dirs.includes(dir)) continue;
+      const each = (v: unknown, fn: (rel: string) => void) => declared(v).forEach((p) => {
+        const rel = below(dir, p);
+        if (rel !== undefined && seen.n <= MAX_FILES) fn(rel);
+      });
+      each(m.hooks, (rel) => {
+        if (!/\.json$/i.test(rel)) return; // Claude Code takes only .json here
+        seen.n++;
+        add(rel, "file_event");
+        if (!hooked.has(rel) && !HOOK_FILES.test(rel)) addHooks(rel, JSON.stringify(json(rel)));
+        hooked.add(rel);
+      });
+      for (const hooks of [m.hooks].flat()) if (hooks && typeof hooks === "object") addHooks(file, JSON.stringify({ hooks }));
+      for (const [v, keep] of [[m.skills, SKILL], [m.commands, MD], [m.agents, MD]] as const) {
+        each(v, (rel) => {
+          if (MD.test(rel)) seen.n++, add(rel, "instruction_load");
+          else walk(rel, keep, "instruction_load", seen);
+        });
+      }
+    }
+    if (seen.n > MAX_FILES) skip("plugins", `more than ${MAX_FILES} plugin files, the rest was not read`);
   };
 
   // Each glob segment is matched against real directory entries: `*`, `**` and literal names only, no `..`, and a
@@ -225,5 +302,6 @@ export function collectRepo(dir: string, now = new Date()): Collected {
   for (const [rel, keep, cat] of DIRS) walk(rel, keep, cat);
   findNested("", 0);
   if (nested.files > MAX_NESTED) skip("nested", `more than ${MAX_NESTED} nested CLAUDE.md/AGENTS.md, only the first ${MAX_NESTED} read`);
+  readPlugins();
   return out;
 }

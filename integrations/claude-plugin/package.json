@@ -1,0 +1,8 @@
+{
+  "name": "retrohound-claude-plugin",
+  "private": true,
+  "license": "Apache-2.0",
+  "dependencies": {
+    "retrohound": "0.4.0"
+  }
+}

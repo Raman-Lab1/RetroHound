@@ -1,7 +1,8 @@
-// ADR 0008 summary lines for `scan`: history window, sessions that outlived their transcripts, retention warning.
-// Reads only `cleanupPeriodDays` from Claude's settings and `sessionId` from history.jsonl; never prompt text, never writes.
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+// ADR 0008 summary lines for `scan`: sessions close to deletion, and sessions that were deleted before a scan saw them.
+// Reads only `cleanupPeriodDays` from Claude's settings, `sessionId` from history.jsonl and file times; never prompt text, never writes.
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { basename, join } from "node:path";
+import { discover } from "../collectors/claude-code/discover.ts";
 import { openReadOnly } from "../store/index.ts";
 import { plural } from "../outputs/table.ts";
 
@@ -40,15 +41,25 @@ function untracked(root: string, dbPath: string | undefined): number | undefined
   }
 }
 
-/** The retention note (the table header already counts archived sessions), plus the history.jsonl gap when known. */
-export function summaryLines(root: string, dbPath: string | undefined): string[] {
+/** Sessions whose own transcript reaches the retention age within a week. Claude Code's docs only say "a session you haven't
+ * used" for that long; the file time stands in for the last use (the oldest files R1 saw fit it), so the note says "may". */
+function expiring(root: string, days: number): number {
+  const limit = Date.now() - (days - 7) * 86_400_000;
+  return discover(root).filter((p) => /^(?!agent-)[^.]+\.jsonl$/.test(basename(p)) && !p.includes("/subagents/")
+    && (statSync(p, { throwIfNoEntry: false })?.mtimeMs ?? Infinity) <= limit).length;
+}
+
+/** The deletion note, only when it is close for some session, plus the history.jsonl gap when known. `kept`: this scan is stored. */
+export function summaryLines(root: string, dbPath: string | undefined, kept: boolean): string[] {
   const days = retentionDays(root);
+  const soon = expiring(root, days);
   const missing = untracked(root, dbPath);
   return [
-    ...(days <= 30 ? [
-      `  History window: ${days} days, then Claude Code deletes its transcripts. To keep them longer, rotate any`,
+    ...(soon ? [
+      `  Claude Code deletes sessions not used for ${plural(days, "day")}. Going by file dates, ${soon.toLocaleString("en-US")} may go within 7 days.`,
+      `  ${kept ? "RetroHound keeps a masked record of what it scanned" : "Scan without --no-index to keep a masked record"}. To keep the originals longer, rotate any`,
       '  exposed secrets, then set "cleanupPeriodDays": 3650 in ~/.claude/settings.json',
-    ] : [`  History window: ${days} days (cleanupPeriodDays in Claude Code settings)`]),
+    ] : []),
     ...(missing === undefined ? [] : [`  ${plural(missing, "session")} in history.jsonl ${missing === 1 ? "has" : "have"} no transcript (deleted before RetroHound indexed them)`]),
   ];
 }

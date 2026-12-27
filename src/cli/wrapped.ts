@@ -6,14 +6,18 @@ import { homedir, userInfo } from "node:os";
 import { pathToFileURL } from "node:url";
 import type { AgentEvent, Finding, Level } from "../normalize/types.ts";
 import { LEVELS } from "../normalize/types.ts";
-import { renderWrapped, renderWrappedSvg, type WrappedData } from "../outputs/wrapped.ts";
+import { mask } from "../normalize/mask.ts";
+import { outcomesOf } from "../outputs/group.ts";
+import { renderWrapped, renderWrappedSvg, wrappedText, type WrappedData } from "../outputs/wrapped.ts";
 import { DEFAULT_RULES_DIR } from "../scan.ts";
-import { defaultDbPath, openStore } from "../store/index.ts";
-import { requireIndex } from "./db.ts";
+import { defaultDbPath, openStore, touches } from "../store/index.ts";
+import { applyIgnore, loadIgnore } from "../suppress.ts";
+import { self } from "../version.ts";
+import { dbFlag, requireIndex } from "./db.ts";
 import { parseSince, UsageError, type IO, type Registrar } from "./io.ts";
-import { EXTRA_HELP, loadRuleDir, repeat } from "./rules.ts";
+import { EXTRA_HELP, loadRuleDir, loadSources, repeat, ruleSetHash, ruleSources } from "./rules.ts";
 
-type Flags = { since: string; anonymize?: boolean; showDetails?: boolean; out: string; db: string; rules: string; extraRules?: string[] };
+type Flags = { since: string; anonymize?: boolean; showDetails?: boolean; out: string; db: string; rules: string; extraRules?: string[]; ignore?: string };
 
 const rank = (l: Level) => LEVELS.indexOf(l);
 const top = (m: Map<string, number>, n: number) => [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, n);
@@ -95,73 +99,87 @@ function riskiest(findings: Finding[]): { session: string; findings: number; lev
   return best && { session: best[0], findings: best[1].length, level: LEVELS[Math.max(...best[1].map((f) => rank(f.level)))]! };
 }
 
-export function collect(dbPath: string, rulesDir: string, since: string, anonymize: boolean, extras: string[] = []): WrappedData {
-  const store = openStore(dbPath);
+/** Undefined when the window holds no session. `details`: also the parts that name projects, hosts and commands. */
+export function collect(f: Pick<Flags, "db" | "rules" | "extraRules" | "ignore">, since: string, details: boolean): WrappedData | undefined {
+  const sources = ruleSources(f.rules, f.extraRules);
+  const { rules } = loadSources(sources);
+  const ignore = loadIgnore(rules, { file: f.ignore });
+  const store = openStore(f.db);
   try {
     const sessions = store.listSessions().filter((s) => s.last_ts >= since);
+    if (!sessions.length) return undefined;
     const ids = new Set(sessions.map((s) => s.session_id));
     const events = sessions.flatMap((s) => store.sessionEvents(s.session_id));
-    const findings = store.listFindings().filter((f) => ids.has(f.session_id));
-    const names = new Map(loadRuleDir(rulesDir, extras).rules.map((r) => [r.id, r.name ?? r.title]));
-    const same = (s: string) => s;
-    const fix = anonymize ? anonymizer(events, sessions.map((s) => s.project_path ?? "").filter(Boolean)) : Object.assign(same, { host: same, path: same });
-    const domains = new Map<string, number>();
-    const rules = new Map<string, number>();
-    const levels = new Map<string, string>();
-    for (const e of events) if (e.domain) bump(domains, e.domain);
-    for (const f of findings) {
-      const n = names.get(f.rule_id) ?? f.rule_id;
-      bump(rules, n);
-      if (rank(f.level) >= rank((levels.get(n) ?? "informational") as Level)) levels.set(n, f.level);
-    }
-    const hot = findings.filter((f) => f.events[0]?.command_line).sort((a, b) => rank(b.level) - rank(a.level))[0];
-    const r = riskiest(findings);
-    const proj = r && sessions.find((s) => s.session_id === r.session)?.project_path;
-    const stats = store.eventStats([...ids]);
+    const { kept: findings, suppressed } = applyIgnore(store.listFindings().filter((x) => touches(x, ids)), ignore);
+    // Only a shipped rule's title may be shown: a custom one, or one left from an earlier scan's rules, can name a company.
+    const shipped = new Map(loadRuleDir(DEFAULT_RULES_DIR).rules.map((r) => [mask(r.id), r.title.replace(/\s+/g, " ").trim()]));
+    const fired = new Map<string, Finding[]>();
+    for (const x of findings) fired.get(x.rule_id)?.push(x) ?? fired.set(x.rule_id, [x]);
+    const worst = [...fired].sort(([a, x], [b, y]) => rank(y[0]!.level) - rank(x[0]!.level) || y.length - x.length || a.localeCompare(b))[0];
+    const high = findings.filter((x) => rank(x.level) >= rank("high")).length;
+    // A hook run is not a command of the agent; a guardian verdict is about a step that can have its own event.
+    const ran = outcomesOf(events.filter((e) => e.category === "process_creation" && !e.tool_name?.startsWith("hook:")));
+    const times = events.map((e) => Date.parse(e.ts)).filter((t) => !Number.isNaN(t));
+    const day = (pick: (a: number, b: number) => number) => (times.length ? new Date(times.reduce((a, b) => pick(a, b))).toISOString().slice(0, 10) : undefined);
+    // Another rule set than the last scan's: how many it checked is not known.
     return {
-      period: `since ${since.slice(0, 10)}`, anonymized: anonymize,
-      sessions: sessions.length,
-      hours: Math.round(sessions.reduce((t, s) => t + (Date.parse(s.last_ts) - Date.parse(s.first_ts)), 0) / 360_000) / 10, // shortcut: wall-clock span, idle gaps included
-      commands: events.filter((e) => e.category === "process_creation").length,
-      files: new Set(events.filter((e) => (e.category === "file_access" || e.category === "file_event") && e.target_path).map((e) => e.target_path)).size,
-      secretsTouched: events.filter((e) => e.secret_kinds?.length || e.result_secret_kinds?.length).length,
-      blocked: stats.blocked,
-      subagentPct: events.length ? Math.round((stats.subagent * 100) / events.length) : 0,
-      domains: top(domains, 10).map(([name, count]) => ({ name: fix.host(name), count })),
-      rules: top(rules, 5).map(([name, count]) => ({ name: fix(name), level: levels.get(name) ?? "", count })),
-      riskiest: r && { ...r, session: r.session.slice(0, 8), project: fix.path(proj ?? "-") },
-      spiciest: hot && { ...(anonymize ? {} : { command: hot.events[0]!.command_line! }), rule: fix(names.get(hot.rule_id) ?? hot.rule_id), level: hot.level },
+      sessions: sessions.length, first: day(Math.min), last: day(Math.max),
+      high, lower: findings.length - high, suppressed,
+      top: worst && { title: shipped.get(worst[0]) ?? "a custom rule", level: worst[1][0]!.level, count: worst[1].length },
+      finished: (ran.success ?? 0) + (ran.error ?? 0),
+      stopped: outcomesOf(events.filter((e) => e.tool_name !== "guardian_review")).blocked ?? 0,
+      rules: store.lastRuleRun()?.rule_set_hash === ruleSetHash(sources) ? rules.filter((r) => !r.silenced).length : undefined,
+      ...(details ? { details: detailsOf(sessions, events, findings) } : {}),
     };
   } finally {
     store.close();
   }
 }
 
+function detailsOf(sessions: { session_id: string; project_path?: string | null }[], events: AgentEvent[], findings: Finding[]): WrappedData["details"] {
+  const domains = new Map<string, number>();
+  for (const e of events) if (e.domain) bump(domains, e.domain);
+  const hot = findings.filter((f) => f.events[0]?.command_line).sort((a, b) => rank(b.level) - rank(a.level))[0];
+  const r = riskiest(findings);
+  return {
+    domains: top(domains, 10).map(([name, count]) => ({ name, count })),
+    riskiest: r && { ...r, session: r.session.slice(0, 8), project: sessions.find((s) => s.session_id === r.session)?.project_path ?? "-" },
+    command: hot && { text: hot.events[0]!.command_line!, rule: hot.message, level: hot.level },
+  };
+}
+
 function wrapped(f: Flags, io: IO): number {
-  if (f.out.toLowerCase().endsWith(".png")) {
+  const name = f.out.toLowerCase();
+  if (name.endsWith(".png")) {
     io.err("PNG output is not supported (it would need a browser dependency); use --out card.svg and convert it\n");
     return 2;
   }
   requireIndex(f.db); // openStore would create it
-  const hide = !f.showDetails || Boolean(f.anonymize); // both given: hiding wins
-  const data = collect(f.db, f.rules, parseSince(f.since), hide, f.extraRules);
+  const svg = name.endsWith(".svg");
+  const details = Boolean(f.showDetails) && !f.anonymize && !svg; // both given: hiding wins
+  const data = collect(f, parseSince(f.since), details);
+  if (!data) throw new UsageError(`no sessions in the index for --since ${f.since}, so no card was written. Look further back with --since, or scan first:\n  ${self()} scan${dbFlag(f.db)}`);
   if (!existsSync(dirname(resolve(f.out)))) throw new UsageError(`--out: the folder ${dirname(resolve(f.out))} does not exist. Create it first`);
   // a cloned repo can hold a `wrapped.html` that links to a file of yours; /dev/stdout is a link too, but not one of those
   if (!f.out.startsWith("/dev/") && lstatSync(f.out, { throwIfNoEntry: false })?.isSymbolicLink()) throw new UsageError(`--out: ${f.out} is a link to another file. Remove it or choose another name`);
-  writeFileSync(f.out, f.out.toLowerCase().endsWith(".svg") ? renderWrappedSvg(data) : renderWrapped(data));
-  io.out(`wrote ${f.out}\n  Open it in a browser:  ${pathToFileURL(resolve(f.out)).href}\n${hide ? "Project names, user names, hosts and commands are hidden. To include them: --show-details\n" : ""}`);
-  if (!hide) io.err("WARNING: --show-details puts a project path, which can hold your user name, host names and a full command on this page. Do not share it before you have read it.\n");
+  writeFileSync(f.out, svg ? renderWrappedSvg(data) : renderWrapped(data));
+  const hint = svg ? "The image never holds project names, user names, hosts or commands.\n"
+    : "Project names, user names, hosts and commands are left out. To include them: --show-details\n";
+  io.out(`${wrappedText(data)}\nwrote ${f.out}\n  Open it in a browser:  ${pathToFileURL(resolve(f.out)).href}\n${details ? "" : hint}`);
+  if (data.rules === undefined) io.err("The last scan used other rules than these, so the card does not say how many were checked. Scan again, or pass the same --rules and --extra-rules.\n");
+  if (details) io.err("WARNING: --show-details puts a project path, which can hold your user name, host names and a full command on this page. Do not share it before you have read it.\n");
   return 0;
 }
 
 export const registerWrapped: Registrar = (program, run, io) => {
-  program.command("wrapped").description("Write a summary page of your agent use that you can share; names and commands are hidden")
+  program.command("wrapped").description("Write a summary card you can share, and print it as text; names and commands are left out")
     .option("--since <when>", "window: 30d, 12h or a date", "365d")
     .option("--show-details", "include project paths, user and host names and a full command (read the page before you share it)")
     .option("--anonymize", "hide them; this is the default now, kept so that older commands work")
     .option("--out <file>", "output file (.html, or .svg for a 1200x630 share card)", "wrapped.html")
     .option("--db <path>", "index database", defaultDbPath())
-    .option("--rules <dir>", "rules directory, for rule names", DEFAULT_RULES_DIR)
+    .option("--rules <dir>", "rules directory, as given to scan", DEFAULT_RULES_DIR)
     .option("--extra-rules <dir>", EXTRA_HELP, repeat)
+    .option("--ignore <file>", "ignore file, as given to scan (default ~/.retrohound/ignore.yml)")
     .action((f: Flags) => run(() => wrapped(f, io)));
 };

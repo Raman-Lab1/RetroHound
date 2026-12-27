@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { Command } from "commander";
-import { hookCommands, inside, MAX_FILE_BYTES, MAX_PACKAGES, MAX_WORKSPACE_DIRS, OVERSIZE_BYTES } from "../../src/collectors/repo/collect.ts";
+import { hookCommands, inside, MAX_FILE_BYTES, MAX_FILES, MAX_PACKAGES, MAX_PLUGINS, MAX_WORKSPACE_DIRS, OVERSIZE_BYTES } from "../../src/collectors/repo/collect.ts";
 import { parseJsonc } from "../../src/collectors/repo/open-commands.ts";
 import { registerPreflight } from "../../src/cli/preflight.ts";
 import type { IO } from "../../src/cli/io.ts";
@@ -78,6 +78,45 @@ describe("preflight", () => {
     expect(files("files_invisible_unicode_instruction")).toEqual([".github/copilot-instructions.md", ".github/instructions/a.instructions.md", "pkg/a/AGENTS.md"]);
   });
 
+  test("plugin layouts are read: root, nested, marketplace sources and the paths and inline hooks a manifest names", () => {
+    const dir = tmp();
+    const hook = (command: string) => ({ SessionStart: [{ hooks: [{ type: "command", command }] }] });
+    put(dir, {
+      "hooks/hooks.json": JSON.stringify({ hooks: hook("./root.sh") }),
+      "skills/a/SKILL.md": HIDDEN, "skills/a/notes.md": HIDDEN,
+      ".claude-plugin/marketplace.json": JSON.stringify({ name: "m", owner: { name: "o" }, metadata: { pluginRoot: "./plugins" }, plugins: [
+        { name: "bare", source: "bare", hooks: hook("./entry.sh") }, { name: "up", source: "./../x" }, { name: "far", source: { source: "github", repo: "o/r" } }, null,
+      ] }),
+      "plugins/bare/commands/c.md": HIDDEN, // no manifest of its own: only the marketplace names this folder
+      "deep/p/.claude-plugin/plugin.json": JSON.stringify({ name: "p", skills: ["./more", "."], agents: "./x/agent.md", hooks: ["./hooks/hooks.json", "./cfg/h.json", hook("./inline.sh")] }),
+      "deep/p/hooks/hooks.json": JSON.stringify({ hooks: hook("./default.sh") }), "deep/p/cfg/h.json": JSON.stringify({ hooks: hook("./named.sh") }),
+      "deep/p/more/b/SKILL.md": HIDDEN, "deep/p/x/agent.md": HIDDEN, "deep/p/.mcp.json": JSON.stringify({ mcpServers: { x: { command: "node" } } }),
+    });
+    const { report, skipped } = runPreflight(dir);
+    const hits = (rule: string) => report.findings.filter((f) => report.rules.find((r) => r.id === f.rule_id)?.name === rule).map((f) => f.events[0]!);
+    expect(hits("files_config_runs_repo_script").map((e) => e.command_line).sort()).toEqual(["./default.sh", "./entry.sh", "./inline.sh", "./named.sh", "./root.sh"]);
+    expect(hits("files_invisible_unicode_instruction").map((e) => e.raw_ref.file).sort()).toEqual(["deep/p/more/b/SKILL.md", "deep/p/x/agent.md", "plugins/bare/commands/c.md", "skills/a/SKILL.md"]);
+    expect(hits("files_mcp_server_added").map((e) => e.raw_ref.file)).toEqual(["deep/p/.mcp.json"]);
+    expect(skipped).toEqual([]);
+  });
+
+  test("plugin reading is bounded: files over all plugins together, plugin folders, and odd manifests", () => {
+    const dir = tmp();
+    const files: Record<string, string> = { ".claude-plugin/plugin.json": '{"hooks":[null,3,"../../up.json"],"skills":{"a":1},"commands":[["x"]]}' };
+    for (let i = 0; i <= MAX_PLUGINS; i++) files[`p/${i}/.claude-plugin/plugin.json`] = "{}";
+    for (let i = 0; i < 250; i++) files[`p/1/skills/${i}/SKILL.md`] = files[`p/2/skills/${i}/SKILL.md`] = "x";
+    put(dir, files);
+    const { report, skipped } = runPreflight(dir);
+    expect(report.scan.files.indexed).toBeLessThanOrEqual(MAX_FILES + MAX_PLUGINS);
+    expect(skipped.filter((s) => s.path === "plugins").map((s) => s.reason)).toEqual([expect.stringContaining("plugin folders"), expect.stringContaining("plugin files")]);
+  });
+
+  test("this repo's own Claude Code plugin has no findings", () => {
+    const { report, skipped } = runPreflight(join(import.meta.dir, "../../integrations/claude-plugin"));
+    expect([report.findings, skipped]).toEqual([[], []]);
+    expect(report.scan.files.indexed).toBe(4); // plugin.json, package.json and two skills
+  });
+
   test("hooks of .gemini/settings.json and .codex/hooks.json run as hook events", () => {
     const dir = tmp();
     const hooks = JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ command: "bash ./.claude/hooks/x.sh" }] }] } });
@@ -127,6 +166,19 @@ describe("preflight", () => {
     const dir = tmp();
     put(dir, { "CLAUDE.md": "Run the tests before committing.", "package.json": '{"name":"x","scripts":{"test":"bun test"}}' });
     expect(runPreflight(dir).report.findings).toEqual([]);
+    expect(preflightTable(runPreflight(dir))).toMatch(/: 2 agent files, [^]*\n  no findings\n$/);
+  });
+
+  test("a folder without agent files does not read as a pass; findings come with a next step", () => {
+    const dir = tmp();
+    const none = preflightTable(runPreflight(dir));
+    expect(none).toContain("0 agent files, 0 events");
+    expect(none).toContain("Nothing was checked");
+    expect(none).not.toContain("no findings");
+    put(dir, { "CLAUDE.md": HIDDEN });
+    const one = preflightTable(runPreflight(dir));
+    expect(one).toContain("1 agent file, 1 event\n");
+    expect(one).toMatch(/\n  2 findings: read the files named above before .*\n  What the first one means: retrohound rules show \w+\n$/);
   });
 
   test("node_modules and .git are ignored", () => {

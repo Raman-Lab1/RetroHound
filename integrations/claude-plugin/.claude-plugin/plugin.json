@@ -1,0 +1,9 @@
+{
+  "name": "retrohound",
+  "version": "0.4.0",
+  "description": "Scan your agent's past sessions for risky actions with Sigma rules, and have the findings explained. The scanner runs locally; its output enters the conversation.",
+  "author": { "name": "Raman Kumar" },
+  "homepage": "https://github.com/Raman-Lab1/RetroHound",
+  "repository": "https://github.com/Raman-Lab1/RetroHound",
+  "license": "Apache-2.0"
+}
