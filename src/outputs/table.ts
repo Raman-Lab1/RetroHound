@@ -8,8 +8,15 @@ import { self } from "../version.ts";
 
 type Colors = ReturnType<typeof pc.createColors>;
 /** A transcript- or repo-controlled value made safe for a terminal or CI log: C0/C1 controls (ESC, BEL, CR, LF, ...)
- * shown as \\xNN, so no CSI/OSC sequence runs and no `::workflow-command` line starts. Output only: rules see raw values. */
-export const term = (s: string) => s.replace(/[\x00-\x1f\x7f-\x9f]/g, (c) => `\\x${c.charCodeAt(0).toString(16).padStart(2, "0")}`);
+ * shown as \\xNN, so no CSI/OSC sequence runs and no `::workflow-command` line starts. Bidirectional controls, line separators
+ * and invisible characters, which can make a command read as another, as \\uNNNN. The two joiners U+200C and U+200D spell words
+ * in Persian and Indic scripts and build emoji, so one between two visible non-ASCII characters stays; next to ASCII it only
+ * hides. Output only: rules see raw values. */
+export const term = (s: string) => s.replace(CONTROLS, (c) => {
+  const hex = c.charCodeAt(0).toString(16);
+  return hex.length > 2 ? `\\u${hex.padStart(4, "0")}` : `\\x${hex.padStart(2, "0")}`;
+});
+const CONTROLS = /[\x00-\x1f\x7f-\x9f\u061c\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]|(?<![^\x00-\x7f\p{Cf}])[\u200c\u200d]|[\u200c\u200d](?![^\x00-\x7f\p{Cf}])/gu;
 const short = (id: string) => term(id.slice(0, 8));
 const rank = (l: Level) => LEVELS.indexOf(l);
 const isSerious = (f: Finding) => rank(f.level) >= rank("high");

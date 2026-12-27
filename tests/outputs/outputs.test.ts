@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { toJson } from "../../src/outputs/json.ts";
-import { toTable } from "../../src/outputs/table.ts";
+import { term, toTable } from "../../src/outputs/table.ts";
 import type { ScanReport } from "../../src/outputs/report.ts";
 import type { AgentEvent, Finding } from "../../src/normalize/types.ts";
 
@@ -214,6 +214,14 @@ describe("toTable", () => {
     expect(toTable(report(), { color: false })).not.toContain("harmless"); // the rule lists none
     rule.falsepositives = ["Some helpers (by path) are filtered by name; others too"];
     expect(out("high")).not.toContain("harmless"); // what never fires is no explanation
+  });
+  test("term: characters that reorder or hide text are spelled out; other languages and emoji stay as they are", () => {
+    for (const c of [0x061c, 0x200b, 0x200c, 0x200d, 0x200e, 0x200f, 0x2028, 0x2029, 0x202a, 0x202e, 0x2060, 0x2066, 0x2069, 0xfeff])
+      expect(term(`cu${String.fromCharCode(c)}rl`)).toBe(`cu\\u${c.toString(16).padStart(4, "0")}rl`);
+    expect(term("a\u200d\u200d\u200db")).toBe("a\\u200d\\u200d\\u200db"); // a run cannot hide its middle
+    for (const s of ["\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645", "\u0915\u094d\u200d\u0937", "\u{1F469}\u200d\u{1F4BB}", "\u2764\ufe0f\u200d\u{1F525}", "\u05e9\u05dc\u05d5\u05dd", "\u4f60\u597d caf\u00e9"]) expect(term(s)).toBe(s);
+    const out = toTable(report({}, [finding({ events: [ev({ command_line: "echo \u202egnp.exe" })] })]), { color: false });
+    expect(out).toContain("Action: echo \\u202egnp.exe\n");
   });
   test("Next: opens the session the first entry names: its newest finding, or its newest new one", () => {
     const at = (id: string, day: number, sid: string) => finding({ id, session_id: sid, ts: `2026-09-${day}T10:00:00Z` });
