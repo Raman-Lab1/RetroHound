@@ -5,6 +5,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-27
+
 ### Security
 - **Secrets could be stored and shown in plain text (0.4.0 and earlier).** They could be in the index, the scan output, the report
   page and incident packs, also with `--anonymize`. All of these are masked now:
@@ -62,8 +64,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
   and never the value. Well-known local defaults, placeholders and references such as `${TOKEN}` are not reported. Instruction files
   and `package.json` are checked only for tokens in a known vendor format. `--fail-on high` can now fail on a repo that passed before.
 - `preflight` reads Claude Code plugins in a repo: manifests, skills, commands, agents, hooks and MCP config.
-- A Claude Code plugin with `/retrohound:scan` and `/retrohound:explain`, which run only when you type them. Use it with a release after
-  0.4.0. The masked output enters the model's context (`integrations/claude-plugin/README.md`).
+- A Claude Code plugin with `/retrohound:scan` and `/retrohound:explain`, which run only when you type them. Use it once
+  its pinned version is 0.4.1 or later. The masked output enters the model's context (`integrations/claude-plugin/README.md`).
 
 ### Fixed
 - `scan --since` and `--project` left out a finding that joins several sessions when only one of the others matched the filter.

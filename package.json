@@ -1,6 +1,6 @@
 {
   "name": "retrohound",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "See what your AI coding agent did: scans the Claude Code, Codex and Antigravity sessions on your computer for risky actions. Runs locally, masks secrets.",
   "type": "module",
   "license": "Apache-2.0",
