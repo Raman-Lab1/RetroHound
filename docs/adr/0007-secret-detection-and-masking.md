@@ -22,7 +22,9 @@ two separate pattern lists would drift apart.
     GitLab `glpat-`, Slack `xox*` tokens and webhook URLs, Stripe keys, `sk-` style API keys, JWTs, `Bearer` tokens;
   - *mask-only* (too noisy to alert on): `*KEY|TOKEN|SECRET|PASSWORD|AUTH*=<value>` assignments (skipping `$VAR`
     and `<placeholder>`), and credentials in URLs. Since 2026-12-27 also `--token x`, `--api-key x`, `--secret x` and the
-    like, `sshpass -p x`, `redis-cli -a x`, and variables such as `PGPASSWORD=x` with a value under 8 characters.
+    like, `sshpass -p x`, `redis-cli -a x`, `docker login -p x`, a login without a user (`redis://:x@host`), a
+    quoted value of a password name up to its closing quote (`"db_password":"two words"`), and variables such as
+    `PGPASSWORD=x` with a value under 8 characters.
   - The table also reads the text with percent-encoding (up to four levels, and `+` for a space in a form) and JSON escapes
     (`\n`, `\/`, `\u003d`, nested too) undone, so `token%3D<secret>` is masked in place, detected, and has the fingerprint of the plain secret (2026-12-27).
   - A match keeps a short type prefix, then `…[masked]`.
